@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import re
 import subprocess
 import sys
@@ -23,7 +24,7 @@ from SPHarness.tests.conftest import git_commit_all, write_settings
 from SPHarness.tests.test_project_settings import BAD_PREFIXES, GOOD_PREFIXES
 
 # The guard's patterns come from task_names.py, the one module that may write the prefix (<prefix>-545 D5), fed the
-# setting ``project_prefix`` of the tree they check (<prefix>-548 D2); the scans of this installation's tree are in
+# setting ``project_prefix`` of the tree they check (<prefix>-548 D2); the scans on the project's prefix are in
 # test_task_names_project.py (QS-547). This module builds them at collection, before the autouse fixture of
 # conftest.py puts SPHarness/scripts on sys.path: it puts the path there itself, as test_render_agents.py does (idempotent
 # with the fixture).
@@ -224,7 +225,7 @@ def test_a_session_name_with_too_many_digits_gives_none() -> None:
 
 
 # --------------------------------------------------------------------------- #
-# <prefix>-545 D5, D12 — the prefix's patterns, for the guard and the ratchet
+# <prefix>-545 D5, D12 — the prefix's patterns, for the guard and the check of the traces
 # --------------------------------------------------------------------------- #
 
 
@@ -251,7 +252,7 @@ def test_prefix_in_finds_the_standalone_prefix_in_any_case(text: str, found: str
 
 
 def test_prefix_in_is_ascii_case_only() -> None:
-    """The Kelvin sign lowers to ``k``; the ratchet's ASCII matching never takes it for one."""
+    """The Kelvin sign lowers to ``k``; the ASCII matching of the check of the traces never takes it for one."""
     assert _tn().TaskNames("KS").prefix_in("\u212aS") is None
     assert _tn().TaskNames("A.B").prefix_in("x a.b") == "a.b"
     assert _tn().TaskNames("A.B").prefix_in("axb") is None
@@ -293,7 +294,7 @@ def test_the_prefix_is_escaped_in_the_guard_patterns() -> None:
 
 
 def test_the_guard_patterns_are_built_from_task_names() -> None:
-    """AC-1, AC-10: the pinned names are the sample's; the patterns of this installation's tree are checked in
+    """AC-1, AC-10: the pinned names are the sample's; those of the project's tree are checked in
     test_task_names_project.py (QS-547 D21)."""
     assert not {"STANDALONE", "EXEMPT"} & set(globals()), "every check builds its patterns from its names"
     other = _task_names_at_collection.TaskNames("AB")
@@ -943,7 +944,22 @@ def test_stop_prints_the_stop_and_exits(capsys: pytest.CaptureFixture[str], tmp_
 
 def test_stop_with_prints_any_stop(capsys: pytest.CaptureFixture[str]) -> None:
     """Review F-015 of <prefix>-545: the one stop shape, for a script's own errors too."""
-    assert _tn().stop_with("bad baseline", "/x/.sph/traces-baseline.json: not a JSON object").code == 2
+    assert _tn().stop_with("unreadable file", "/x/a.py: cannot be read").code == 2
     out, err = capsys.readouterr()
-    assert json.loads(out) == {"error": "bad baseline", "detail": "/x/.sph/traces-baseline.json: not a JSON object"}
-    assert err == "error: bad baseline: /x/.sph/traces-baseline.json: not a JSON object\n"
+    assert json.loads(out) == {"error": "unreadable file", "detail": "/x/a.py: cannot be read"}
+    assert err == "error: unreadable file: /x/a.py: cannot be read\n"
+
+
+def test_the_guard_module_collects_on_its_own(harness_alone: Path) -> None:
+    result = subprocess.run(
+        [
+            *(sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider"),
+            *("--confcutdir=SPHarness/tests", "SPHarness/tests/test_task_names.py"),
+        ],
+        cwd=harness_alone,
+        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr

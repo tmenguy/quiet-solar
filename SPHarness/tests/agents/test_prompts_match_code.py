@@ -2,9 +2,9 @@
 
 A prompt may be reworded freely; what it names must exist. Each test here
 compares the rendered agents against the scripts, never against a
-sentence written in the test. The tests that also read this
-installation's slash commands or files are in
-``test_prompts_match_code_project.py`` (QS-547 D6).
+sentence written in the test. The same rules on the project's slash
+commands, and the project's files that a prompt names, are in
+``test_prompts_match_code_project.py``.
 """
 
 from __future__ import annotations
@@ -12,9 +12,12 @@ from __future__ import annotations
 import inspect
 import json
 import re
+from collections.abc import Mapping
+from pathlib import Path
 
 import pytest
 
+from SPHarness.tests._paths import HARNESS_SCRIPTS
 from SPHarness.tests.agents._rendered import agents_dir, collapsed, rendered_root, section
 
 import review_ledger  # type: ignore[import-not-found]  # isort: skip
@@ -31,6 +34,71 @@ _CALL_RE = re.compile(r"SPHarness/scripts/(\w+)\.py((?:\\\n|[^\n`|;&)#])*)")
 _FLAG_RE = re.compile(r"(?<![\w-])--[a-z][a-z0-9-]*")
 # The paths an implement agent commits: the one ``git add`` line of its step 4.
 _STAGING_RE = re.compile(r"^git add (.*?) ':\(exclude\)", re.MULTILINE)
+
+
+def unknown_flags(prompts: Mapping[str, str]) -> list[str]:
+    """Each flag a prompt writes after ``SPHarness/scripts/<name>.py`` that the script does not define."""
+    unknown = set()
+    checked = 0
+    for name, text in prompts.items():
+        for script, rest in _CALL_RE.findall(text):
+            path = HARNESS_SCRIPTS / f"{script}.py"
+            if not path.is_file():
+                continue  # reported by the tests of the paths
+            source = path.read_text(encoding="utf-8")
+            for flag in _FLAG_RE.findall(rest):
+                checked += 1
+                if f'"{flag}"' not in source:
+                    unknown.add(f"{name}: {script}.py {flag}")
+    assert checked, "no script call found: the scan is broken"
+    return sorted(unknown)
+
+
+def finish_handoffs(prompts: Mapping[str, str]) -> list[str]:
+    """The prompts that hand off to finish-task with next_step.py."""
+    return sorted(name for name, text in prompts.items() if re.search(r'--next-cmd\s+"?/?finish-task', text))
+
+
+def asks_to_close(prompts: Mapping[str, str]) -> list[str]:
+    """The prompts that ask whether to close the session."""
+    return sorted(name for name, text in prompts.items() if re.search(r"close this session\?|keep it open", text, re.I))
+
+
+def check_the_close(prompt: str) -> None:
+    """The report, the shell reset, then the close when there is a command for it, never twice."""
+    import finish_task  # type: ignore[import-not-found]
+
+    text = collapsed(prompt)
+    assert finish_task.SHELL_RESET in text
+    done = text[text.index(finish_task.SHELL_RESET) + len(finish_task.SHELL_RESET) :]
+    # Review F-003: a message sent while the finish ran is answered, and the session stays open for it.
+    assert done.startswith(
+        " Then, when `close_session` is `null`, stop. When the user wrote to this session while the finish ran, answer "
+        "them, and stop: the session stays open. Otherwise run `close_session`, without asking."
+    )
+    for retry in ("run `close_session` again", "run it again, unchanged", "twice if the first Bash command"):
+        assert retry not in text, retry
+
+
+def agent_prompts() -> dict[str, str]:
+    """Every rendered agent, by file name."""
+    return {path.name: path.read_text(encoding="utf-8") for path in sorted(agents_dir().glob("*.md"))}
+
+
+def test_the_harness_paths_named_in_the_agents_exist(harness_alone: Path) -> None:
+    named = {
+        (name, path)
+        for name, text in agent_prompts().items()
+        for path in _PATH_RE.findall(text)
+        if path.startswith("SPHarness/")
+    }
+    assert named, "no path found: the scan is broken"
+    missing = sorted(f"{name}: {path}" for name, path in named if not (harness_alone / path).exists())
+    assert not missing, "\n".join(missing)
+
+
+def test_flags_the_agents_pass_to_the_scripts_exist() -> None:
+    assert unknown_flags(agent_prompts()) == []
 
 
 @pytest.mark.parametrize("stem", IMPLEMENT_AGENTS)
@@ -118,6 +186,42 @@ def test_the_planners_can_launch_the_implement_phase() -> None:
         assert f"Start the {PHASE_WORD['implement-task']} session?" not in text, stem
         handoff = " ".join(text[text.index("### Commit and hand off") :].split())
         assert "start the next phase" in handoff, stem
+
+
+def test_the_finish_is_offered_not_handed_off() -> None:
+    """QS-466 AC-11: no agent hands off to finish-task with next_step.py; the finish runs as a sub-agent."""
+    prompts = agent_prompts()
+    assert finish_handoffs(prompts) == []
+    for stem in FINISH_OFFERERS:
+        text = prompts[f"{stem}.md"]
+        assert "Finish the task?" in text, stem
+        assert "`sph-finish-task`" in text, stem
+        assert "SPHarness/scripts/finish_task.py" in text, stem
+
+
+def test_no_agent_asks_to_close_the_session() -> None:
+    """QS-614 AC-7: the question has one sensible answer; the session closes itself, or stays open."""
+    assert asks_to_close(agent_prompts()) == []
+
+
+@pytest.mark.parametrize("stem", FINISH_OFFERERS)
+def test_the_session_resets_its_shell_then_closes_itself(stem: str) -> None:
+    """QS-536 AC-1, AC-2, QS-614 AC-7."""
+    check_the_close(agent_prompts()[f"{stem}.md"])
+
+
+def test_the_finish_agent_never_closes_a_session() -> None:
+    """QS-614 AC-7, D14: a sub-agent leaves the reset and the close to the session that spawned it; run by hand, it
+    resets its shell and stops."""
+    import finish_task  # type: ignore[import-not-found]
+
+    raw = agent_prompts()["sph-finish-task.md"]
+    sub_agent = collapsed(section(raw, "## Run as a sub-agent", "## The loop"))
+    assert "however you were spawned" in sub_agent
+    assert "never run the shell reset nor `close_session`" in sub_agent
+    assert finish_task.SHELL_RESET not in sub_agent
+    loop = collapsed(section(raw, "## The loop", "## Merge anyway"))
+    assert f"{finish_task.SHELL_RESET} Then stop: you never run `close_session`" in loop
 
 
 @pytest.mark.parametrize("stem", FINISH_OFFERERS)

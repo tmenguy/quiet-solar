@@ -1,8 +1,8 @@
 """Every relative Markdown link of the pipeline's docs resolves.
 
-``test_doc_links_resolve_project.py`` scans the files of
-``test_agent_dir_links._scanned_files()`` (``AGENTS.md``, ``CLAUDE.md``,
-``SPHarness/docs/**``, ``docs/product/**``, ``docs/project/**``, this installation's, QS-547 D6): inline links and images,
+The links between the harness's own pages are checked here, with no project
+around them; ``test_doc_links_resolve_project.py`` checks every link of the
+project's pages and of the harness's. What is read: inline links and images,
 ``[text](target)`` and ``![alt](target)``, and reference definitions
 ``[label]: target`` at the start of a line, the target maybe on the next
 line and followed by nothing but a title (a footnote ``[^x]:`` is not
@@ -19,6 +19,7 @@ crosses a blank line. A link whose text is a code span is checked.
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 from urllib.parse import unquote
@@ -66,15 +67,35 @@ def _local_path(target: str) -> str:
     return unquote(re.split(r"[#?]", target, maxsplit=1)[0])
 
 
-def _broken(path: Path, root: Path) -> list[str]:
-    """The links of ``path`` that do not resolve; a target that starts with ``/`` is read from ``root``."""
+def _broken(path: Path, root: Path, within: Path | None = None) -> list[str]:
+    """The links of ``path`` that do not resolve; a target that starts with ``/`` is read from ``root``. With
+    ``within``, the links that lead out of this directory are left out."""
     broken = []
     for line, target in _targets(path.read_text(encoding="utf-8")):
         local = _local_path(target)
         base = root if local.startswith("/") else path.parent
-        if local and not (base / local.lstrip("/")).exists():
+        if not local:
+            continue
+        linked = Path(os.path.normpath(base / local.lstrip("/")))
+        if (within is None or linked.is_relative_to(within)) and not linked.exists():
             broken.append(f"line {line}: {target}")
     return broken
+
+
+def test_the_links_between_the_harness_pages_resolve(harness_alone: Path) -> None:
+    """A page of the harness may also link to a page every project has: those links are checked with the project."""
+    harness = harness_alone / "SPHarness"
+    pages = sorted((harness / "docs").rglob("*.md"))
+    assert pages
+    broken = {page.name: found for page in pages if (found := _broken(page, harness_alone, within=harness))}
+    assert broken == {}
+
+
+def test_a_link_that_leaves_the_directory_is_left_out(tmp_path: Path) -> None:
+    page = tmp_path / "inside" / "page.md"
+    page.parent.mkdir()
+    page.write_text("[a](gone.md) [b](../outside.md)\n[c](/inside/gone.md) [d](/outside.md)\n", encoding="utf-8")
+    assert _broken(page, tmp_path, within=page.parent) == ["line 1: gone.md", "line 2: /inside/gone.md"]
 
 
 def test_the_scan_finds_inline_links_images_and_reference_definitions() -> None:

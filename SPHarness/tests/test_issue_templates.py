@@ -1,4 +1,4 @@
-"""The 4 lane issue forms, one per lane, exact labels.
+"""The project's issue forms: one per lane, each with the labels that declare it.
 
 A lane is declared by one ``kind:*`` and one ``target:*`` label.
 
@@ -18,29 +18,20 @@ pytestmark = pytest.mark.project_check
 
 TEMPLATE_DIR = PROJECT_ROOT / ".github" / "ISSUE_TEMPLATE"
 
-# Form basename → exact fixed label set. The agent birth path
-# (`--labels "kind:bug,target:product"`) emits the same axis labels, so
-# both paths give a lane one label set.
-EXPECTED_LABELS = {
-    "bug-product": ["kind:bug", "target:product"],
-    "feature-product": ["kind:feature", "target:product"],
-    "bug-factory": ["kind:bug", "target:factory", "area:dev-pipeline"],
-    "feature-factory": ["kind:feature", "target:factory", "area:dev-pipeline"],
-}
 
+def test_each_lane_has_its_one_form() -> None:
+    """Each form has one ``kind:`` and one ``target:``, those of a lane; no two forms share a lane, none is missing.
+    The other labels of a form are the project's choice."""
+    import models  # type: ignore[import-not-found]
 
-def _load(form: str) -> dict:
-    return yaml.safe_load((TEMPLATE_DIR / f"{form}.yml").read_text(encoding="utf-8"))
-
-
-def test_exactly_the_four_lane_forms_plus_config_exist() -> None:
-    names = sorted(p.name for p in TEMPLATE_DIR.iterdir() if p.suffix == ".yml")
-    assert names == sorted([*(f"{f}.yml" for f in EXPECTED_LABELS), "config.yml"])
-
-
-@pytest.mark.parametrize("form", sorted(EXPECTED_LABELS))
-def test_form_carries_exactly_its_lane_labels(form: str) -> None:
-    assert _load(form)["labels"] == EXPECTED_LABELS[form]
+    declared = {}
+    for path in sorted(TEMPLATE_DIR.glob("*.yml")):
+        if path.name == "config.yml":
+            continue
+        labels = yaml.safe_load(path.read_text(encoding="utf-8"))["labels"]
+        declared[path.name] = [label for label in labels if label.startswith(("kind:", "target:"))]
+    expected = [["kind:" + kind, "target:" + target] for kind, target in (lane.split("-") for lane in models.LANES)]
+    assert sorted(sorted(axes) for axes in declared.values()) == sorted(expected), declared
 
 
 def test_blank_issues_are_disabled() -> None:

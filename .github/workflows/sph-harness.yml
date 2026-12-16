@@ -82,8 +82,10 @@ jobs:
   # The harness's tests, `SPHarness/tests`, in their own pytest run, which never
   # loads the project's conftest (QS-547), through the harness's own command
   # (QS-582 D4), on the harness's environment: its requirements only
-  # (SPHarness/scripts/requirements.txt), none of the project's (QS-589). The run
-  # measures SPHarness/scripts, child processes included, and fails when the figure
+  # (SPHarness/scripts/requirements.txt), none of the project's (QS-589). They
+  # run in a copy of SPHarness/ alone, which proves that they need no project;
+  # then the checks of this project run in the checkout. The first run measures
+  # SPHarness/scripts, child processes included, and fails when the figure
   # leaves its band: below the floor of SPHarness/scripts/coverage.ini, or more than
   # 0.5 point above it, which names the floor to set (QS-590). About 6
   # minutes: the timeout holds it.

@@ -37,27 +37,40 @@ Modes, exactly one per call:
   runs and why. The two verbs get the base and the changed paths
   (``bricks.handed``).
 - ``--full`` — everything, on the whole tree: ``verify.sh check``,
-  ``verify.sh test-all``, then all the harness's tests, measured.
+  ``verify.sh test-all``, then all the harness's tests, in two runs, as
+  ``--harness-tests`` makes them.
 - ``--after-merge WORKTREE`` — the brick ``after_merge.sh`` with the
   worktree's path, run by the finish in the main checkout after a merge; its
   output and nothing else, and its exit code. No brick: nothing, exit 0.
 - ``--lane-check`` and ``--doc-drift`` — one harness check alone, on the
   committed change set, for CI; ``--branch`` names the task branch on CI's
   detached checkout.
-- ``--harness-tests`` — all of ``SPHarness/tests``, measured, for CI. It
-  measures ``SPHarness/scripts``, child processes included, with the settings
-  of ``SPHarness/scripts/coverage.ini``; after a green run it reads the total,
-  rounded down to two decimals, and holds it between the floor ``[harness]
-  floor`` of that file and 0.5 point above: below, or further above (the
-  floor is then raised by hand to the figure the line names), exit 1. A
-  floor that cannot be read, or no harness environment: exit 2, before any
-  run. Else its exit code is pytest's.
+- ``--harness-tests`` — all of ``SPHarness/tests``, for CI, in two runs; the
+  second runs whatever the first gave, and the exit code is the first one
+  that is not 0:
+
+  1. all of them, measured, in a fresh temporary directory that holds a copy
+     of the tree's ``SPHarness/`` and nothing else: the harness's tests need
+     no project, and the project checks are skipped there. It measures
+     ``SPHarness/scripts``, child processes included, with the settings of
+     ``SPHarness/scripts/coverage.ini``; when it is green, the total, rounded
+     down to two decimals, is held between the floor ``[harness] floor`` of
+     that file and 0.5 point above: below, or further above (the floor is
+     then raised by hand to the figure the line names), exit 1. The
+     directory is removed when the run passed, floor included; else it is
+     kept, and the last line says how to rerun a test there;
+  2. the project checks alone (``-m project_check``), in the tree, not
+     measured.
+
+  A floor that cannot be read, or no harness environment: exit 2, before
+  any run. Else its exit code is pytest's.
 
 The harness's tests run in their own pytest run
 (``--confcutdir=SPHarness/tests``: the project's conftest never loads; ``-c
 SPHarness/pytest.ini``: the harness's own settings, not the project's), with
 ``-n auto``, in the environment this script received; a failed run ends on
-the line that says how to rerun the failing tests.
+the line that says how to rerun the failing tests. ``--quick`` and
+``--commit`` run them in the tree.
 
 **The verdict** of ``--quick``, ``--commit`` and ``--full``. A lane check, doc
 drift or ``check`` that fails, or could not run, stops the run before any
@@ -84,8 +97,10 @@ import configparser
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
+import tempfile
 from collections.abc import Callable, Mapping
 from decimal import ROUND_DOWN, Decimal, InvalidOperation
 from pathlib import Path
@@ -239,12 +254,12 @@ def commit() -> int:
 
 
 def full() -> int:
-    """``--full``: ``check``, ``test-all``, then all the harness's tests, measured; no change set (QS-616 D9)."""
+    """``--full``: ``check``, ``test-all``, then all the harness's tests, in their two runs; no change set (QS-616 D9)."""
     run = _Run()
     if not run.part("check", _project("check")):
         return run.verdict(stopped=True)
     run.part("test-all", _project("test-all"))
-    run.part("harness tests", _harness(_measured))
+    run.part("harness tests", _harness(_all_harness_tests))
     return run.verdict()
 
 
@@ -344,11 +359,16 @@ def doc_drift(branch: str | None) -> int:
     return rc
 
 
-def _harness_run(python: str, paths: list[str], *extra: str) -> int:
-    """One pytest run of the harness's tests on ``paths``: pytest's exit code, the rerun line on a failure."""
+def _harness_pytest(python: str, directory: Path, paths: list[str], *extra: str) -> int:
+    """One pytest run of the harness's tests on ``paths``, from the root ``directory``: pytest's exit code."""
     cmd = [python, "-m", "pytest", *paths, *HARNESS_SETTINGS, HARNESS_CONFCUTDIR, "-n", "auto", *extra]
     print(f"[harness] $ {shlex.join(cmd)}", flush=True)
-    rc = subprocess.run(cmd, cwd=str(REPO_ROOT), check=False).returncode
+    return subprocess.run(cmd, cwd=str(directory), check=False).returncode
+
+
+def _harness_run(python: str, paths: list[str], *extra: str) -> int:
+    """One pytest run of the harness's tests on ``paths``, in the tree; the rerun line on a failure."""
+    rc = _harness_pytest(python, REPO_ROOT, paths, *extra)
     if rc:
         print(HARNESS_RERUN, flush=True)
     return rc
@@ -370,11 +390,12 @@ def _floor() -> Decimal:
     return Decimal(raw)
 
 
-def _figure(python: str) -> Decimal | str:
-    """The measured run's total, read at four decimals and rounded down to two; why not, when it cannot be read."""
+def _figure(python: str, directory: Path) -> Decimal | str:
+    """The total of the run measured in ``directory``, read at four decimals and rounded down to two; why not, when it
+    cannot be read."""
     cmd = [python, "-m", "coverage", "report", f"--rcfile={COVERAGE_SETTINGS}", "--format=total", "--precision=4"]
     result = subprocess.run(
-        cmd, cwd=str(REPO_ROOT), capture_output=True, encoding="utf-8", errors="replace", check=False
+        cmd, cwd=str(directory), capture_output=True, encoding="utf-8", errors="replace", check=False
     )
     text = result.stdout.strip()
     if result.returncode:
@@ -385,13 +406,37 @@ def _figure(python: str) -> Decimal | str:
         return f"{shlex.join(cmd)} printed {text!r}"
 
 
-def _measured(python: str) -> int:
-    """All of ``SPHarness/tests``, measured; after a green run, the figure held to its floor."""
+def _all_harness_tests(python: str) -> int:
+    """The two runs of all of ``SPHarness/tests``: the harness alone, then the project checks in the tree, whatever the
+    first gave. The first exit code that is not 0."""
     floor = _floor()
-    rc = _harness_run(python, [HARNESS_TESTS], f"--cov={HARNESS_CODE}", f"--cov-config={COVERAGE_SETTINGS}")
+    alone = _alone(python, floor)
+    checks = _harness_run(python, [HARNESS_TESTS], "-m", "project_check")
+    return alone or checks
+
+
+def _alone(python: str, floor: Decimal) -> int:
+    """:func:`_measured` in a temporary directory that holds a copy of the tree's ``SPHarness/`` and nothing else. It
+    is removed when the run passed; else it is kept, and the last line says how to rerun a test there."""
+    directory = Path(tempfile.mkdtemp(prefix="sph-harness-alone-")).resolve()
+    harness = (REPO_ROOT / HARNESS_TESTS).parent
+    gate_helpers.copy_harness(harness, directory)
+    print(f"[harness] in {directory}, a copy of {harness.name}/ alone:", flush=True)
+    rc = _measured(python, directory, floor)
+    if rc:
+        print(f"[harness] {gate_helpers.copy_rerun_hint(str(directory), python)}", flush=True)
+    else:
+        shutil.rmtree(directory, ignore_errors=True)
+    return rc
+
+
+def _measured(python: str, directory: Path, floor: Decimal) -> int:
+    """All of ``SPHarness/tests``, measured, in ``directory``; after a green run, the figure held to ``floor``."""
+    measure = (f"--cov={HARNESS_CODE}", f"--cov-config={COVERAGE_SETTINGS}")
+    rc = _harness_pytest(python, directory, [HARNESS_TESTS], *measure)
     if rc:
         return rc
-    figure = _figure(python)
+    figure = _figure(python, directory)
     if isinstance(figure, str):
         print(f"[harness] FAIL (the coverage total of {HARNESS_CODE} could not be read: {figure})", flush=True)
         return 1
@@ -423,9 +468,9 @@ def _selected(paths: list[str] | None) -> list[str]:
 
 
 def harness_tests() -> int:
-    """``--harness-tests``: all of them, measured; pytest's exit code, 1 for the floor, 2 when they cannot run."""
+    """``--harness-tests``: their two runs; pytest's exit code, 1 for the floor, 2 when they cannot run."""
     try:
-        return _measured(harness_env.python(REPO_ROOT))
+        return _all_harness_tests(harness_env.python(REPO_ROOT))
     except (harness_env.Missing, _Stop) as exc:
         print(exc, file=sys.stderr)
         return NOT_RUN
@@ -451,7 +496,10 @@ def _parser() -> argparse.ArgumentParser:
     modes.add_argument("--lane-check", action="store_true", help="The lane check alone (CI).")
     modes.add_argument("--doc-drift", action="store_true", help="The doc-drift check on the committed change set (CI).")
     modes.add_argument(
-        "--harness-tests", action="store_true", help="All of SPHarness/tests, measured and held to their floor (CI)."
+        "--harness-tests",
+        action="store_true",
+        help="All of SPHarness/tests (CI): in a copy of SPHarness/ alone, measured and held to their floor, then "
+        "the project checks in the tree.",
     )
     parser.add_argument(
         "--branch",

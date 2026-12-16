@@ -1,10 +1,10 @@
 """The whole chain on a project that holds this harness alone (QS-597 AC-3).
 
 A sample project with ``SPHarness/`` and ``.sph/``, tracked, and no file of
-this installation's: every script runs from the sample's own copy, as a
+the project's: every script runs from the sample's own copy, as a
 subprocess, the way the agents run it — setup, context, render, hand-off, the
 pre-commit run, the PR, one review round, the readiness verdict, the finish.
-A script that read a file of this installation would not find it. GitHub and
+A script that read a file of the project would not find it. GitHub and
 ``claude`` (the conftest's fake) are executables first on ``PATH``; git is
 real.
 """

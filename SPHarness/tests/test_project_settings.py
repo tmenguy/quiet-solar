@@ -561,7 +561,7 @@ def test_a_term_the_caller_calls_the_prefix_is_refused(main: Path) -> None:
     assert ps.project_terms(main) == ["acme", "Zz"]
 
 
-# The terms of the issue the ratchet cannot count as written; test_project_traces.py imports them.
+# Terms that cannot be counted as written; test_project_traces.py imports them.
 ISSUE_TERMS = [
     pytest.param("Big\tCorp", id="tab"),
     pytest.param("Home\nAssistant", id="newline"),
@@ -628,25 +628,12 @@ def test_the_terms_in_the_local_file_name_it(main: Path, value: Any) -> None:
 
 
 def test_read_object_reads_a_json_object(tmp_path: Path) -> None:
-    """Review F-004: the one reader of a JSON-object file, shared with the ratchet's baseline."""
+    """Review F-004: the one reader of a JSON-object file; a missing file holds nothing."""
     ps = _ps()
     path = tmp_path / "x.json"
-    assert ps.read_object(path) is None
+    assert ps._read_object(path) == {}
     path.write_bytes(b"\xef\xbb\xbf" + b'{"a": 1}')
-    assert ps.read_object(path) == {"a": 1}
-
-
-def test_read_object_takes_a_pairs_hook(tmp_path: Path) -> None:
-    ps = _ps()
-    path = tmp_path / "x.json"
-    path.write_text('{"a": 1, "a": 2}', encoding="utf-8")
-
-    def no_duplicate(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-        raise ValueError("written twice")
-
-    with pytest.raises(ps.SettingsError) as exc:
-        ps.read_object(path, object_pairs_hook=no_duplicate)
-    assert str(exc.value) == f"{path}: not valid JSON (written twice)"
+    assert ps._read_object(path) == {"a": 1}
 
 
 # --------------------------------------------------------------------------- #

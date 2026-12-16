@@ -1,8 +1,8 @@
 """``harness_select``: the harness tests a change set calls for, on sample trees (QS-590 AC-2).
 
 Moved from the project's gate, testmon's part replaced by a static import
-closure. Each tree is written under ``tmp_path``; the real tree's cases are
-in ``test_harness_select_project.py``.
+closure. Each tree is written under ``tmp_path``; the last tests read a copy
+of the harness's own.
 """
 
 from __future__ import annotations
@@ -181,6 +181,7 @@ class TestClosure:
 
 GUARDS = [
     "SPHarness/tests/test_base_branch_guard.py",
+    "SPHarness/tests/test_bricks.py",
     "SPHarness/tests/test_task_names.py",
     "SPHarness/tests/test_task_names_project.py",
 ]
@@ -188,8 +189,8 @@ TRACES = "SPHarness/tests/test_project_traces_project.py"
 
 
 def _tree(root: Path, modules: int) -> Path:
-    """``modules`` test modules under SPHarness/tests, the three script guards among them."""
-    for i in range(modules - 3):
+    """``modules`` test modules under SPHarness/tests, the script guards among them."""
+    for i in range(modules - len(GUARDS)):
         _put(root, f"SPHarness/tests/test_m{i}.py", "X = 1\n")
     for guard in GUARDS:
         _put(root, guard, "X = 1\n")
@@ -209,7 +210,6 @@ def _tree(root: Path, modules: int) -> Path:
         [".claude/commands/implement-task.md"],
         [".claude/settings.json"],
         [".sph/settings.json"],
-        [".sph/traces-baseline.json"],
         ["docs/project/rules.md"],
         ["CLAUDE.md"],
         ["build.cfg"],
@@ -280,33 +280,33 @@ def test_the_package_init_selects_all(hs: Any, tmp_path: Path) -> None:
 
 
 def test_below_half_gives_the_modules(hs: Any, tmp_path: Path) -> None:
-    """3 of 8 modules (one fewer than half) → those modules."""
-    selection = hs.select(["SPHarness/scripts/a.py"], _tree(tmp_path, 8))
+    """4 of 9 modules → those modules."""
+    selection = hs.select(["SPHarness/scripts/a.py"], _tree(tmp_path, 9))
     assert (selection.kind, selection.modules) == (hs.MODULES, GUARDS)
     assert selection.reason
 
 
 def test_exactly_half_gives_all(hs: Any, tmp_path: Path) -> None:
-    """3 of 6 modules → all of SPHarness/tests."""
-    selection = hs.select(["SPHarness/scripts/a.py"], _tree(tmp_path, 6))
+    """4 of 8 modules → all of SPHarness/tests."""
+    selection = hs.select(["SPHarness/scripts/a.py"], _tree(tmp_path, 8))
     assert selection.kind == hs.ALL
-    assert selection.reason == "3 of 6 test modules selected: half or more"
+    assert selection.reason == "4 of 8 test modules selected: half or more"
 
 
 def test_guard_modules_count_once(hs: Any, tmp_path: Path) -> None:
-    root = _tree(tmp_path, 8)
+    root = _tree(tmp_path, 9)
     _put(root, "SPHarness/tests/test_task_names_project.py", "S = 'a.py'\n")
     assert hs.select(["SPHarness/scripts/a.py"], root).modules == GUARDS
 
 
 def test_a_missing_guard_module_is_not_selected(hs: Any, tmp_path: Path) -> None:
-    root = _tree(tmp_path, 8)
+    root = _tree(tmp_path, 9)
     (root / "SPHarness/tests/test_base_branch_guard.py").unlink()
     assert hs.select(["SPHarness/scripts/a.py"], root).modules == GUARDS[1:]
 
 
-def test_a_changed_python_file_of_the_harness_selects_the_ratchet(hs: Any, tmp_path: Path) -> None:
-    """The ratchet counts the project's traces in the harness's files as text (moved from the gate's extra tests)."""
+def test_a_changed_python_file_of_the_harness_selects_the_check_of_the_traces(hs: Any, tmp_path: Path) -> None:
+    """It reads the harness's files as text (moved from the gate's extra tests)."""
     root = _tree(tmp_path, 12)
     _put(root, TRACES, "X = 1\n")
     assert TRACES in hs.select(["SPHarness/scripts/a.py"], root).modules
@@ -357,7 +357,7 @@ def test_a_changed_test_module_selects_the_test_modules_that_import_it(hs: Any, 
 
 
 def test_a_script_reaches_the_test_modules_that_import_its_test_module(hs: Any, tmp_path: Path) -> None:
-    """Review F-001: ``test_models_project.py`` reaches ``models`` only through ``test_models.py``."""
+    """Review F-001: a marked module may reach a script only through its unmarked twin."""
     root = _tree(tmp_path, 12)
     _put(root, "SPHarness/scripts/lanes.py", "L = 1\n")
     _put(root, "SPHarness/tests/test_lanes.py", "import lanes\n")
@@ -415,7 +415,7 @@ def test_a_changed_package_init_under_the_tests_selects_the_modules_below_it(hs:
         ["README.md"],
         [f"docs/stories/{SAMPLE_PREFIX}-12.story.md"],
         # D10: a factory Python file outside the harness adds no module.
-        ["scripts/release-step.py"],
+        ["scripts/build-step.py"],
         ["scripts/gate.py", "tests/test_gate.py"],
         [],
     ],
@@ -438,10 +438,12 @@ def test_the_guard_lists_name_test_modules(hs: Any) -> None:
 
 
 def test_the_caller_guard_is_a_text_guard_of_scripts_and_tests(hs: Any) -> None:
-    """QS-580 review F-010: ``test_verify_project.py`` reads the scripts and the harness tests as text."""
+    """QS-580 review F-010: ``test_verify_project.py`` reads the scripts and the harness tests as text; the module of
+    the bricks reads the scripts alone."""
     guard = "SPHarness/tests/test_verify_project.py"
     assert guard in hs.SCRIPT_GUARD_TESTS
     assert guard in hs.HARNESS_GUARD_TESTS
+    assert "SPHarness/tests/test_bricks.py" in hs.SCRIPT_GUARD_TESTS
 
 
 @pytest.mark.real_paths
@@ -454,3 +456,61 @@ def test_the_paths_of_the_tree_decide_what_is_factory(hs: Any, tmp_path: Path) -
         write_settings(root, {"paths": {listed: ["ci/"]}})
         kinds[listed] = hs.select(["ci/build.sh"], root).kind
     assert kinds == {"factory": hs.ALL, "product": hs.NONE}
+
+
+# --------------------------------------------------------------------------- #
+# The harness's own tree: the edges the sample trees cannot pin (QS-590 AC-2)
+# --------------------------------------------------------------------------- #
+
+
+def test_a_child_import_of_sessions_is_selected(hs: Any, harness_alone: Path) -> None:
+    selected = hs._closure_tests(["SPHarness/scripts/launchers/sessions.py"], harness_alone)
+    assert "SPHarness/tests/test_no_real_sessions.py" in selected
+
+
+def test_check_doc_drift_selects_the_verify_runners(hs: Any, harness_alone: Path) -> None:
+    """The pinned script-to-script edge: verify.py runs the checker."""
+    selected = hs._closure_tests(["SPHarness/scripts/check_doc_drift.py"], harness_alone)
+    runners = hs._closure_tests(["SPHarness/scripts/verify.py"], harness_alone)
+    assert runners
+    assert set(runners) <= set(selected)
+
+
+def test_a_module_imported_in_process_selects_its_tests(hs: Any, harness_alone: Path) -> None:
+    """D2: the tests that ``import harness_select`` in their own code, which testmon used to select."""
+    selected = hs._closure_tests(["SPHarness/scripts/harness_select.py"], harness_alone)
+    assert "SPHarness/tests/test_harness_select.py" in selected
+
+
+def test_the_guard_lists_name_the_modules_that_scan_the_files(hs: Any, harness_alone: Path) -> None:
+    """The modules that read every script, or every test module, as text are where the lists point (review F-032:
+    the main guard ``test_only_a_main_stops`` is in test_task_names.py)."""
+    scripts = "".join((harness_alone / path).read_text(encoding="utf-8") for path in hs.SCRIPT_GUARD_TESTS)
+    for scan in (
+        "def test_no_script_writes_the_prefix",
+        "def test_only_a_main_stops",
+        "def test_the_tree_names_no_base_branch",
+        "def test_the_bricks_place_has_two_homes",
+    ):
+        assert scan in scripts, scan
+    modules = "".join((harness_alone / path).read_text(encoding="utf-8") for path in hs.HARNESS_GUARD_TESTS)
+    assert "rglob" in modules
+    assert (harness_alone / hs.TRACES_TESTS).is_file()
+
+
+def test_a_script_change_selects_every_script_guard(hs: Any, harness_alone: Path) -> None:
+    selection = hs.select(["SPHarness/scripts/release.py"], harness_alone)
+    assert selection.kind == hs.ALL or set(hs.SCRIPT_GUARD_TESTS) <= set(selection.modules)
+
+
+def test_a_test_module_change_selects_it_and_the_guards(hs: Any, harness_alone: Path) -> None:
+    selection = hs.select(["SPHarness/tests/test_targets.py"], harness_alone)
+    assert selection.kind == hs.MODULES
+    assert {"SPHarness/tests/test_targets.py", *hs.HARNESS_GUARD_TESTS, hs.TRACES_TESTS} == set(selection.modules)
+
+
+def test_a_test_module_imported_by_others_selects_them(hs: Any, harness_alone: Path) -> None:
+    """Review F-001: test_render_agents_project.py reaches ``render_agents`` only through test_render_agents.py."""
+    project = "SPHarness/tests/test_render_agents_project.py"
+    assert project in hs._closure_tests(["SPHarness/scripts/render_agents.py"], harness_alone)
+    assert project in hs._changed_tests(["SPHarness/tests/test_render_agents.py"], harness_alone)

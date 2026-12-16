@@ -5,9 +5,9 @@ Quiet Solar's gate, `scripts/quality_gate.py`, is behind the bricks of
 ([project-scripts.md](../../SPHarness/docs/project-scripts.md)), and its
 own CI workflow, `.github/workflows/pr-quality.yml`, calls its `--ci`
 jobs. It imports and starts nothing of the harness's. This is a page of
-the project's: the ratchet skips it
-([SPHarness/docs/quality-gate.md](../../SPHarness/docs/quality-gate.md), "The ratchet
-on the project's traces"). The rules are in [rules.md](rules.md) "The
+the project's: the check of the project's traces skips it
+([SPHarness/docs/quality-gate.md](../../SPHarness/docs/quality-gate.md), "The
+project's traces"). The rules are in [rules.md](rules.md) "The
 quality gate"; the gate's `--help` and its module docstring are the
 reference.
 
@@ -65,11 +65,12 @@ the run shows every test problem:
 
 1. **Tests testmon cannot select** — testmon only fingerprints `.py`
    files, so these run outright:
-   `tests/test_quality_gate.py` when the gate's own sources (the gate,
+   `tests/test_quality_gate.py` when a file it tests changed: the gate,
    `scripts/ci_reconcile_shards.py`, the bricks and the file they share,
-   `scripts/brick-python.sh`, that file) or a CI
-   workflow changed; `tests/test_dashboard_rendering.py` when a UI asset
-   changed.
+   `scripts/brick-python.sh`, `scripts/release-step.py`, that test file, a
+   file under `.github/` (the workflows, the issue forms), `.gitignore`,
+   `pytest.ini`, `.claude/settings.json`, `AGENTS.md` or `CLAUDE.md`;
+   `tests/test_dashboard_rendering.py` when a UI asset changed.
 2. **Impacted tests** — testmon selects the product's tests whose code
    changed, runs them under coverage, and `diff-cover` requires 100% of
    the lines changed since the base.

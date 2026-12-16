@@ -5,8 +5,8 @@ holds the project's part, under the same headings, each section pointing to the
 method's. ``SPHarness/docs/method.md`` is the page the root ``AGENTS.md`` imports:
 the code reviewers review it as code, like that file and ``CLAUDE.md``.
 
-The tests that read this installation's ``SPHarness/docs/`` and entry files
-are in ``test_rule_files_project.py`` (QS-547 D6); these read the agents
+The tests that read the project's pages and the entry files are in
+``test_rule_files_project.py``; these read the harness's docs, the agents
 rendered from the templates, and strings.
 """
 
@@ -15,10 +15,23 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from SPHarness.tests._paths import HARNESS_DOCS
 from SPHarness.tests.agents._rendered import agents_dir, collapsed, without_fences
 
 RULES_PATH = "SPHarness/docs/rules.md"
 PROJECT_RULES_PATH = "docs/project/rules.md"
+METHOD_HEADINGS = [
+    "Sources of truth",
+    "Lanes",
+    "Tests",
+    "The quality gate",
+    "Doc maintenance",
+    "Issues from a task",
+    "Pull requests",
+    "Commits",
+]
+EXCEPT = "(except `SPHarness/docs/method.md`)"
+AS_CODE = "the root `AGENTS.md` and `CLAUDE.md`, and `SPHarness/docs/method.md`"
 
 
 def _sections(path: Path) -> list[tuple[str, str]]:
@@ -34,6 +47,34 @@ def _imports(text: str) -> list[str]:
 
 def _headings(path: Path) -> list[str]:
     return [heading for heading, _ in _sections(path)]
+
+
+def test_the_method_rules_have_their_headings_and_open_on_the_project_part() -> None:
+    """AC-1: the headings of the contract, in order; the opening names the project's file."""
+    rules = HARNESS_DOCS / "rules.md"
+    assert _headings(rules) == METHOD_HEADINGS
+    opening = rules.read_text(encoding="utf-8").split("\n## ", 1)[0]
+    assert "[docs/project/rules.md](../../docs/project/rules.md)" in opening
+    assert "| [overview.md](overview.md) |" in opening  # the on-demand table
+
+
+def test_the_method_page_opens_on_its_title() -> None:
+    assert (HARNESS_DOCS / "method.md").read_text(encoding="utf-8").startswith("# The development method\n")
+
+
+def test_the_method_page_is_code_for_the_reviewers() -> None:
+    """AC-11: every definition of agent text excepts ``method.md``; it is code next to the entry files."""
+    expected = {
+        "sph-review-correctness-hunter": (2, True),
+        "sph-review-fit-auditor": (1, True),
+        "sph-review-edge-case-hunter": (1, False),
+    }
+    for stem, (excepts, as_code) in expected.items():
+        text = collapsed((agents_dir() / f"{stem}.md").read_text(encoding="utf-8"))
+        assert text.count(EXCEPT) == excepts, stem
+        assert (AS_CODE in text) is as_code, stem
+    review = collapsed((HARNESS_DOCS / "adversarial-review.md").read_text(encoding="utf-8"))
+    assert review.count(EXCEPT) == 2
 
 
 def test_rules_are_read_before_project_rules() -> None:

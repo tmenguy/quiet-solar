@@ -207,8 +207,8 @@ custom_components/*
 .claude/settings.local.json*
 .lane_check_cache
 
-# QS-597: the pipeline's .sph/: settings.json and traces-baseline.json are
-# tracked; the rest is one machine's. settings.local.json holds its own
+# QS-597: the pipeline's .sph/: settings.json is tracked; the rest is one
+# machine's. settings.local.json holds its own
 # settings (QS-514), review/ the review rounds (it carries its own .gitignore
 # too), explain/ the explanation pages (QS-458), venv the environment
 # SPHarness/scripts/harness_env.py --setup builds (a directory in the main

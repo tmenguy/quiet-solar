@@ -134,7 +134,7 @@ EXIT_CODES = {"done": 0, "blocked": 1, "error": 2, "question": 3, "waiting": 4}
 
 # QS-536: the prompts that act on a ``done`` finish carry this sentence word
 # for word, before they run ``close_session``;
-# SPHarness/tests/agents/test_prompts_match_code_project.py checks it. This module
+# SPHarness/tests/agents/test_prompts_match_code.py checks it. This module
 # does not use it.
 SHELL_RESET = (
     "When `done` has `Worktree removed: …`, Claude Code refuses this session's "

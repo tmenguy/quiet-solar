@@ -16,7 +16,7 @@ import pytest
 
 from SPHarness.tests._fake_github import FakeGitHub
 
-_URL = "https://github.com/tmenguy/quiet-solar/issues/42\n"
+_URL = "https://github.com/acme/sample/issues/42\n"
 
 
 def _run_main(
@@ -211,7 +211,7 @@ def test_output_without_link_flags_is_byte_identical(
 
     expected = {
         "issue_number": 500,
-        "url": "https://github.com/tmenguy/quiet-solar/issues/500",
+        "url": "https://github.com/acme/sample/issues/500",
         "branch": "SMP_500",
         "title": "t",
     }
@@ -265,7 +265,7 @@ def test_create_linked_creates_labels_and_links(monkeypatch: pytest.MonkeyPatch)
     out = create_issue.create_linked("Slice two", "Slice 2 of SMP-467", ["kind:feature", "target:factory"], 467, [471])
 
     assert out["issue_number"] == 500
-    assert out["url"] == "https://github.com/tmenguy/quiet-solar/issues/500"
+    assert out["url"] == "https://github.com/acme/sample/issues/500"
     assert out["branch"] == "SMP_500"
     assert out["title"] == "Slice two"
     assert _statuses(out) == [("parent", 467, "added"), ("blocked_by", 471, "added")]
@@ -284,7 +284,7 @@ def test_create_linked_without_labels_emits_no_label_flag(monkeypatch: pytest.Mo
 
     assert out == {
         "issue_number": 500,
-        "url": "https://github.com/tmenguy/quiet-solar/issues/500",
+        "url": "https://github.com/acme/sample/issues/500",
         "branch": "SMP_500",
         "title": "t",
     }

@@ -222,16 +222,19 @@ def test_plain_removal_refuses_the_main_checkout(main_and_worktree, monkeypatch,
 # --- N2: main-worktree fallback resolves from the script's own location ------
 
 
-def test_main_worktree_or_fallback_uses_script_location(monkeypatch) -> None:
-    """N2: when the cwd lookup fails, the fallback anchors at this script's repo."""
+def test_main_worktree_or_fallback_uses_script_location(main_and_worktree, monkeypatch) -> None:
+    """N2: when the cwd lookup fails, the fallback anchors at the script's repo, from any of its checkouts."""
     import cleanup_worktree
 
     def boom():
         raise RuntimeError("cwd gone")
 
     monkeypatch.setattr(cleanup_worktree, "get_main_worktree", boom)
-    result = cleanup_worktree._main_worktree_or_fallback()
-    assert result.exists()
+    main, work = main_and_worktree
+    for checkout in (main, work):
+        script = checkout / "SPHarness" / "scripts" / "cleanup_worktree.py"
+        monkeypatch.setattr(cleanup_worktree, "__file__", str(script))
+        assert cleanup_worktree._main_worktree_or_fallback().resolve() == main.resolve()
 
 
 def test_main_worktree_or_fallback_reraises_when_both_fail(monkeypatch) -> None:

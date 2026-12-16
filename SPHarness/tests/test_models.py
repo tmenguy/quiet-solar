@@ -6,7 +6,7 @@ import sys
 
 import pytest
 
-from SPHarness.tests._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS
+from SPHarness.tests._paths import AGENT_TEMPLATES, HARNESS_DOCS, HARNESS_SCRIPTS
 
 TEMPLATES_DIR = AGENT_TEMPLATES
 
@@ -99,9 +99,15 @@ def test_unknown_stem_raises() -> None:
 
 
 def test_lanes_derivation_and_lane_files() -> None:
-    """The lanes are derived from the kinds and targets; their files are checked in ``test_models_project.py``."""
+    """The lanes are derived from the kinds and targets."""
     expected = tuple(f"{k}-{t}" for k in targets.KINDS for t in targets.TARGETS)
     assert expected == models.LANES
+
+
+def test_only_the_diverging_lane_has_its_own_file() -> None:
+    lane_files = {p.stem for p in (HARNESS_DOCS / "lanes").glob("*.md")}
+    assert lane_files == {"bug-product"}
+    assert lane_files <= set(models.LANES)
 
 
 # --- class → model ---------------------------------------------------------

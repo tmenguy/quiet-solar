@@ -1,8 +1,8 @@
 """The project's settings: ``.sph/settings.json`` and its per-machine override (QS-514, QS-521, QS-540, QS-545).
 
 Two files. Where they are read depends on what the read is for: a read
-that describes a tree's own files (``paths``; the ratchet,
-``project_traces.py``; the prefix guard) reads those of that tree; every
+that describes a tree's own files (``paths``; the check of the project's
+traces, ``project_traces.py``; the prefix guard) reads those of that tree; every
 other read, those of the **main checkout**, never a worktree's copy
 (which may be at an older commit):
 
@@ -33,8 +33,8 @@ key the pipeline does not know is ignored. Five keys are read:
   the literals of the base and protected branches
   (:data:`DEFAULT_BASE_BRANCH`, :data:`ALWAYS_PROTECTED`): the guard of
   ``SPHarness/tests/test_base_branch_guard.py`` keeps it so.
-- ``project_terms``: the words that name the project, whose traces the
-  ratchet ``project_traces.py`` counts in the pipeline's files; read by
+- ``project_terms``: the words that name the project, which
+  ``project_traces.py`` refuses in the pipeline's files; read by
   :func:`project_terms` from the tracked file only, ``[]`` when absent.
 
 The lookup of a directory's main checkout (:func:`main_checkout_of`)
@@ -106,7 +106,7 @@ def project_prefix(main: str | Path) -> str:
     """The prefix the settings of the tree ``main`` give; runs no git command.
 
     ``main`` is the main checkout for every read that names a task, the
-    tree it checks for the ratchet and the prefix guard.
+    tree it checks for the check of the traces and the prefix guard.
 
     Raises :class:`SettingsError`, whose message starts with the file's
     path, when ``.sph/settings.json`` cannot be read, decoded or parsed,
@@ -168,8 +168,8 @@ def project_terms(main: str | Path, prefix_in: Callable[[str], str | None] | Non
     it lists none. Runs no git command.
 
     Each term is printable ASCII words (``!`` to ``~``) separated by
-    single spaces, the first character an ASCII letter: the terms the
-    ratchet counts as written; no two are equal ignoring case; and,
+    single spaces, the first character an ASCII letter: the terms
+    ``project_traces.py`` finds as written; no two are equal ignoring case; and,
     ``prefix_in`` given, it answers ``None`` for each: it gives the prefix
     of the task names a term holds, which this module does not know
     (``TaskNames.prefix_in``). Raises :class:`SettingsError` as
@@ -317,27 +317,19 @@ def _read(path: Path) -> dict[str, Any]:
 
 
 def _read_object(path: Path) -> dict[str, Any]:
-    """The JSON object of ``path``; ``{}`` when it does not exist; :class:`SettingsError` when it is no JSON object."""
-    found = read_object(path)
-    return {} if found is None else found
-
-
-def read_object(
-    path: Path, object_pairs_hook: Callable[[list[tuple[str, Any]]], dict[str, Any]] | None = None
-) -> dict[str, Any] | None:
-    """The JSON object of the file ``path``, read as UTF-8 (a byte order mark accepted); ``None`` when it does not
+    """The JSON object of the file ``path``, read as UTF-8 (a byte order mark accepted); ``{}`` when it does not
     exist. :class:`SettingsError`, whose message starts with the path, when it cannot be read or decoded, is not
-    JSON — a ``ValueError`` of ``object_pairs_hook`` included — or is no JSON object."""
+    JSON, or is no JSON object."""
     try:
         text = path.read_bytes().decode("utf-8-sig")
     except FileNotFoundError:
-        return None
+        return {}
     except OSError as exc:
         raise SettingsError(f"{path}: cannot be read ({exc})") from None
     except ValueError as exc:
         raise SettingsError(f"{path}: cannot be decoded as UTF-8 ({exc})") from None
     try:
-        data = json.loads(text, object_pairs_hook=object_pairs_hook)
+        data = json.loads(text)
     except (ValueError, RecursionError) as exc:
         raise SettingsError(f"{path}: not valid JSON ({exc})") from None
     if not isinstance(data, dict):

@@ -1,10 +1,13 @@
-"""The guard of ``project_check``: no unmarked harness test reaches this installation by a path (QS-547 D8).
+"""The guard of ``project_check``: no unmarked harness test reaches the project by a path (QS-547 D8).
 
-The harness's code (``SPHarness/scripts/``, ``SPHarness/scripts/worktree-setup.sh``) and its
-tests (``SPHarness/tests/``) leave with the harness; every other file of the real
-repository is this installation. ``SPHarness/tests/_paths.py`` is the one module that
-computes the repository root. Every other module under ``SPHarness/tests`` is parsed
-with ``ast`` and fails on:
+A test marked ``project_check`` checks the project the harness is installed
+in: the files around ``SPHarness/``. With no project there (no
+``.sph/settings.json`` at the root of the tree) it is skipped. Every file of
+``SPHarness/``, its docs and its ``pytest.ini`` included, is the harness's
+own: a test that reads only those is not a project check.
+``SPHarness/tests/_paths.py`` is the one module that computes the repository
+root. Every other module under ``SPHarness/tests`` is parsed with ``ast`` and
+fails on:
 
 1. a bare ``__file__`` (an ``ast.Name``; ``mod.__file__`` and strings do not count);
 2. an import of ``_paths`` in any other form than
@@ -32,12 +35,12 @@ with ``ast`` and fails on:
 
 The guard sees paths, not the working directory: the autouse fixture
 ``_working_directory_is_temporary`` of ``SPHarness/tests/conftest.py`` closes that
-route (QS-557). An unmarked test runs in a fresh empty directory from
+route (QS-557). Every test runs in a fresh empty directory from
 ``tmp_path_factory``, in no git repository, so a test with no explicit ``cwd``
-(a subprocess, ``git`` without ``-C``) reads no checkout; a test marked
-``project_check`` keeps the invocation's working directory. The fixture has
+(a subprocess, ``git`` without ``-C``) reads no checkout. The fixture has
 function scope: module code, collection, and fixtures of a wider scope run in
-the invocation's working directory, the real repository in every gate run.
+the invocation's working directory: the root of the tree, or the copy of
+``SPHarness/`` alone in the first run of ``verify.py --harness-tests``.
 
 What it does not cover, and is written down in ``SPHarness/docs/quality-gate.md``:
 
@@ -55,18 +58,29 @@ What it does not cover, and is written down in ``SPHarness/docs/quality-gate.md`
 from __future__ import annotations
 
 import ast
+import os
+import shutil
+import subprocess
 import sys
 import textwrap
 from pathlib import Path
 
 import pytest
 
-from SPHarness.tests._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS, HARNESS_TESTS, WORKTREE_SETUP, harness_relative
+from SPHarness.tests._paths import (
+    AGENT_TEMPLATES,
+    HARNESS_PYTEST_INI,
+    HARNESS_SCRIPTS,
+    HARNESS_TESTS,
+    WORKTREE_SETUP,
+    harness_relative,
+)
 
 # The import resolver of gate_helpers serves the guard too (review F-011); it is imported at collection, before the
 # autouse fixture of conftest.py puts SPHarness/scripts on sys.path (idempotent with the fixture).
 sys.path.insert(0, str(HARNESS_SCRIPTS))
 
+import gate_helpers  # type: ignore[import-not-found]  # noqa: E402
 from gate_helpers import import_base as _import_base  # type: ignore[import-not-found]  # noqa: E402
 from gate_helpers import module_files as _module_files  # type: ignore[import-not-found]  # noqa: E402
 
@@ -362,6 +376,62 @@ def test_harness_relative() -> None:
     for outside in (Path("/elsewhere/worktree-setup.sh"), Path(f"{HARNESS_TESTS}x") / "test_x.py"):
         with pytest.raises(ValueError, match="not part of the harness"):
             harness_relative(outside)
+
+
+# --------------------------------------------------------------------------- #
+# A project check with no project is skipped
+# --------------------------------------------------------------------------- #
+
+
+@pytest.fixture
+def small_harness(tmp_path: Path) -> Path:
+    """The harness's scripts, pytest settings and conftest, with two test modules: one a project check."""
+    root = tmp_path / "small"
+    tests = root / "SPHarness" / "tests"
+    shutil.copytree(HARNESS_SCRIPTS, root / "SPHarness" / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
+    tests.mkdir()
+    (root / "SPHarness" / "__init__.py").touch()
+    shutil.copy(HARNESS_PYTEST_INI, root / "SPHarness")
+    for name in ("__init__.py", "_paths.py", "_sample.py", "conftest.py"):
+        shutil.copy(HARNESS_TESTS / name, tests)
+    (tests / "test_a_project.py").write_text(_MARKED + "def test_checked():\n    pass\n", encoding="utf-8")
+    (tests / "test_a.py").write_text("def test_own():\n    pass\n", encoding="utf-8")
+    return root
+
+
+def _outcomes(root: Path) -> list[str]:
+    """How each of the harness's tests of ``root`` ended, then the reason of each skip."""
+    command = [sys.executable, "-m", "pytest", *gate_helpers.HARNESS_SETTINGS, gate_helpers.HARNESS_CONFCUTDIR, "-v"]
+    result = subprocess.run(
+        [*command, "-p", "no:cacheprovider", gate_helpers.HARNESS_TESTS],
+        cwd=root,
+        env={**os.environ, "COLUMNS": "500"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    lines = result.stdout.splitlines()
+    ended = [" ".join(line.split()[:2]) for line in lines if "::" in line]
+    return ended + [line.split(": ", 1)[1] for line in lines if line.startswith("SKIPPED [")]
+
+
+def test_a_project_check_is_skipped_with_no_project(small_harness: Path) -> None:
+    settings = small_harness.resolve() / ".sph" / "settings.json"
+    assert _outcomes(small_harness) == [
+        "SPHarness/tests/test_a.py::test_own PASSED",
+        "SPHarness/tests/test_a_project.py::test_checked SKIPPED",
+        f"no project here: {settings} does not exist",
+    ]
+
+
+def test_a_project_check_runs_with_a_project(small_harness: Path) -> None:
+    (small_harness / ".sph").mkdir()
+    (small_harness / ".sph" / "settings.json").write_text("{}\n", encoding="utf-8")
+    assert _outcomes(small_harness) == [
+        "SPHarness/tests/test_a.py::test_own PASSED",
+        "SPHarness/tests/test_a_project.py::test_checked PASSED",
+    ]
 
 
 # --------------------------------------------------------------------------- #

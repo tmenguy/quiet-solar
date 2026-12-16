@@ -106,17 +106,6 @@ def test_gitignore_pattern_covers_the_writer_siblings(filename: str) -> None:
     )
 
 
-def test_gitignore_has_no_double_trailing_blank_line() -> None:
-    """The file ends with exactly one newline — no trailing blank line.
-
-    Review-fix #01 N8. The blank line *before* the `# QS-311` comment
-    separates it from the previous stanza and stays.
-    """
-    text = GITIGNORE.read_text(encoding="utf-8")
-    assert text.endswith("\n"), ".gitignore must end with a newline"
-    assert not text.endswith("\n\n"), ".gitignore ends with a blank line (double trailing newline)."
-
-
 def test_gitignore_does_not_ignore_the_whole_claude_directory() -> None:
     """No broad `.claude` pattern hides the tracked command/settings files."""
     patterns = _patterns()
@@ -161,50 +150,3 @@ def test_sph_local_settings_are_ignored() -> None:
     assert ".sph/settings.local.json" in patterns
     assert not [p for p in patterns if fnmatch.fnmatch(".sph/settings.json", p)]
     assert not {".sph", ".sph/", ".sph/*", ".sph/*.json"} & set(patterns)
-
-
-@pytest.mark.real_paths
-def test_staging_the_product_tree_takes_no_third_party_integration(tmp_path) -> None:
-    """QS-581 F-001: ``git add <package directory>/`` (the product implement agent's staging) stages the integration
-    and the ``__init__.py`` beside it, never another integration — a new one included, symlinked in as
-    ``SPHarness/scripts/worktree-setup.sh`` does — so no integration needs its own line.
-
-    Run in a scratch repository holding a copy of ``.gitignore``, with the user's and the system's git configuration
-    (global excludes included) shut out. The paths are read, never written: the package directory is the first
-    shipped entry of this installation's setting ``paths``, and the integration is the
-    one package of this installation's package directory that git tracks (QS-580: the doc-drift checker no longer
-    names it; the directory also holds third-party integrations, linked in, untracked).
-    """
-    import os
-    import subprocess
-
-    import project_settings  # type: ignore[import-not-found]
-
-    parent = project_settings.paths(PROJECT_ROOT)["shipped"][0].rstrip("/")
-    tracked = subprocess.run(
-        ["git", "-C", str(PROJECT_ROOT), "ls-files", "--", f"{parent}/"], check=True, capture_output=True, text=True
-    ).stdout.split()
-    [integration] = sorted({path.split("/")[1] for path in tracked if path.count("/") >= 2})
-    package = f"{parent}/{integration}"
-    repo = tmp_path / "repo"
-    elsewhere = tmp_path / "elsewhere" / "brand_new_integration"
-    elsewhere.mkdir(parents=True)
-    (elsewhere / "manifest.json").write_text("{}\n", encoding="utf-8")
-    (repo / package).mkdir(parents=True)
-    (repo / ".gitignore").write_text(GITIGNORE.read_text(encoding="utf-8"), encoding="utf-8")
-    (repo / parent / "__init__.py").write_text("", encoding="utf-8")
-    (repo / package / "module.py").write_text("", encoding="utf-8")
-    (repo / parent / "brand_new_integration").symlink_to(elsewhere, target_is_directory=True)
-    plain = repo / parent / "plain_integration"
-    plain.mkdir()
-    (plain / "manifest.json").write_text("{}\n", encoding="utf-8")
-    env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
-
-    def git(*args: str) -> str:
-        return subprocess.run(
-            ["git", "-c", "core.excludesFile=", *args], cwd=repo, env=env, check=True, capture_output=True, text=True
-        ).stdout
-
-    git("init", "-q")
-    git("add", f"{parent}/")
-    assert sorted(git("diff", "--cached", "--name-only").split()) == [f"{parent}/__init__.py", f"{package}/module.py"]

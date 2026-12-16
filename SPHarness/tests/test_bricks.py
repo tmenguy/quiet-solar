@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import ast
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -53,6 +55,43 @@ def test_a_dangling_link_is_found_and_fails(bricks: Any, main: Path) -> None:
     brick.symlink_to(main / "nowhere")
     assert bricks.find(main, bricks.AFTER_MERGE) == brick
     assert bricks.run(brick, tree=main, capture=True).returncode not in (0, 2)
+
+
+_BRICKS = "scripts/project"
+_BRICKS_RE = re.compile(rf"{_BRICKS}(?!\w)")
+
+
+def _brick_paths(path: Path) -> list[str]:
+    """The code of a harness's script that writes the bricks' directory: its strings, the docstrings apart; a shell
+    script's lines, the comments apart."""
+    text = path.read_text(encoding="utf-8")
+    if path.suffix == ".sh":
+        return [line for line in text.splitlines() if _BRICKS_RE.search(line) and not line.lstrip().startswith("#")]
+    tree = ast.parse(text)
+    prose = {
+        id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
+    }
+    return [
+        node.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and _BRICKS_RE.search(node.value)
+        and id(node) not in prose
+    ]
+
+
+def test_the_bricks_place_has_two_homes() -> None:
+    """AC-8: ``bricks.py``, which the Python scripts ask, and the shell script, which cannot."""
+    homes = {
+        path.relative_to(HARNESS_SCRIPTS).as_posix(): _brick_paths(path)
+        for path in sorted(HARNESS_SCRIPTS.rglob("*"))
+        if path.suffix in (".py", ".sh") and _brick_paths(path)
+    }
+    assert homes == {
+        "bricks.py": [_BRICKS],
+        "worktree-setup.sh": ['BRICK="${MAIN_DIR}/scripts/project/worktree.sh"'],
+    }
 
 
 # --------------------------------------------------------------------------- #

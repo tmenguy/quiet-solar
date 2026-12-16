@@ -33,11 +33,12 @@ def _scanned_files() -> list[Path]:
     return [f for f in files if f.is_file()]
 
 
-@pytest.mark.parametrize("path", _scanned_files(), ids=lambda p: str(p.relative_to(PROJECT_ROOT)))
-def test_no_links_to_rendered_agent_files(path: Path) -> None:
-    hits = _AGENT_LINK_RE.findall(path.read_text(encoding="utf-8"))
-    assert not hits, (
-        f"{path.relative_to(PROJECT_ROOT)} links to a rendered agent file "
-        f"{hits}; link to the template under SPHarness/scripts/agent_templates/ "
-        f"instead (QS-357 AC12)."
-    )
+def test_no_links_to_rendered_agent_files() -> None:
+    files = _scanned_files()
+    assert PROJECT_ROOT / "AGENTS.md" in files
+    hits = {
+        str(path.relative_to(PROJECT_ROOT)): found
+        for path in files
+        if (found := _AGENT_LINK_RE.findall(path.read_text(encoding="utf-8")))
+    }
+    assert hits == {}, "link to the template under SPHarness/scripts/agent_templates/ instead (QS-357 AC12)"

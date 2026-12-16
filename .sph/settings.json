@@ -32,6 +32,12 @@
     "charger",
     "battery",
     "translations",
-    "strings.json"
+    "strings.json",
+    "home_model",
+    "ha_model",
+    "QSDataHandler",
+    "const.py",
+    "async_setup_entry",
+    "quality_gate"
   ]
 }

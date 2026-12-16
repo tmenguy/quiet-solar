@@ -23,9 +23,9 @@ tracked file — `worktrees_dir`, not `project_prefix`, `paths`,
 (below); a key the pipeline does not know is ignored.
 
 Where a setting is read depends on what the read is for. A read that
-describes a tree's own files — their class (`paths`), the ratchet on the
-project's traces (`project_terms`, `project_prefix`, the baseline) and
-the prefix guard (`project_prefix`) — reads the files of that tree: a
+describes a tree's own files — their class (`paths`), the check of the
+project's traces (`project_terms`, `project_prefix`) and the prefix
+guard (`project_prefix`) — reads the files of that tree: a
 PR that changes the setting is checked with its own value, locally as
 in CI. Every other read — naming a task, finding
 its story, its base, where its worktree goes, the gate's diff base — reads
@@ -127,7 +127,7 @@ are built by `SPHarness/scripts/task_names.py` from this value.
 - **Where it is read**: in the tracked `.sph/settings.json`, by the rule
   above. Every read that names a task reads the main checkout's — its
   copy in the main checkout's working tree, committed or not; never a
-  worktree's copy. The ratchet and the prefix guard
+  worktree's copy. The check of the project's traces and the prefix guard
   (`SPHarness/tests/test_task_names_project.py`) read the copy of the tree they check.
   The key is **refused in `.sph/settings.local.json`**: the prefix is a
   fact of the project, not of a machine. Every script that needs a task name stops on it, with
@@ -300,25 +300,23 @@ takes the new setting.
 ## `project_terms`
 
 The words that name the project in the pipeline's files (QS-545): its
-names, its package path, its platform, its domain words. The ratchet
-`SPHarness/scripts/project_traces.py` counts them, with the prefix of the task
-names, in the pipeline's files, against the baseline
-`.sph/traces-baseline.json`
-([quality-gate.md](quality-gate.md), "The ratchet on the project's
-traces"). The list itself is the project's: read it in
+names, its package path, its platform, its domain words.
+`SPHarness/scripts/project_traces.py` fails when a file of the pipeline
+holds one of them, or the prefix of the task names
+([quality-gate.md](quality-gate.md), "The project's traces"). The list itself is the project's: read it in
 `.sph/settings.json`.
 
 - **The value**: a JSON array of strings. Each is printable ASCII
   words (`!` to `~`) separated by single spaces, the first character an
   ASCII letter (`[A-Za-z][!-~]*(?: [!-~]+)*`, matched in full): the
-  only terms the ratchet counts as written — it folds ASCII case only, a
+  only terms that are found as written — it folds ASCII case only, a
   space in a term matches any run of ASCII whitespace but another
   whitespace character matches only itself, and a term of digits, or one that
   starts with digits, would count inside past-task references. A term
   outside this rule is refused with an error that names the term,
   escaped as JSON writes it (`"Big\tCorp"`, `"\u00e9nergie"`), and the
   file. Each also does not hold the prefix of the task names, in any case,
-  where no ASCII letter or digit touches it (the ratchet counts the
+  where no ASCII letter or digit touches it (the check counts the
   prefix already, past-task references set apart: such a term would
   count it twice; a word that only contains its letters is fine); no
   two are equal ignoring case. The error names the term, the prefix it
@@ -334,18 +332,16 @@ traces"). The list itself is the project's: read it in
   the prefix is counted.
 - **Where it is read**: in the tracked `.sph/settings.json` only; the key
   is **refused in `.sph/settings.local.json`**, with an error that names
-  that file. The ratchet, a check of a tree's own files, reads it — with
-  `project_prefix` and the baseline — **from the tree it checks**
+  that file. The check of the traces, a check of a tree's own files, reads it,
+  with `project_prefix`, **from the tree it checks**
   (`--root`, by default the repository of the script), by the rule of
-  [the two files](#the-two-files): a PR that adds a term or lowers the
-  baseline is checked with its own files, locally as in CI.
-- **A file that cannot give it** stops the ratchet: exit 2,
+  [the two files](#the-two-files): a PR that adds a term is checked with
+  its own files, locally as in CI.
+- **A file that cannot give it** stops the check: exit 2,
   `"error": "bad project settings"`, the detail naming the file. No
   other script reads the key.
-- **Changing it** changes the counts: rewrite the baseline in the same
-  PR (delete `.sph/traces-baseline.json`, then run
-  `python SPHarness/scripts/project_traces.py --lower`), and name in the commit
-  message the files whose count rose.
+- **Adding a term** fails the check on each file of the pipeline that
+  holds it: the same PR removes the word there.
 
 ## `worktrees_dir`
 
