@@ -11,7 +11,7 @@ on:
 # `scripts/quality_gate.py --ci <job>`; this file keeps the matrix, the
 # artifact transfers and the permissions. The harness's checks (the lane
 # check, doc drift, the harness tests) are the harness's workflow,
-# `harness.yml` (QS-582).
+# `sph-harness.yml` (QS-582).
 jobs:
   lint:
     name: Ruff Lint & Format

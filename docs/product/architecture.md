@@ -521,7 +521,7 @@ to the addressable docs:
 - Ruff and MyPy catch code-level violations automatically
 - Architectural violations (wrong layer, missing load_info, bypassed budget validation) must be caught in code review
 - CI risk assessment comment (auto-review workflow) flags changes to trust-critical components
-- The drift checker (`scripts/qs/check_doc_drift.py`) catches docs falling out of sync — see
+- The drift checker (`SPHarness/scripts/check_doc_drift.py`) catches docs falling out of sync — see
   [docs/workflow/project-rules.md](../workflow/project-rules.md) "Doc maintenance".
 
 ## Project Structure & Boundaries
@@ -647,11 +647,10 @@ quiet-solar/
 │   ├── ha_tests/                      # === HA integration layer (real HA fixtures) ===
 │   │   ├── conftest.py                # ⚠ PROTECTED
 │   │   └── const.py                   # ⚠ PROTECTED
-│   ├── qs/                            # tests for dev-tooling (scripts/qs/, agents)
 │   └── utils/                         # test helpers (energy_validation, scenario_builders)
 │
-├── scripts/quality_gate.py            # the quality gate, run through scripts/qs/verify.py
-├── scripts/qs/                        # dev-pipeline scripts (verify, context, ...)
+├── scripts/quality_gate.py            # the quality gate, run through SPHarness/scripts/verify.py
+├── SPHarness/                         # the dev pipeline: scripts (verify, context, ...), docs, agent templates, tests
 └── .claude/                           # agent definitions + slash commands
 ```
 
@@ -906,7 +905,7 @@ The architecture document covers a mature, production brownfield codebase with e
 - Trust-critical components (charger budgeting, constraint interactions) are explicitly flagged with testing commitments
 - 9 implementation patterns relocated to per-concept docs — agents pull just the pattern they need
 - Protected infrastructure files identified to prevent silent test regression
-- Drift checker (`scripts/qs/check_doc_drift.py`) catches docs falling out of sync with their `covers:` source
+- Drift checker (`SPHarness/scripts/check_doc_drift.py`) catches docs falling out of sync with their `covers:` source
 
 **Areas for Future Enhancement:**
 - Solver quality benchmarks (when refactoring begins)
@@ -924,7 +923,7 @@ The architecture document covers a mature, production brownfield codebase with e
 4. Follow the correct extension pattern via the "Pattern N → new home" table in the Implementation Patterns section
 5. Choose the correct test layer ([testing-layers.md](../agents/concepts/testing-layers.md)) before writing tests
 6. Never bypass budget validation, rate limiting, or the domain/HA boundary
-7. Run `python scripts/qs/check_doc_drift.py` before staging — see [docs/workflow/project-rules.md](../workflow/project-rules.md) "Doc maintenance"
+7. Run `python SPHarness/scripts/check_doc_drift.py` before staging — see [docs/workflow/project-rules.md](../workflow/project-rules.md) "Doc maintenance"
 
 **First Implementation Priority:**
 CI/CD pipeline (`.github/` directory) — enables all subsequent work through the structured workflow. After CI/CD, the first *code* story is the person-car assignment bug fix — see implementation sequence in the Decision Impact Analysis section.

@@ -36,7 +36,7 @@ These tests catch bugs where:
 
 **Permanent gate note.** ``config/configuration.jinja`` is a non-Python file, so testmon cannot
 select this test: ``--impacted`` is blind to a template-only change. Run
-``python scripts/qs/quality_gate.py --quick tests/test_config_jinja_rendering.py``
+``python SPHarness/scripts/verify.py --quick tests/test_config_jinja_rendering.py``
 in any PR that touches the template. CI's whole-suite run is the durable net.
 """
 

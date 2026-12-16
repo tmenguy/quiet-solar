@@ -18,9 +18,9 @@ body:
       options:
         - Quality gate (verify.py, quality_gate.py)
         - Agents / phase protocols
-        - Scripts (scripts/qs/)
+        - Scripts (SPHarness/scripts/)
         - CI workflows (.github/)
-        - Docs (docs/workflow/, docs/agents/)
+        - Docs (SPHarness/docs/, docs/workflow/, docs/agents/)
         - Other
     validations:
       required: true

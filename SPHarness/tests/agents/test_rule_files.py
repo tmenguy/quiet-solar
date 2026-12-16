@@ -2,8 +2,8 @@
 
 ``SPHarness/docs/rules.md`` holds the method's rules; ``docs/workflow/project-rules.md``
 holds the project's part, under the same headings, each section pointing to the
-method's. ``SPHarness/docs/method.md`` is the page ``CLAUDE.md`` sends the harness's
-sessions to: the code reviewers review it as code, like the root ``CLAUDE.md``.
+method's. ``SPHarness/docs/method.md`` is the page ``CLAUDE.md`` imports: the code
+reviewers review it as code, like the root ``CLAUDE.md``.
 
 The tests that read this installation's ``SPHarness/docs/`` and ``CLAUDE.md``
 are in ``test_rule_files_project.py`` (QS-547 D6); these read the agents
@@ -25,6 +25,11 @@ def _sections(path: Path) -> list[tuple[str, str]]:
     """Each ``## `` heading of ``path`` with the text under it, in order; fenced blocks are blanked."""
     parts = re.split(r"^## (.+)$", without_fences(path.read_text(encoding="utf-8")), flags=re.MULTILINE)
     return [(parts[i].strip(), parts[i + 1]) for i in range(1, len(parts), 2)]
+
+
+def _imports(text: str) -> list[str]:
+    """The pages a ``CLAUDE.md`` text imports: its ``@<path>`` lines outside any fence."""
+    return re.findall(r"^@(\S+)$", without_fences(text), flags=re.MULTILINE)
 
 
 def _headings(path: Path) -> list[str]:
@@ -53,3 +58,10 @@ def test_sections_keep_duplicates_and_skip_fenced_headings(tmp_path: Path) -> No
         ("A", "one"),
         ("A", "two"),
     ]
+
+
+def test_the_import_check_reads_every_fence_kind() -> None:
+    """Review F-017: an import inside a ``~~~`` fence is not an import."""
+    assert _imports("x\n\n@SPHarness/docs/method.md\n") == ["SPHarness/docs/method.md"]
+    assert _imports("~~~\n@SPHarness/docs/method.md\n~~~\n") == []
+    assert _imports("```\n@SPHarness/docs/method.md\n```\n") == []

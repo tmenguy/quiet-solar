@@ -11,13 +11,13 @@ This tree is the **single entry point** for plan / implement / review
 agents that need a slice of quiet-solar domain knowledge. Every file
 is short and scoped to one topic; pull the file, get the answer,
 move on. Drift between docs and code is caught by
-`scripts/qs/check_doc_drift.py` (see "Maintenance contract" at the
+`SPHarness/scripts/check_doc_drift.py` (see "Maintenance contract" at the
 bottom).
 
 For broader architectural context (decisions, validation tables, CI
 strategy), see [../product/architecture.md](../product/architecture.md).
 For the workflow itself, see
-[../workflow/overview.md](../workflow/overview.md).
+[../../SPHarness/docs/overview.md](../../SPHarness/docs/overview.md).
 
 ## Lookup by source file
 
@@ -83,7 +83,7 @@ docs covering it before you write the change.
 | Persona / use case | File | Cross-links |
 |---|---|---|
 | TheAdmin | [personas/the-admin.md](personas/the-admin.md) | [config-and-setup-flow.md](concepts/config-and-setup-flow.md), [external-override.md](use-cases/external-override.md) |
-| TheDev | [personas/the-dev.md](personas/the-dev.md) | [testing-layers.md](concepts/testing-layers.md), `../workflow/overview.md` |
+| TheDev | [personas/the-dev.md](personas/the-dev.md) | [testing-layers.md](concepts/testing-layers.md), `../../SPHarness/docs/overview.md` |
 | Magali | [personas/magali.md](personas/magali.md) | [magali-plugs-in-car.md](use-cases/magali-plugs-in-car.md), [user-override.md](concepts/user-override.md) |
 | Magali plugs in her car | [use-cases/magali-plugs-in-car.md](use-cases/magali-plugs-in-car.md) | [person-trip-prediction.md](concepts/person-trip-prediction.md), [solver.md](concepts/solver.md), [charger-budgeting.md](concepts/charger-budgeting.md) |
 | Solar surplus allocation | [use-cases/solar-surplus-allocation.md](use-cases/solar-surplus-allocation.md) | [solver.md](concepts/solver.md), [solar-providers.md](concepts/solar-providers.md), [ha-battery.md](concepts/ha-battery.md) |
@@ -112,7 +112,7 @@ This tree stays in sync with the code via three layered defences:
 
 - **`covers:` frontmatter** — every concept doc lists the source
   files it claims to describe. The drift checker
-  (`scripts/qs/check_doc_drift.py`) validates that every path
+  (`SPHarness/scripts/check_doc_drift.py`) validates that every path
   exists; missing paths → exit 2.
 - **Agent body steps** — the create-plan, diagnose-task,
   implement-task and implement-setup-task agents each
@@ -120,7 +120,7 @@ This tree stays in sync with the code via three layered defences:
   twice: before the commit, and in their review loop on the PR diff). See
   [../workflow/project-rules.md](../workflow/project-rules.md) ("Doc
   maintenance" subsection) for the contract; the agent templates under
-  `scripts/qs/agent_templates/` are the implementation (the
+  `SPHarness/scripts/agent_templates/` are the implementation (the
   `.claude/agents/` bodies are rendered from them).
 - **`last_verified` frontmatter** — every doc records the date the
   content was last cross-checked. A reviewer can say "still

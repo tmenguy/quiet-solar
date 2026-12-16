@@ -170,7 +170,7 @@ to grep the entire tree to figure out what an `ack` is.
 - **HA** — Home Assistant. The host platform.
 - **FakeHass** — the lightweight test double for the HA layer
   (`tests/conftest.py` + `tests/factories.py`).
-- **Quality gate** — `scripts/quality_gate.py`, run through `scripts/qs/verify.py`. Runs pytest 100% cov
+- **Quality gate** — `scripts/quality_gate.py`, run through `SPHarness/scripts/verify.py`. Runs pytest 100% cov
   + ruff + mypy + translations on full scope. Smart scope detection
   picks one of three modes: **full** (default), **dev-only** (only
   dev-infra paths changed → skip ruff/mypy/translations/coverage, run
@@ -178,9 +178,9 @@ to grep the entire tree to figure out what an `ack` is.
   changed → skip lint/coverage, run `tests/test_dashboard_rendering.py`
   plus any changed tests). Required before every commit.
 - **Templated agents** — agents defined by one Jinja template per agent
-  under `scripts/qs/agent_templates/` and rendered per worktree into the
-  gitignored `.claude/agents/` by `scripts/qs/render_agents.py`.
-- **Model policy** — `scripts/qs/models.py` (QS-358). Maps every agent
+  under `SPHarness/scripts/agent_templates/` and rendered per worktree into the
+  gitignored `.claude/agents/` by `SPHarness/scripts/render_agents.py`.
+- **Model policy** — `SPHarness/scripts/models.py` (QS-358). Maps every agent
   to a model **class** (`build` / `deep` / `frontier` / `light` / `fast`), and each
   class to an exact model (`MODELS`) plus a thinking
   effort (`CLASS_EFFORT`). The renderer writes the result
@@ -188,8 +188,8 @@ to grep the entire tree to figure out what an `ack` is.
 - **Worktree** — a separate working directory tied to the same git
   repo. Each task runs in its own worktree (`QS_<N>` branch).
 - **`covers:` frontmatter** — list of source files a doc claims to
-  describe. Validated by `scripts/qs/check_doc_drift.py`.
-- **Drift checker** — `scripts/qs/check_doc_drift.py`. Catches docs
+  describe. Validated by `SPHarness/scripts/check_doc_drift.py`.
+- **Drift checker** — `SPHarness/scripts/check_doc_drift.py`. Catches docs
   that fall out of sync with their `covers:` source.
 
 ## See also

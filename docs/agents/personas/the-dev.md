@@ -43,11 +43,11 @@ TheDev demands:
 ## Characteristic interaction path
 
 ```text
-Idea → /setup-task → worktree on QS_<N>
-→ /create-plan → story + adversarial plan review, alignment check
-→ /implement-task or /implement-setup-task → TDD loop, quality gate, PR,
+Idea → /sph-setup-task → worktree on QS_<N>
+→ /sph-create-plan → story + adversarial plan review, alignment check
+→ /sph-implement-task or /sph-implement-setup-task → TDD loop, quality gate, PR,
   then the adversarial review loop on that PR (same session)
-→ /finish-task → merge, cleanup, return to main
+→ /sph-finish-task → merge, cleanup, return to main
 ```
 
 ## Common mistakes
@@ -55,7 +55,7 @@ Idea → /setup-task → worktree on QS_<N>
 - Adding a workflow step that requires TheDev to fill in a template
   twice. They will route around it.
 - Writing a doc that paraphrases another doc — duplication is friction.
-  The drift checker (`scripts/qs/check_doc_drift.py`) plus the
+  The drift checker (`SPHarness/scripts/check_doc_drift.py`) plus the
   `covers:` frontmatter is the structural defence.
 - Building a feature that requires manual git ops. TheDev's pipeline
   is the contract; if it bypasses the pipeline, it doesn't ship.
@@ -64,7 +64,7 @@ Idea → /setup-task → worktree on QS_<N>
 
 - [the-admin.md](the-admin.md) — the user TheDev is ultimately
   serving.
-- [../../workflow/overview.md](../../workflow/overview.md) — the
+- [../../../SPHarness/docs/overview.md](../../../SPHarness/docs/overview.md) — the
   static-agent pipeline TheDev runs against.
 - [../../workflow/project-rules.md](../../workflow/project-rules.md)
   — the rules TheDev's code must follow.

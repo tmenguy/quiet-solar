@@ -1,4 +1,4 @@
-"""This installation's rule files: the method's rules and the project's, and the ``CLAUDE.md`` that names the method.
+"""This installation's rule files: the method's rules and the project's, and the ``CLAUDE.md`` that imports the method.
 
 Split from ``test_rule_files.py`` (QS-547 D6): these tests read
 ``SPHarness/docs/``, the project's pages and ``CLAUDE.md``.
@@ -10,7 +10,7 @@ import pytest
 
 from SPHarness.tests._paths import PROJECT_ROOT
 from SPHarness.tests.agents._rendered import agents_dir, collapsed
-from SPHarness.tests.agents.test_rule_files import _headings, _sections
+from SPHarness.tests.agents.test_rule_files import _headings, _imports, _sections
 
 pytestmark = pytest.mark.project_check
 
@@ -56,13 +56,10 @@ def test_each_project_section_points_to_the_method_section() -> None:
         assert heading in method, heading
 
 
-def test_claude_md_sends_the_harness_sessions_to_the_method_page() -> None:
-    """QS-597 D9: ``CLAUDE.md`` names the sessions of this harness and the page they follow, in one paragraph."""
+def test_claude_md_imports_the_method_page() -> None:
+    """QS-608 AC-6: one import, on its own line, outside any code block."""
     text = (PROJECT_ROOT / "CLAUDE.md").read_text(encoding="utf-8")
-    [paragraph] = [collapsed(part) for part in text.split("\n\n") if "SPHarness/docs/method.md" in part]
-    assert "`sph-*` agent" in paragraph
-    assert "`/sph-*` command" in paragraph
-    assert "[SPHarness/docs/method.md](SPHarness/docs/method.md)" in paragraph
+    assert _imports(text) == ["SPHarness/docs/method.md"]
     assert (WORKFLOW / "method.md").read_text(encoding="utf-8").startswith("# The development method\n")
 
 

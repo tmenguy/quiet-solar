@@ -5,8 +5,8 @@ Usage::
 
     scripts/release-step.py <version>
 
-``scripts/qs/release.py`` runs it, named by the setting ``release_step`` of
-``.qs/settings.json``, from the main checkout, with the version of the
+``SPHarness/scripts/release.py`` runs it, named by the setting ``release_step``
+of ``.sph/settings.json``, from the main checkout, with the version of the
 release (``YYYY.MM.DD.N``, the tag without its ``v``). It sets the
 ``version`` of ``custom_components/quiet_solar/manifest.json``, relative to
 the current directory, and changes nothing else in the file; the release
