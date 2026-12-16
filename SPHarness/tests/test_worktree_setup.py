@@ -27,6 +27,7 @@ from SPHarness.tests._sample import (
     SAMPLE_IDENTITY,
     SAMPLE_NAMES,
     SAMPLE_PAGES,
+    SAMPLE_PATHS,
     SAMPLE_PREFIX,
     SAMPLE_PRODUCT,
 )
@@ -78,17 +79,15 @@ def assert_not_seeded(repo: Repo, wt: Path) -> None:
 
 def test_no_step_links_no_untracked_package(repo: Repo) -> None:
     """QS-579 AC-3 (review F-004): an untracked package of the main checkout's package directory is not linked
-    into the worktree without a step. The directory's name is read from ``targets.py``'s product list, the first
-    entry, which hard-codes this installation's (``sample_product`` not requested), never written here."""
-    import targets  # type: ignore[import-not-found]  # SPHarness/scripts is on sys.path through the autouse fixture
-
-    packages = Path(targets._PRODUCT_PREFIXES[0].rstrip("/"))
+    into the worktree without a step."""
+    packages = Path(SAMPLE_PATHS["shipped"][0])
     (repo.clone / packages / "other").mkdir(parents=True)
     (repo.clone / packages / "other" / "__init__.py").write_text("")
     res = repo.setup(BRANCH)
     assert res.returncode == 0, res.stdout + res.stderr
     wt = repo.worktrees / BRANCH
-    assert not (wt / packages).exists()
+    assert (wt / packages / "__init__.py").is_file()
+    assert not (wt / packages / "other").exists()
     assert not (wt / packages / "other").is_symlink()
     assert_not_seeded(repo, wt)
 

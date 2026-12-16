@@ -8,12 +8,14 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 
 import pytest
 
 from SPHarness.tests._paths import HARNESS_SCRIPTS, PROJECT_ROOT
+from SPHarness.tests.agents._rendered import agents_dir
 from SPHarness.tests.agents.test_claude_settings import TRACES, _allows
 from SPHarness.tests.conftest import write_harness_python
 
@@ -48,6 +50,36 @@ def test_settings_allow_the_script_from_any_directory(script: str) -> None:
     allow = _allow()
     assert f"Bash(python SPHarness/scripts/{script}:*)" in allow
     assert f"Bash(python **/SPHarness/scripts/{script}:*)" in allow
+
+
+def test_settings_allow_every_script_a_rendered_agent_runs() -> None:
+    """QS-620 AC-11: in both forms; the ratchet's rules are exact, and no agent runs it."""
+    called = {
+        script
+        for path in agents_dir().glob("*.md")
+        for script in re.findall(r"\bpython SPHarness/scripts/(\w+\.py)", path.read_text(encoding="utf-8"))
+    }
+    assert {"review_ledger.py", "setup_task.py"} <= called
+    allow = _allow()
+    for form in ("python SPHarness/scripts/{}", "python /x/SPHarness/scripts/{}"):
+        commands = [f"{form.format(script)} --flag" for script in sorted(called)]
+        assert [command for command in commands if not any(_allows(rule, command) for rule in allow)] == []
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "python -m SPHarness.scripts.setup_task 42",
+        "python -c 'import SPHarness.scripts.review_ledger'",
+        "python -c 'import sys; sys.path.insert(0, \"SPHarness/scripts\"); import review_ledger'",
+    ],
+)
+def test_no_rule_allows_a_module_of_the_harness(command: str) -> None:
+    """QS-620 AC-11: an agent runs the harness by its scripts only."""
+    assert [rule for rule in _allow() if _allows(rule, command)] == []
+    assert [
+        rule for rule in _allow() if "SPHarness.scripts" in rule or rule.startswith(("Bash(python -", "Bash(python:"))
+    ] == []
 
 
 def test_settings_allow_git_show() -> None:

@@ -15,7 +15,7 @@ import re
 
 import pytest
 
-from SPHarness.tests.agents._rendered import agents_dir, collapsed, section
+from SPHarness.tests.agents._rendered import agents_dir, collapsed, rendered_root, section
 
 import review_ledger  # type: ignore[import-not-found]  # isort: skip
 import targets  # type: ignore[import-not-found]  # isort: skip
@@ -151,24 +151,22 @@ def _staged_paths(stem: str) -> list[str]:
 
 
 def test_the_product_implement_agent_stages_every_product_tree() -> None:
-    """QS-487 AC-1: the product agent stages product or neutral paths, and every product tree of ``targets.py``."""
+    """QS-487 AC-1: the product agent stages product or neutral paths, and the product's docs, which every project
+    has; the trees of the setting ``paths`` are staged in ``test_chain.py``."""
     staged = _staged_paths("sph-implement-task")
-    assert not [path for path in staged if targets.classify(path) not in ("product", "neutral")]
-    missing = [
-        prefix
-        for prefix in targets._PRODUCT_PREFIXES
-        if not any(path.startswith(prefix) or prefix.startswith(path) for path in staged)
-    ]
-    assert not missing, f"product trees not staged by sph-implement-task: {missing}"
+    classes = targets.Classes(rendered_root())
+    assert not [path for path in staged if classes.classify(path) not in ("product", "neutral")]
+    assert targets.CODE_DOCS_ROOT.rstrip("/") in staged
 
 
 def test_the_product_implement_agent_may_edit_what_it_stages() -> None:
     """QS-487 AC-2: every product tree the product agent stages is in its edit scope."""
     text = (agents_dir() / "sph-implement-task.md").read_text(encoding="utf-8")
     scope = section(text, "**Edit scope.**", "**Docs.**")
-    staged = [path for path in _staged_paths("sph-implement-task") if targets.classify(path) == "product"]
+    classes = targets.Classes(rendered_root())
+    staged = [path for path in _staged_paths("sph-implement-task") if classes.classify(path) == "product"]
     assert staged, "no product path staged: the scan is broken"
-    assert not [path for path in staged if f"`{path}`" not in scope]
+    assert not [path for path in staged if f"`{path}`" not in scope and f"`{path}/`" not in scope]
 
 
 def test_the_factory_implement_agent_keeps_docs() -> None:

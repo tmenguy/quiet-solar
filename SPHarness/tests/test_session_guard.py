@@ -545,16 +545,13 @@ def _notices(directory: Path) -> list[dict]:
 
 
 @pytest.mark.real_task_names
-@pytest.mark.parametrize("other", ["sample", "default"])
 def test_the_guard_ignores_another_prefix(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], other: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """A ``ZZ`` project's guard ignores a task of another prefix: the sample's, and the default one, which a
-    guard that ignored the settings would take for its own."""
-    import task_names  # type: ignore[import-not-found]
+    """A ``ZZ`` project's guard ignores a task of another prefix."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
-    names = SAMPLE_NAMES if other == "sample" else task_names.TaskNames(task_names.PROJECT_PREFIX)
+    names = SAMPLE_NAMES
     removed: list[str] = []
     monkeypatch.setattr(claude_launcher, "remove_session_detached", removed.append)
     project = _zz_project(tmp_path, names.branch(7), json.dumps({"project_prefix": "ZZ"}))

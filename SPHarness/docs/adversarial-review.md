@@ -286,7 +286,7 @@ the PR's base cannot be read or fetched.
   command, flag, path or key the script does not have) or a breach of a
   principle; never the prose, never `docs/stories/`.
 - **`sph-review-fit-auditor`** — the diff plus the repo, the story for
-  intent only, and the rule sources: `CLAUDE.md` and
+  intent only, and the rule sources: `AGENTS.md`, `CLAUDE.md` and
   `SPHarness/docs/method.md`, `SPHarness/docs/rules.md`,
   `docs/project/rules.md`, `docs/project/context.md`.
   Code only, tests included, in round 1 only (see "Rosters"); agent text

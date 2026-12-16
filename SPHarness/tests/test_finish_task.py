@@ -21,8 +21,15 @@ from typing import Any
 import pytest
 
 from SPHarness.tests._fake_github import FakeGitHub
-from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_PRODUCT, SAMPLE_SETTINGS, make_sample
-from SPHarness.tests.conftest import FakeClaude, harness_missing, write_harness_python, write_notice
+from SPHarness.tests._sample import (
+    SAMPLE_BASE,
+    SAMPLE_NAMES,
+    SAMPLE_PRODUCT,
+    SAMPLE_SETTINGS,
+    SAMPLE_TESTS,
+    make_sample,
+)
+from SPHarness.tests.conftest import FakeClaude, harness_missing, write_harness_python, write_notice, write_settings
 
 ISSUE = 42
 BRANCH = SAMPLE_NAMES.branch(ISSUE)
@@ -608,19 +615,18 @@ def release_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
     [
         ([f"{SAMPLE_PRODUCT}/home_model/load.py", "SPHarness/scripts/x.py"], True),
         ([f"{SAMPLE_PRODUCT}/home_model/load.py"], True),
-        (["tests/test_load.py", "docs/product/glossary.md", f"{SAMPLE_PRODUCT}/home_model/load.py"], True),
+        ([f"{SAMPLE_TESTS}/test_load.py", "docs/product/glossary.md", f"{SAMPLE_PRODUCT}/home_model/load.py"], True),
         # QS-612: the product's tests and docs ship in no release.
-        (["tests/test_load.py"], False),
+        ([f"{SAMPLE_TESTS}/test_load.py"], False),
         (["docs/product/glossary.md"], False),
         (["SPHarness/scripts/x.py", "SPHarness/docs/rules.md"], False),
         ([], False),
     ],
 )
-@pytest.mark.usefixtures("sample_product")
 def test_release_is_suggested_when_product_code_was_merged(
     release_env: Env, capsys, files: list[str], hint: bool
 ) -> None:
-    """AC-9: a merge into the setting base of a path ``targets.is_shipped`` accepts (QS-612 AC-6).
+    """AC-9: a merge into the setting base of a path ``targets.Classes`` calls shipped (QS-612 AC-6).
 
     The fake refuses ``gh pr diff``, as GitHub does above 20,000 lines (QS-608 D5).
     """
@@ -630,12 +636,42 @@ def test_release_is_suggested_when_product_code_was_merged(
     assert len(release_env.gh.calls("api", "--paginate")) == 1
 
 
-@pytest.mark.usefixtures("sample_product")
 def test_release_is_suggested_for_a_product_file_on_the_second_page(release_env: Env, capsys) -> None:
     """QS-608 AC-2: GitHub gives the list of files page by page."""
     factory = [f"SPHarness/scripts/{n}.py" for n in range(release_env.gh.page)]
     release_env.gh.files = [*factory, f"{SAMPLE_PRODUCT}/home_model/load.py"]
     assert "/sph-release" in finish(release_env, capsys)["message"]
+
+
+@pytest.mark.real_paths
+def test_the_release_is_told_by_the_paths_of_the_main_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    """QS-620 AC-3: the worktree, whose own setting differs, is about to go. The main checkout is on another branch,
+    so that the merge does not bring it the worktree's setting."""
+    world = make_world(tmp_path, monkeypatch, settings={"paths": {"shipped": ["lib/"]}})
+    world.git("checkout", "-q", "-b", "elsewhere")
+    write_settings(world.work, {**SAMPLE_SETTINGS, "paths": {"factory": ["lib/"]}})
+    world.git("commit", "-q", "-am", "paths", cwd=world.work)
+    world.git("push", "-q", "origin", world.branch, cwd=world.work)
+    env = make_env(world, monkeypatch)
+    env.gh.files = ["lib/a.py"]
+    assert "/sph-release" in finish(env, capsys)["message"]
+
+
+@pytest.mark.real_paths
+def test_paths_that_cannot_be_used_suggest_no_release(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
+    """QS-620 AC-2: the merge is done by then: no release is suggested, a warning says why."""
+    settings = {key: value for key, value in SAMPLE_SETTINGS.items() if key != "paths"}
+    world = make_world(tmp_path, monkeypatch, settings_text=json.dumps(settings))
+    env = make_env(world, monkeypatch)
+    env.gh.files = [f"{SAMPLE_PRODUCT}/a.py"]
+    out = finish(env, capsys)
+    assert out["status"] == "done"
+    assert "/sph-release" not in out["message"]
+    [warning] = [line for line in out["done"] if line.startswith("Warning:")]
+    assert f"{world.main / '.sph' / 'settings.json'}: paths is missing" in warning
+    assert not world.work.exists()
 
 
 # --------------------------------------------------------------------------- #
@@ -1285,7 +1321,6 @@ def _archived_session(env: Env, *, over: bool) -> None:
 
 
 @pytest.mark.parametrize("readable", [True, False])
-@pytest.mark.usefixtures("sample_product")
 def test_what_the_report_names_next_does_not_keep_the_session(
     release_env: Env, capsys, monkeypatch, readable: bool
 ) -> None:
@@ -1695,7 +1730,6 @@ def test_an_unreadable_merged_base_keeps_the_listed_one(integration_env: Env, ca
     assert any(line.startswith("Warning:") and "base" in line for line in out["done"])
 
 
-@pytest.mark.usefixtures("sample_product")
 def test_the_release_is_suggested_only_for_the_setting_base(integration_env: Env, capsys) -> None:
     """AC-9: no hint, and no list of files asked, for a merge into another base."""
     integration_env.gh.files = [f"{SAMPLE_PRODUCT}/home_model/load.py"]

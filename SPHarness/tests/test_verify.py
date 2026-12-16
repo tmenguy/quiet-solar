@@ -20,8 +20,8 @@ from typing import Any
 import pytest
 
 from SPHarness.tests._paths import HARNESS_SCRIPTS
-from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, Sample
-from SPHarness.tests.conftest import harness_missing, write_brick, write_harness_python
+from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_SETTINGS, SAMPLE_TESTS, Sample
+from SPHarness.tests.conftest import harness_missing, write_brick, write_harness_python, write_settings
 
 # One JSON line per call; the changed paths are copied, since their file goes with the run.
 RECORDER = """\
@@ -80,6 +80,7 @@ def vf(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
 @pytest.fixture
 def tree(vf: Any) -> Tree:
     write_harness_python(vf.REPO_ROOT)  # QS-589: the tree's harness interpreter
+    write_settings(vf.REPO_ROOT, SAMPLE_SETTINGS)  # doc drift, a script of its own, reads its paths
     tree = Tree(vf.REPO_ROOT)
     tree.brick()
     return tree
@@ -448,11 +449,11 @@ def test_another_letter_case_is_the_same_path(sides: Any, tree: Tree) -> None:
 # --------------------------------------------------------------------------- #
 
 DOC = "docs/product/concepts/foo.md"
-SOURCE = "tests/foo.py"
+SOURCE = f"{SAMPLE_TESTS}/foo.py"
 
 
 def _docs(tree: Tree) -> None:
-    """A code doc covering ``tests/foo.py``, a product file for the real ``targets.py`` the checker runs with."""
+    """A code doc covering a product file of the sample, whose paths the tree's settings give."""
     doc = tree.root / DOC
     doc.parent.mkdir(parents=True)
     doc.write_text(f"---\ncovers:\n  - {SOURCE}\nlast_verified: 2026-12-01\n---\n# Foo\n", encoding="utf-8")
@@ -529,7 +530,7 @@ def test_an_unknown_change_set_runs_everything(
 def test_a_change_set_the_harness_tests_do_not_read_runs_none(
     vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _changes(vf, monkeypatch, "README.md", "tests/test_a.py")
+    _changes(vf, monkeypatch, "README.md", f"{SAMPLE_TESTS}/test_a.py")
     assert vf.main(["--commit"]) == 0
     assert tree.order() == ["check", "test-impacted"]
     assert "[harness] SKIP (the change set touches nothing the harness tests read)" in capfd.readouterr().out
@@ -671,7 +672,7 @@ def test_doc_drift_checks_the_tracked_change_set_with_the_branch(
     monkeypatch.setattr(vf.change_set, "paths", lambda: [SOURCE])
     assert vf.main(["--doc-drift", "--branch", "feature"]) == 1
     out = capfd.readouterr().out
-    assert "--branch feature --paths tests/foo.py" in out.splitlines()[0]
+    assert f"--branch feature --paths {SOURCE}" in out.splitlines()[0]
     assert f"stale: {DOC}" in out
     assert out.splitlines()[-1] == "[doc-drift] FAIL (exit 1)"
 

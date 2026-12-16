@@ -19,4 +19,4 @@ Assistant, then add the integration from *Settings → Devices & services*.
 ## Development
 
 The repository carries its own development pipeline. Start with
-[CLAUDE.md](CLAUDE.md).
+[AGENTS.md](AGENTS.md).

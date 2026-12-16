@@ -93,13 +93,14 @@ def test_the_warning_comes_before_the_notices(
     assert message[1].startswith("SMP_42 sph-implem a b (bbbb2222) was archived on ")
 
 
-def test_outside_a_repository_is_exit_one(
+@pytest.mark.real_task_names
+def test_outside_a_repository_is_exit_two(
     tmp_path: Path, fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch, capsys
 ) -> None:
     code, out = _main(tmp_path, monkeypatch, capsys)
-    assert code == 1
-    assert out["error"] == "not in a git repository"
-    assert str(tmp_path) in out["detail"]
+    assert code == 2
+    assert out["error"] == "bad project settings"
+    assert out["detail"].startswith(f"{tmp_path}: in no git repository")
     assert fake_claude.calls() == []
 
 

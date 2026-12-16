@@ -4,6 +4,8 @@
   body from ``test_render_agents.py``'s
   ``test_bound_render_prints_the_task_values`` (QS-547 D21): the render's
   own asserts stay there; this test reads ``SPHarness/docs/lanes/bug-product.md``.
+- QS-620: rendered with another prefix, no agent cites a past task of this
+  installation, whose prefix its settings give.
 - QS-581: rendered for the sample project, no agent holds a word of this
   installation (its ``project_terms``, read from ``.sph/settings.json``, and
   a few of its identifiers that are no term); rendered for this
@@ -22,6 +24,7 @@ import pytest
 from SPHarness.tests._paths import PROJECT_ROOT
 from SPHarness.tests.agents._rendered import collapsed, section
 from SPHarness.tests.test_render_agents import _EVERY_LANE_LABELS, _render_real, r
+from SPHarness.tests.test_task_names import guard_names, leaked_prefixes
 
 pytestmark = pytest.mark.project_check
 
@@ -34,6 +37,18 @@ def test_the_bound_render_inlines_no_lane_file(tmp_path: Path, labels: list[str]
     for stem in r.ORCHESTRATORS | r.SUBAGENTS:
         text = (out / ".claude" / "agents" / f"{stem}.md").read_text()
         assert lane_marker not in text, stem
+
+
+@pytest.mark.parametrize("labels", [None, *_EVERY_LANE_LABELS], ids=str)
+def test_no_agent_cites_a_past_task_of_this_installation(tmp_path: Path, labels: list[str] | None) -> None:
+    """QS-520 F-009: the source guard lets a template cite one; the rendered agents are what keeps it inside a Jinja
+    comment."""
+    out = _render_real(tmp_path, bound=labels is not None, labels=labels)
+    texts = {path.stem: path.read_text(encoding="utf-8") for path in (out / ".claude" / "agents").glob("*.md")}
+    assert texts
+    names = guard_names(PROJECT_ROOT)
+    assert leaked_prefixes(f"see {names.ref(466)}", names, exempt=False) == [names.prefix]
+    assert {stem for stem, text in texts.items() if leaked_prefixes(text, names, exempt=False)} == set()
 
 
 # QS-581 D2: identifiers of this installation that are no ``project_terms`` entry.
@@ -55,7 +70,6 @@ def _words_in(out: Path) -> dict[str, list[str]]:
     return found
 
 
-@pytest.mark.usefixtures("sample_product")
 @pytest.mark.parametrize(
     "labels",
     [None, *_EVERY_LANE_LABELS],

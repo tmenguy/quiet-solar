@@ -1,7 +1,7 @@
 """The harness calls the project's bricks, never a file of the project's own (QS-580 AC-5, AC-6, QS-616 AC-8).
 
 Reads this installation: the agent templates, the slash commands, the
-Claude settings, ``CLAUDE.md``, the harness's scripts and the harness tests.
+Claude settings, the entry files ``AGENTS.md`` and ``CLAUDE.md``, the harness's scripts and the harness tests.
 """
 
 from __future__ import annotations
@@ -34,6 +34,7 @@ def _callers() -> list[Path]:
         *scripts,
         *commands,
         PROJECT_ROOT / ".claude" / "settings.json",
+        PROJECT_ROOT / "AGENTS.md",
         PROJECT_ROOT / "CLAUDE.md",
         WORKTREE_SETUP,
     ]

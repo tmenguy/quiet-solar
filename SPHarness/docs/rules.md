@@ -17,15 +17,27 @@ each rule, under the same heading, is in
 | [split.md](split.md) | a task may hold several releases, or its story has a `Split` section |
 | [agent-templates.md](agent-templates.md) | you change an agent, its model or the renderer |
 | [harness.md](harness.md) | you hand off to the next phase, or a session started as the wrong agent |
-| [settings.md](settings.md) | you change where the task worktrees go, the prefix of the task names or the base branch of the tasks, or add a project setting (`.sph/settings.json`) |
+| [settings.md](settings.md) | you change the project's paths, where the task worktrees go, the prefix of the task names or the base branch of the tasks, or add a project setting (`.sph/settings.json`) |
 | [project-scripts.md](project-scripts.md) | you write or change what the project gives the harness, its bricks in `scripts/project/`: its checks and tests, its part of a worktree's setup, of a merge and of a release |
 
 ## Sources of truth
 
-- `CLAUDE.md`, `docs/` and `SPHarness/docs/` are the only durable
+- `AGENTS.md`, `docs/` and `SPHarness/docs/` are the only durable
   context. Never write
   Claude Code auto-memory for this project: it lives on one machine and
   nobody reviews it.
+- `AGENTS.md`, at the root, is the one entry file, for every tool: what
+  the project is in a few lines, and the way to
+  [method.md](method.md). `CLAUDE.md` is the one line `@AGENTS.md`:
+  Claude Code reads that file, not `AGENTS.md`.
+- **What goes where.** What would also be true of another project is the
+  harness's, and is said in `SPHarness/docs/`; what is true of this one
+  only is the project's: its paths and its prefix in
+  `.sph/settings.json`, the rest in its pages. The workflow — the phases,
+  the reviews, the common rules — is described in `SPHarness/docs/`
+  alone. A page of `docs/project/` completes it: it may make a common
+  rule more precise, never change the phases or the reviews. Each thing
+  is said once, at its place; another page links to it.
 - The docs of a project have fixed places, the same in every project:
   `docs/product/` says what the product is and how it works,
   `docs/project/` says how work is done here, `docs/stories/` holds the
@@ -61,7 +73,7 @@ each rule, under the same heading, is in
   `docs/product/` that describes its subject.
 - A task is GitHub issue `#<N>`, branch `<prefix>_<N>`, worktree
   `<prefix>_<N>/` in the worktrees directory of the project settings —
-  `<repo>-worktrees/` as shipped
+  `<repo>-worktrees/` by default
   ([settings.md](settings.md)). Its story is
   `docs/stories/<prefix>-<N>.story.md`; its review ledger is
   `docs/stories/<prefix>-<N>.review_ledger.json`, written only by
@@ -78,10 +90,10 @@ each rule, under the same heading, is in
   and of `SPHarness/scripts/worktree-setup.sh` — code, strings, docstrings and
   comments alike (`SPHarness/tests/test_task_names_project.py`, with the prefix of the
   tree it checks): a standalone `<prefix>`, one no ASCII letter or digit
-  touches, is flagged, and so is, in a script, a read of
-  `PROJECT_PREFIX` or of a `.prefix` attribute; except for the following
+  touches, is flagged, and so is, in a script, a read of a `.prefix`
+  attribute; except for the following
   exemptions and the ones the project names:
-  - `SPHarness/scripts/task_names.py`, the module that writes the names, is
+  - `SPHarness/scripts/task_names.py`, the module that builds the names, is
     outside the check; `render_agents.py` may read `.prefix`, which it
     hands to the templates, and any script may read `sys.prefix`;
   - a past-task reference `<prefix>-<digits>` that stands alone: after
@@ -100,10 +112,9 @@ each rule, under the same heading, is in
   exempt forms stand only inside a Jinja comment:
   `SPHarness/tests/test_render_agents.py` renders the agents with another
   prefix and checks them with no exception, which proves that the
-  renderer uses the names it is given and that no text of the default
-  prefix (`PROJECT_PREFIX` of `task_names.py`) reaches a rendered agent.
-  So a template writes a past-task reference of the default prefix
-  only inside a Jinja comment.
+  renderer uses the names it is given;
+  `SPHarness/tests/test_render_agents_project.py` checks the same for the
+  prefix of the settings, so that no past task reaches a rendered agent.
   (The prefix in lower case is no trace: the ratchet's match is
   case-sensitive.)
 - No script under `SPHarness/scripts/` (but `project_settings.py`, its one
@@ -154,8 +165,9 @@ declared by exactly one `kind:*` and one `target:*` label on its issue.
   docs that guarantee or describe it; it is implemented by
   `implement-task`. `target:factory` is the pipeline itself; it is
   implemented by `implement-setup-task`. The project lists the paths of
-  each target; `SPHarness/scripts/targets.py` is their one machine-readable
-  definition.
+  each target in its setting `paths` ([settings.md](settings.md)), which
+  the harness completes with its own places;
+  `SPHarness/scripts/targets.py` applies them.
 - The target is declared, never inferred from the files a diff touches.
   An issue with a missing or ambiguous label stops the agent, which asks
   the user to label it.

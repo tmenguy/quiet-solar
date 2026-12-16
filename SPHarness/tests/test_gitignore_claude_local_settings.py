@@ -163,6 +163,7 @@ def test_sph_local_settings_are_ignored() -> None:
     assert not {".sph", ".sph/", ".sph/*", ".sph/*.json"} & set(patterns)
 
 
+@pytest.mark.real_paths
 def test_staging_the_product_tree_takes_no_third_party_integration(tmp_path) -> None:
     """QS-581 F-001: ``git add <package directory>/`` (the product implement agent's staging) stages the integration
     and the ``__init__.py`` beside it, never another integration — a new one included, symlinked in as
@@ -170,16 +171,16 @@ def test_staging_the_product_tree_takes_no_third_party_integration(tmp_path) -> 
 
     Run in a scratch repository holding a copy of ``.gitignore``, with the user's and the system's git configuration
     (global excludes included) shut out. The paths are read, never written: the package directory is the first
-    entry of ``targets.py``'s product list, as the ``sample_product`` fixture reads it, and the integration is the
+    shipped entry of this installation's setting ``paths``, and the integration is the
     one package of this installation's package directory that git tracks (QS-580: the doc-drift checker no longer
     names it; the directory also holds third-party integrations, linked in, untracked).
     """
     import os
     import subprocess
 
-    import targets  # type: ignore[import-not-found]
+    import project_settings  # type: ignore[import-not-found]
 
-    parent = targets._PRODUCT_PREFIXES[0].rstrip("/")
+    parent = project_settings.paths(PROJECT_ROOT)["shipped"][0].rstrip("/")
     tracked = subprocess.run(
         ["git", "-C", str(PROJECT_ROOT), "ls-files", "--", f"{parent}/"], check=True, capture_output=True, text=True
     ).stdout.split()

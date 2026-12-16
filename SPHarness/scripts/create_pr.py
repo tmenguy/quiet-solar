@@ -25,7 +25,7 @@ and the push) feeds two things:
 - **Lane note**: the files changed since ``origin/<base>`` are classified
   against the issue's declared ``target:*`` label; when the diff crosses
   targets, a ``## Lane note`` section listing the crossing files verbatim
-  is injected into the PR body, recomputed from ``targets.classify``.
+  is injected into the PR body, recomputed from ``targets.Classes``.
 
 Whenever an issue is resolved the body holds ``Fixes #<issue>``, and
 never a ``Refs`` line of the script's own; no issue is refused for its
@@ -33,9 +33,9 @@ lane labels.
 
 Exit codes: 0 = done; 2 = bad arguments, the push or the PR creation
 failed, the task's base is unknown (``the task's base is unknown``,
-before the push), or the project settings cannot give the prefix or the
-base (QS-521, QS-540: ``bad project settings``, before any gh call or
-the push) — an ``{"error", "detail"}`` object.
+before the push), or the project settings cannot give the prefix, the
+base or the worktree's paths (QS-521, QS-540, QS-620: ``bad project
+settings``, before any gh call or the push) — an ``{"error", "detail"}`` object.
 """
 
 from __future__ import annotations
@@ -55,6 +55,7 @@ from utils import (
     get_changed_files,
     get_current_branch,
     get_issue_from_branch,
+    get_repo_root,
     output_json,
     read_issue,
     run_gh,
@@ -74,13 +75,13 @@ def _fetch_issue(issue: int) -> tuple[list[str] | None, str]:
         return None, f"{exc.error}: {exc.detail}"
 
 
-def _lane_note(labels: list[str], changed: list[str]) -> str:
+def _lane_note(labels: list[str], changed: list[str], classes: targets.Classes) -> str:
     """Return the ``## Lane note`` section for the PR body, or ``""``."""
     declared = targets.parse_axes(labels)["target"]
     if not declared:
         return ""
     opposite = "product" if declared == "factory" else "factory"
-    crossing = [f for f in changed if targets.classify(f) == opposite]
+    crossing = [f for f in changed if classes.classify(f) == opposite]
     if not crossing:
         return ""
     file_list = "".join(f"- `{f}`\n" for f in crossing)
@@ -120,6 +121,8 @@ def main() -> None:
     names = task_names.require_names()
     setting = task_base.require_setting(project_settings.main_checkout_of(os.getcwd()), names)
 
+    classes = targets.require_classes(get_repo_root())
+
     branch = get_current_branch()
     issue = args.issue or get_issue_from_branch(branch)
 
@@ -158,7 +161,7 @@ def main() -> None:
         sys.exit(2)
 
     # The Lane note compares the changed files with the issue's declared target.
-    lane_section = _lane_note(issue_labels, get_changed_files(base)) if issue_labels is not None else ""
+    lane_section = _lane_note(issue_labels, get_changed_files(base), classes) if issue_labels is not None else ""
     body = _body(args.summary, issue, names.story_path(issue) if issue else "", lane_section)
 
     cmd = ["pr", "create", "--title", args.title, "--base", base, "--body", body]

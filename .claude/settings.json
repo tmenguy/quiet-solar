@@ -50,8 +50,6 @@
       "Bash(python SPHarness/scripts/project_traces.py --json)",
       "Bash(python **/SPHarness/scripts/project_traces.py)",
       "Bash(python **/SPHarness/scripts/project_traces.py --json)",
-      "Bash(python -m SPHarness.scripts:*)",
-      "Bash(python -c *SPHarness.scripts*)",
       "Bash(bash SPHarness/scripts/worktree-setup.sh:*)",
       "Bash(bash **/SPHarness/scripts/worktree-setup.sh:*)",
       "Bash(gh issue:*)",

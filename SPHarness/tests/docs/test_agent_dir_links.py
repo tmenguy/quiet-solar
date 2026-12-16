@@ -5,8 +5,8 @@ a Markdown link to one would dangle on a fresh clone. The tracked source of
 truth is a template under ``SPHarness/scripts/agent_templates/``; docs must link
 there (or not at all).
 
-This scans ``SPHarness/docs/**``, ``docs/product/**``, ``docs/project/**`` and
-``CLAUDE.md`` for Markdown link targets pointing at ``.claude/agents/*.md``
+This scans ``SPHarness/docs/**``, ``docs/product/**``, ``docs/project/**``,
+``AGENTS.md`` and ``CLAUDE.md`` for Markdown link targets pointing at ``.claude/agents/*.md``
 and fails on any hit.
 """
 
@@ -27,7 +27,7 @@ _AGENT_LINK_RE = re.compile(r"\]\([^)]*\.claude/agents/[^)]+\.md\)")
 
 
 def _scanned_files() -> list[Path]:
-    files: list[Path] = [PROJECT_ROOT / "CLAUDE.md"]
+    files: list[Path] = [PROJECT_ROOT / "AGENTS.md", PROJECT_ROOT / "CLAUDE.md"]
     for root in ("SPHarness/docs", "docs/product", "docs/project"):
         files.extend(sorted((PROJECT_ROOT / root).rglob("*.md")))
     return [f for f in files if f.is_file()]

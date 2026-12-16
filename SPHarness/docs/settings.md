@@ -1,9 +1,9 @@
 # Project settings
 
 What is specific to this project, as opposed to the generic pipeline,
-is read from a settings file (QS-514). Read this when you change where
-the task worktrees go, the prefix of the task names or the base branch
-of the tasks, or add a setting. The project's checks, tests and steps
+is read from a settings file (QS-514). Read this when you change the
+project's paths, where the task worktrees go, the prefix of the task
+names or the base branch of the tasks, or add a setting. The project's checks, tests and steps
 are not settings but scripts at fixed places:
 [project-scripts.md](project-scripts.md).
 The one reader is `SPHarness/scripts/project_settings.py`.
@@ -11,43 +11,107 @@ The one reader is `SPHarness/scripts/project_settings.py`.
 ## The two files
 
 - **`.sph/settings.json`** is tracked: the project's settings, changed
-  by a task and a PR like any file.
-- **`.sph/settings.local.json`** is ignored by git: one machine's
-  override, changed at once, without a commit.
+  by a task and a PR like any file. It is required: it holds the two
+  settings a project must give, `project_prefix` and `paths`.
+- **`.sph/settings.local.json`** is optional and ignored by git: one
+  machine's override, changed at once, without a commit.
 
-Both are optional. Each is a JSON object, read as UTF-8 (a byte order
+Each is a JSON object, read as UTF-8 (a byte order
 mark is accepted). A key of the local file replaces the same key of the
-tracked file — `worktrees_dir`, not `project_prefix`, `base_branch` nor
-`project_terms`, which the local file may not hold (below); a key the
-pipeline does not know is ignored.
+tracked file — `worktrees_dir`, not `project_prefix`, `paths`,
+`base_branch` nor `project_terms`, which the local file may not hold
+(below); a key the pipeline does not know is ignored.
 
-Where a setting is read depends on what the read is for. A check of a
-tree's own files against the setting — the ratchet on the project's
-traces (`project_terms`, `project_prefix`, the baseline) and the prefix
-guard (`project_prefix`) — reads the files of the tree it checks: a
+Where a setting is read depends on what the read is for. A read that
+describes a tree's own files — their class (`paths`), the ratchet on the
+project's traces (`project_terms`, `project_prefix`, the baseline) and
+the prefix guard (`project_prefix`) — reads the files of that tree: a
 PR that changes the setting is checked with its own value, locally as
 in CI. Every other read — naming a task, finding
-its story, its base, where its worktree goes, the gate's lane check and
-its diff base, the doc-drift check, the setup and the finish — reads
+its story, its base, where its worktree goes, the gate's diff base — reads
 **the main checkout**, never a worktree's copy: a worktree may be at an
 older commit, and the project's settings are the main checkout's. For
-these reads, to try a new value, edit the files of the main checkout;
-the ratchet and the guard take the value of the tree they check.
+these reads, to try a new value, edit the files of the main checkout.
 
 A file that cannot be read or decoded, is not JSON or not an object, or
 holds a `worktrees_dir` that is not a valid value (below; `null`
 included), stops every setup that needs a worktree, before anything is
 created: `setup_task.py` exits 2 with `"error": "bad project settings"`
 and a `detail` that names the file to fix. A tracked file that cannot
-give the prefix (`project_prefix`, below) stops **every** setup, a
-branch-only one (`--no-worktree`) included. A bad `worktrees_dir`, or a
+give the prefix (`project_prefix`, below) or the paths (`paths`) stops
+**every** setup, a branch-only one (`--no-worktree`) included. A bad `worktrees_dir`, or a
 broken local file, still does not stop a branch-only setup: it does not
 check the worktrees directory, and its sweep of ghost sessions falls
 back on the default directory.
 
+## `paths`
+
+The project's paths by class (QS-620): which files are the product's and
+which are the factory's ([lane-model.md](lane-model.md)). Required.
+
+```json
+"paths": {
+  "shipped": ["src/app/", "manifest.json"],
+  "product": ["tests/"],
+  "factory": ["scripts/", ".github/", "tests/test_build.py", "build.toml"],
+  "neutral": ["README.md", "LICENSE"]
+}
+```
+
+| List | Holds |
+|---|---|
+| `shipped` | the product's paths that a release ships: a change to one makes the finish suggest a release |
+| `product` | its other paths, the tests that guarantee it |
+| `factory` | what builds or operates the pipeline |
+| `neutral` | what belongs to the repository, not to a target: silent in every check |
+
+- **The value**: an object whose keys are among these four lists, each a
+  list of paths relative to the repository. A list may be missing or
+  empty, and all four may. A path is made of segments of ASCII letters,
+  digits and `._@+-` separated by `/`, none of them `.` nor `..`, with no
+  leading `/` nor `-`. A trailing `/` is for the reader and changes
+  nothing. Another key, another type, a path of another form and a path
+  listed twice, in one list or two, are refused.
+- **How a path gets its class**: an entry covers the path itself and
+  everything below it, and the entry that covers a path most closely
+  decides. So `tests/test_build.py` above is the factory's, inside the
+  product's `tests/`. A path that no entry covers is `unknown`, and the
+  lane check lists it. `python
+  SPHarness/scripts/targets.py <path>…` prints the class of any path.
+- **The harness's own places** have their class in every project, and a
+  setting that lists one is refused: `SPHarness/`, `.sph/`, `.claude/`,
+  `docs/project/`, `AGENTS.md` and `CLAUDE.md` are factory,
+  `docs/product/` is product, `docs/stories/` is neutral. A path below
+  one may be listed, in another class.
+- **What reads it**: the lane check, the doc-drift check (which tracks
+  the product's files), the selection of the harness's tests, the Lane
+  note of `create_pr.py`, the release suggestion of the finish, and the
+  render of the agents, whose edit scopes and `git add` lines are these
+  lists. A `git add` line holds the paths that exist when the agent is
+  rendered, since git stages nothing when one is missing.
+- **Where it is read**: in the tracked `.sph/settings.json` of the tree
+  whose files are classified — the worktree's for a task, so that a PR
+  that adds a directory and its class is checked with its own value. The
+  finish reads the main checkout's, the worktree being about to go, and
+  the setup checks the main checkout's. The key is **refused in
+  `.sph/settings.local.json`**.
+- **A file that cannot give it** — the key or the file missing, or a
+  value that is refused — stops what needs it before its first side
+  effect, as for `project_prefix` (exit 2, `bad project settings`, the
+  detail naming the file): `targets.py`, `check_doc_drift.py`,
+  `create_pr.py` (before the push), `render_agents.py`, and every setup
+  (before an issue, a branch or a worktree; `--no-worktree` renders the
+  main checkout's agents, so it needs it too). The lane check fails, its
+  text starting `lane check FAILED: bad project settings`. The render
+  called by `next_step.py` and `release.py` fails with its usual warning.
+  The finish, whose merge is done by then, suggests no release and says
+  why in a `Warning:` line. A setup whose worktree is cut from a base
+  with no usable `paths`, unlike the main checkout, fails at its render
+  (exit 1).
+
 ## `project_prefix`
 
-The prefix of every task name (QS-521): the branch and worktree
+The prefix of every task name (QS-521), required: the branch and worktree
 directory `<prefix>_<N>`, the story `docs/stories/<prefix>-<N>.story.md`,
 the ledger, the commit subjects, the session names and records. The names
 are built by `SPHarness/scripts/task_names.py` from this value.
@@ -56,10 +120,10 @@ are built by `SPHarness/scripts/task_names.py` from this value.
   letter (`[A-Za-z][A-Za-z0-9]{0,15}`, matched in full: a trailing
   newline is refused). Case is kept: `zz9` gives `zz9_7`. A project
   names its prefix in the key `project_prefix` of its tracked file.
-- **Absent**: with no key, or no tracked file, the prefix is the
-  harness's default prefix, `PROJECT_PREFIX` of
-  `SPHarness/scripts/task_names.py`. A worktree that merged main may run
-  against a main checkout that is not pulled yet.
+- **Absent**: with no key, or no tracked file, there is no default
+  prefix: every script that needs a task name stops, as on a file that
+  cannot give it (below). So does one run in a directory of no
+  repository, where there are no settings to read.
 - **Where it is read**: in the tracked `.sph/settings.json`, by the rule
   above. Every read that names a task reads the main checkout's — its
   copy in the main checkout's working tree, committed or not; never a
@@ -68,9 +132,9 @@ are built by `SPHarness/scripts/task_names.py` from this value.
   The key is **refused in `.sph/settings.local.json`**: the prefix is a
   fact of the project, not of a machine. Every script that needs a task name stops on it, with
   an error that names the local file.
-- **A file that cannot give it** — the tracked file cannot be read, is
-  not a JSON object, or holds a value that is not valid; or the key in
-  the local file — stops every script that needs a task name, before
+- **A file that cannot give it** — the tracked file is missing, cannot be
+  read, is not a JSON object, does not hold the key or holds a value that
+  is not valid; or the key is in the local file — stops every script that needs a task name, before
   its first side effect (an issue filed, a file written, a git command
   that changes something): exit 2,
   `{"error": "bad project settings", "detail": "<the file and what is wrong>"}`
@@ -103,7 +167,9 @@ are built by `SPHarness/scripts/task_names.py` from this value.
     starts `lane check FAILED: bad project settings` and names the file,
     only on a branch shaped like a task branch; on another branch it
     reads no settings and skips the lane check, as before. The doc-drift
-    check reads them only to find a story.
+    check reads the prefix only to find a story. The gate's base goes on
+    without it, with a warning line ([quality-gate.md](quality-gate.md),
+    "The gate's base and the change set").
 
   The sweep of ghost sessions is no exception: `sweep_sessions.py`
   stops like every script, and the setup, the hand-off and the finish
@@ -138,7 +204,7 @@ quality gate measures the change set against it.
   accepts and prints back as it is (so `@{-1}` is refused), and that is
   not one of this project's task branches (`AB_12`; `release_2` is
   accepted): a task's finish deletes its own branch, which must never
-  be a base. The shipped file holds `"base_branch": "main"`.
+  be a base.
 - **Absent**: with no key, or no tracked file, the base is `main`.
 - **Where it is read**: in the tracked `.sph/settings.json` of the main
   checkout only, as every read that names a task — its copy in the main checkout's
@@ -164,7 +230,7 @@ issue with no `base:` label — a task set up before QS-540 — has the
 setting's base.
 
 `/sph-setup-task --base <branch>` gives a task another base than the
-setting (App fixes a bug on `integration`). The setup creates the label
+setting (a bug fixed on an `integration` branch). The setup creates the label
 in the repository when it is missing (green, "The task's base branch"),
 and refuses a label that differs from `base:<branch>` only in case.
 
@@ -213,7 +279,7 @@ label says where it went. A failure of any of these calls is a
 `Warning:` line that names the command to run by hand. The release
 suggestion is printed only for a merge into the setting's base, the
 branch `release.py` ships, whose diff holds a path that a release ships,
-as `is_shipped` of `targets.py` says (QS-579 D3, QS-612): a PR that
+as `Classes.is_shipped` of `targets.py` says (QS-579 D3, QS-612): a PR that
 changes only the product's tests or docs brings none. It does not depend
 on the project having a `release.sh`: a project with none that follows it
 gets the release's refusal, which names the file to write.
@@ -297,13 +363,11 @@ surrogate (a JSON `\ud800` escape alone).
   resolved.
 - Absent from both files, it is `../{project}-worktrees`.
 
-The shipped `.sph/settings.json` holds that same value, today's
-location: `<main checkout>/../<repo>-worktrees/<prefix>_<N>`. Examples,
-for a project `my-project` whose prefix is `AB`:
+Examples, for a project `my-project` whose prefix is `AB`:
 
 | Value | Worktree of issue 7, main checkout `~/dev/my-project` |
 |---|---|
-| `../{project}-worktrees` (shipped) | `~/dev/my-project-worktrees/AB_7` |
+| `../{project}-worktrees` (the default) | `~/dev/my-project-worktrees/AB_7` |
 | `../worktrees/{project}` | `~/dev/worktrees/my-project/AB_7` |
 | `~/worktrees/{project}` | `~/worktrees/my-project/AB_7` |
 | `/Volumes/fast/wt` | `/Volumes/fast/wt/AB_7` |
@@ -373,9 +437,8 @@ wherever the worktree is.
 
 Write `{project}` in the value — `../worktrees/{project}` — so that each
 project has its own folder. **Without it**, projects whose prefix is
-the same mix their `<prefix>_<N>` folders — two projects with no
-`project_prefix` share the default; on a case-insensitive volume, so do
-prefixes that differ only in case — and nothing guards against it: the
+the same mix their `<prefix>_<N>` folders — on a case-insensitive volume,
+so do prefixes that differ only in case — and nothing guards against it: the
 setup of issue `<N>` in one project takes the other project's
 `<prefix>_<N>`, which this
 repository does not list as a worktree, for a stale directory, and
@@ -401,16 +464,15 @@ Checked for that layout (2026-12-09, Claude Code 2.1.335, throwaway
 repositories):
 
 - a session started in a nested worktree loads that worktree's own
-  `CLAUDE.md`, hooks and agents, as a sibling worktree does; it also
+  `CLAUDE.md` (and the `AGENTS.md` it imports), hooks and agents, as a sibling worktree does; it also
   loads the main checkout's `CLAUDE.local.md`, which a sibling does not;
 - on main, with the ignore line: `git status` is clean, `git clean -fdx`
-  skips the worktree (`-ff` removes it), ruff and ripgrep skip it;
-  without the line, ruff descends into it;
-- inside the nested worktree, git, ruff and ripgrep see its files;
-- the quality gate passes explicit paths to pytest, ruff and mypy.
+  skips the worktree (`-ff` removes it), and so do the tools that follow
+  git's ignore rules (ripgrep); without the line, they descend into it;
+- inside the nested worktree, git and those tools see its files.
 
-Not checked: how an IDE indexes a nested directory (PyCharm excludes
-nothing in this project), and the Floorplan tool.
+Not checked: how an IDE indexes a nested directory, and how the project's
+own tools do.
 
 **`.claude/worktrees/` is a poor choice.** Claude Code's periodic
 cleanup removes the worktrees it created for subagents and background
@@ -429,9 +491,14 @@ it look gone to the sweep, which then removes their sessions.
 
 Add the key to `project_settings.py` with its own check, so that the
 error names the file — `worktrees_dir` is checked in `load`,
-`project_prefix` in `project_prefix()`, `base_branch` in
-`base_branch()`, `project_terms` in `project_terms()` — and say which
-file may hold it: both by default, the tracked one only for a fact of
-the project (`project_prefix`, `base_branch`, `project_terms`). Add it to
-this doc, and to the shipped file when it has a value to ship. A key every reader ignores today is ignored, not
-refused: a newer key in a file does not break an older checkout.
+`project_prefix` in `project_prefix()`, `paths` in `paths()`,
+`base_branch` in `base_branch()`, `project_terms` in `project_terms()` —
+and say which file may hold it: both by default, the tracked one only for
+a fact of the project (`project_prefix`, `paths`, `base_branch`,
+`project_terms`). Add it to this doc. Give it a default unless a project
+must state it: only `project_prefix` and `paths` are required. A key every
+reader ignores today is ignored, not refused: a newer key in a file does
+not break an older checkout. The one exception is inside `paths`, where an
+unknown key is refused: a misspelled list would turn its paths `unknown`
+in silence, and the tree that holds the setting holds the harness that
+reads it.

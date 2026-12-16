@@ -5,8 +5,9 @@ Every task is born in exactly one lane, declared by one ``kind:*`` and one
 ``target:*`` label on its issue (``targets.validate_declaration``). On a
 task branch, the check:
 
-0. classifies every tracked changed path (``change_set.paths``); an
-   unclassified one is listed as an FYI, fail-open by design;
+0. classifies every tracked changed path (``change_set.paths``) with the
+   setting ``paths`` of the checked tree, failing when it cannot be used;
+   an unclassified path is listed as an FYI, fail-open by design;
 1. reads the issue's labels (``change_set.issue_labels``);
 2. when ``gh`` or git cannot answer: skips with a warning locally, fails in
    CI (which has a token and a network);
@@ -52,6 +53,10 @@ def _unavailable(reason: str, fyi: str | None) -> LaneCheckResult:
     return LaneCheckResult(warning=f"lane check: {reason} — skipping (local)", fyi=fyi)
 
 
+def _bad_settings(exc: project_settings.SettingsError) -> LaneCheckResult:
+    return LaneCheckResult(declaration_missing=f"lane check FAILED: bad project settings — {exc}")
+
+
 def check(branch_override: str | None = None) -> LaneCheckResult:
     """Steps 0-4 of the module's docstring. Never exits, never prints.
 
@@ -62,7 +67,7 @@ def check(branch_override: str | None = None) -> LaneCheckResult:
     try:
         resolved = change_set.task_issue(branch_override)
     except project_settings.SettingsError as exc:
-        return LaneCheckResult(declaration_missing=f"lane check FAILED: bad project settings — {exc}")
+        return _bad_settings(exc)
     if resolved is None:
         return LaneCheckResult()
     issue, branch = resolved
@@ -71,13 +76,17 @@ def check(branch_override: str | None = None) -> LaneCheckResult:
     if changed is None:
         return _unavailable("the change set could not be computed (git failure)", None)
 
-    classified = [(path, targets.classify(path)) for path in changed]
+    try:
+        classes = targets.Classes(change_set.REPO_ROOT)
+    except project_settings.SettingsError as exc:
+        return _bad_settings(exc)
+    classified = [(path, classes.classify(path)) for path in changed]
     unknown = [path for path, cls in classified if cls == "unknown"]
     fyi = None
     if unknown:
         fyi = (
             "lane check FYI: unclassified path(s) — fail-open by design; a "
-            "recurring path deserves a one-line targets.py classification PR:\n"
+            "recurring path deserves an entry in the setting `paths` (.sph/settings.json):\n"
             + "\n".join(f"  - {path}" for path in unknown)
         )
 
@@ -98,7 +107,7 @@ def check(branch_override: str | None = None) -> LaneCheckResult:
     crossing = [path for path, cls in classified if cls == opposite]
     warning = None
     if crossing:
-        # Loud, on every run, with no waiver: a path that keeps warning wrongly earns a targets.py carve-out.
+        # Loud, on every run, with no waiver: a path that keeps warning wrongly earns an entry in `paths`.
         warning = (
             "=" * 66
             + "\nLANE WARNING: this task declares target:"
@@ -111,7 +120,7 @@ def check(branch_override: str | None = None) -> LaneCheckResult:
             + opposite
             + "\ntask and move those changes there (see SPHarness/docs/lane-model.md)."
             "\nThis warning never fails the gate; a path that KEEPS warning"
-            "\nwrongly earns a targets.py carve-out PR.\n" + "=" * 66
+            "\nwrongly earns an entry in the setting `paths`.\n" + "=" * 66
         )
     return LaneCheckResult(warning=warning, fyi=fyi)
 

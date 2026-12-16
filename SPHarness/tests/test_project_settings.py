@@ -355,13 +355,17 @@ BAD_PREFIXES: list[Any] = [
 ]
 
 
-def test_no_file_gives_no_prefix(main: Path) -> None:
-    assert _ps().project_prefix(main) is None
-
-
-def test_no_key_gives_no_prefix(main: Path) -> None:
-    write_settings(main, {"worktrees_dir": "/a"})
-    assert _ps().project_prefix(main) is None
+@pytest.mark.parametrize("content", [None, {"worktrees_dir": "../wt"}])
+def test_a_missing_prefix_is_an_error(main: Path, content: Any) -> None:
+    """QS-620 AC-5: no file, or no key in it."""
+    ps = _ps()
+    if content is not None:
+        write_settings(main, content)
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.project_prefix(main)
+    assert str(exc.value) == (
+        f"{main / '.sph' / 'settings.json'}: project_prefix is missing: it is required, the prefix of the task names"
+    )
 
 
 @pytest.mark.parametrize("value", GOOD_PREFIXES)
@@ -612,16 +616,6 @@ def test_a_term_with_the_prefix_inside_a_word_is_accepted(main: Path) -> None:
     assert _ps().project_terms(main, task_names.names(main=main).prefix_in) == ["ZZTop", "jazz"]
 
 
-@pytest.mark.real_task_names
-def test_the_default_prefix_is_refused_as_a_term(main: Path) -> None:
-    import task_names  # type: ignore[import-not-found]
-
-    ps = _ps()
-    write_settings(main, {"project_terms": [task_names.PROJECT_PREFIX.lower() + "-17"]})
-    with pytest.raises(ps.SettingsError):
-        ps.project_terms(main, task_names.names(main=main).prefix_in)
-
-
 @pytest.mark.parametrize("value", [["acme"], [], None])
 def test_the_terms_in_the_local_file_name_it(main: Path, value: Any) -> None:
     ps = _ps()
@@ -864,3 +858,99 @@ def test_a_file_that_still_holds_a_replaced_key_is_accepted(main: Path) -> None:
     write_settings(main, old, "settings.local.json")
     assert (ps.project_prefix(main), ps.base_branch(main)) == ("SMP", "trunk")
     assert ps.worktrees_dir(main) == ps.default_worktrees_dir(main)
+
+
+# --------------------------------------------------------------------------- #
+# QS-620 AC-2 — the project's paths, from the tracked file
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.real_paths
+def test_the_paths_are_returned_as_written(main: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def no_call(*_a: Any, **_k: Any) -> Any:
+        raise AssertionError("a command ran")
+
+    monkeypatch.setattr(subprocess, "run", no_call)
+    given = {"neutral": ["a.b/c_d", "x-1/@y+z/"], "shipped": ["src/", ".hidden", "..odd"]}
+    write_settings(main, {"paths": given})
+    assert _ps().paths(main) == {"shipped": given["shipped"], "product": [], "factory": [], "neutral": given["neutral"]}
+
+
+@pytest.mark.real_paths
+def test_every_list_may_be_missing(main: Path) -> None:
+    write_settings(main, {"paths": {}})
+    assert _ps().paths(main) == {"shipped": [], "product": [], "factory": [], "neutral": []}
+
+
+@pytest.mark.real_paths
+@pytest.mark.parametrize("content", [None, {"project_prefix": "ZZ"}])
+def test_missing_paths_are_an_error(main: Path, content: Any) -> None:
+    ps = _ps()
+    if content is not None:
+        write_settings(main, content)
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.paths(main)
+    assert str(exc.value) == (
+        f"{main / '.sph' / 'settings.json'}: paths is missing: it is required, the project's paths by class"
+    )
+
+
+# A refused value of ``paths``, and what its error names.
+BAD_PATHS = [
+    pytest.param(None, "paths must be an object", id="null"),
+    pytest.param(["src/"], "paths must be an object", id="list"),
+    pytest.param("src/", "paths must be an object", id="string"),
+    pytest.param({"prodcut": []}, '"prodcut"', id="another-key"),
+    pytest.param({"product": "src/"}, "paths: product must be a list", id="list-is-string"),
+    pytest.param({"factory": None}, "paths: factory must be a list", id="list-is-null"),
+    pytest.param({"product": [3]}, "paths: product: 3 must be", id="entry-is-number"),
+    *(
+        pytest.param({"product": ["ok", entry]}, f"paths: product: {json.dumps(entry)} must be", id=f"form-{n}")
+        for n, entry in enumerate(
+            [
+                "",
+                "/",
+                ".",
+                "./src",
+                "../src",
+                "src/..",
+                "src/./x",
+                "/src",
+                "-src",
+                "src//x",
+                "src//",
+                "a b",
+                "src/*",
+                "\u00e9",
+            ]
+            + ["src\n", "a\\b"]
+        )
+    ),
+    pytest.param({"product": ["src/", "src"]}, 'paths: product: "src" is listed twice', id="twice-in-one"),
+    pytest.param({"shipped": ["src"], "product": ["src/"]}, '"src/" is listed twice', id="twice-in-two"),
+    pytest.param({"factory": ["own"]}, '"own" is one of the harness\'s own places', id="reserved"),
+]
+
+
+@pytest.mark.real_paths
+@pytest.mark.parametrize(("value", "named"), BAD_PATHS)
+def test_bad_paths_name_the_tracked_file_and_the_entry(main: Path, value: Any, named: str) -> None:
+    ps = _ps()
+    path = write_settings(main, {"paths": value})
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.paths(main, ["own/"])
+    assert str(exc.value).startswith(f"{path}: ")
+    assert named in str(exc.value)
+
+
+@pytest.mark.real_paths
+@pytest.mark.parametrize("tracked", [None, {"paths": {}}])
+def test_the_paths_in_the_local_file_name_it(main: Path, tracked: Any) -> None:
+    ps = _ps()
+    if tracked is not None:
+        write_settings(main, tracked)
+    path = write_settings(main, {"paths": {}}, "settings.local.json")
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.paths(main)
+    assert str(exc.value).startswith(str(path))
+    assert "paths cannot be set here" in str(exc.value)

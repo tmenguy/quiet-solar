@@ -84,14 +84,13 @@ def _is_helper(path: Path) -> bool:
     return path.name.startswith("_") or path.name == "conftest.py"
 
 
-def _is_mark(node: ast.AST, marks: frozenset[str] = frozenset({_MARK})) -> bool:
-    """``pytest.mark.<name>`` (or ``mark.<name>``) for a name of ``marks``, ``project_check`` by default."""
-    return isinstance(node, ast.Attribute) and node.attr in marks
+def _is_mark(node: ast.AST) -> bool:
+    """``pytest.mark.project_check`` (or ``mark.project_check``)."""
+    return isinstance(node, ast.Attribute) and node.attr == _MARK
 
 
-def _declares_mark(tree: ast.Module, marks: frozenset[str] = frozenset({_MARK})) -> bool:
-    """The module-level ``pytestmark`` is one of ``marks`` (``project_check`` by default), or a list or tuple
-    that holds one; the literal guard reads its own marks with it."""
+def _declares_mark(tree: ast.Module) -> bool:
+    """The module-level ``pytestmark`` is ``project_check``, or a list or tuple that holds it."""
     for stmt in tree.body:
         targets: list[ast.expr] = []
         if isinstance(stmt, ast.Assign):
@@ -100,9 +99,7 @@ def _declares_mark(tree: ast.Module, marks: frozenset[str] = frozenset({_MARK}))
             targets, value = [stmt.target], stmt.value
         if not any(isinstance(t, ast.Name) and t.id == "pytestmark" for t in targets):
             continue
-        if _is_mark(value, marks) or (
-            isinstance(value, ast.List | ast.Tuple) and any(_is_mark(e, marks) for e in value.elts)
-        ):
+        if _is_mark(value) or (isinstance(value, ast.List | ast.Tuple) and any(_is_mark(e) for e in value.elts)):
             return True
     return False
 

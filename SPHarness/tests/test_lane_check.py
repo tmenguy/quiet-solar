@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 import pytest
 
-from SPHarness.tests._sample import SAMPLE_NAMES, SAMPLE_PRODUCT
+from SPHarness.tests._sample import SAMPLE_NAMES, SAMPLE_PRODUCT, SAMPLE_TESTS, Sample
 from SPHarness.tests.conftest import write_settings
 
 FACTORY_TASK = ["kind:feature", "target:factory"]
@@ -23,12 +23,12 @@ ISSUE = 332
 BRANCH = SAMPLE_NAMES.branch(ISSUE)
 STORY = SAMPLE_NAMES.story_path(ISSUE)
 PRODUCT_FILE = f"{SAMPLE_PRODUCT}/a.py"
+TEST_FILE = f"{SAMPLE_TESTS}/test_a.py"
 
 
 @pytest.fixture
-def lane(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sample_product: None) -> Any:
-    """The module; its repository a directory that is no git repository, the label cache in ``tmp_path``, and
-    the sample's product is the product."""
+def lane(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
+    """The module; its repository a directory that is no git repository, the label cache in ``tmp_path``."""
     import change_set  # type: ignore[import-not-found]
     import lane_check  # type: ignore[import-not-found]
 
@@ -82,10 +82,10 @@ def test_a_missing_declaration_fails_with_the_backfill(lane: Any) -> None:
 
 
 def test_a_cross_target_diff_warns_and_lists_every_crossing_file(lane: Any) -> None:
-    res = _check(lane, FACTORY_TASK, ["SPHarness/scripts/x.py", PRODUCT_FILE, "tests/test_a.py", STORY])
+    res = _check(lane, FACTORY_TASK, ["SPHarness/scripts/x.py", PRODUCT_FILE, TEST_FILE, STORY])
     assert res.declaration_missing is None
     assert res.warning is not None
-    assert PRODUCT_FILE in res.warning and "tests/test_a.py" in res.warning
+    assert PRODUCT_FILE in res.warning and TEST_FILE in res.warning
     assert STORY not in res.warning
     assert "split" in res.warning.lower()
     assert "verify these serve the declared factory purpose" in res.warning.lower()
@@ -165,6 +165,35 @@ def test_a_branch_that_is_no_task_reads_no_settings(lane: Any) -> None:
     ):
         assert lane.check() == lane.LaneCheckResult(None, None, None)
     paths.assert_not_called()
+
+
+@pytest.mark.real_paths
+@pytest.mark.parametrize("content", [None, {"paths": {"product": ["src/", "src"]}}])
+def test_paths_that_cannot_be_used_fail_the_check(lane: Any, content: Any) -> None:
+    """QS-620 AC-2: the stop's text names the checked tree's file."""
+    if content is not None:
+        write_settings(lane.change_set.REPO_ROOT, content)
+    res = _check(lane, FACTORY_TASK, ["SPHarness/scripts/x.py"])
+    tracked = lane.change_set.REPO_ROOT / ".sph" / "settings.json"
+    assert res.declaration_missing is not None
+    assert res.declaration_missing.startswith(f"lane check FAILED: bad project settings — {tracked}: paths")
+    assert res.warning is None and res.fyi is None
+
+
+@pytest.mark.real_paths
+def test_the_check_reads_the_paths_of_the_checked_tree(
+    lane: Any, monkeypatch: pytest.MonkeyPatch, sample: Sample, sample_worktree: Path
+) -> None:
+    """QS-620 AC-3: a pull request that adds a directory and its class is checked with its own setting."""
+    paths = {**sample.settings["paths"], "factory": ["new/"]}
+    write_settings(sample_worktree, {**sample.settings, "paths": paths})
+    found = {}
+    for tree in (sample.main, sample_worktree):
+        monkeypatch.setattr(lane.change_set, "REPO_ROOT", tree)
+        found[tree] = _check(lane, PRODUCT_TASK, ["new/x.sh"])
+    assert found[sample.main].fyi is not None and found[sample.main].warning is None
+    assert "the setting `paths`" in found[sample.main].fyi
+    assert found[sample_worktree].fyi is None and "new/x.sh" in found[sample_worktree].warning
 
 
 # --------------------------------------------------------------------------- #

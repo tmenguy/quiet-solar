@@ -20,6 +20,7 @@ from pathlib import Path
 import pytest
 
 from SPHarness.tests._paths import HARNESS_SCRIPTS
+from SPHarness.tests._sample import SAMPLE_PATHS, SAMPLE_PRODUCT
 from SPHarness.tests.conftest import git_commit_all, write_settings
 
 _FAKE_GH = f"""#!{sys.executable}
@@ -76,12 +77,8 @@ class Repo:
 
 
 def _source() -> str:
-    """A source the drift checker tracks, a product path of ``targets.py`` outside the code docs: read from the
-    script, not written (QS-573 D5, QS-580 D8)."""
-    import targets  # type: ignore[import-not-found]
-
-    prefix = next(entry for entry in targets._PRODUCT_PREFIXES if entry != targets.CODE_DOCS_ROOT)
-    return f"{prefix}foo.py"
+    """A source the drift checker tracks: a product path of the sample (QS-580 D8)."""
+    return f"{SAMPLE_PRODUCT}/foo.py"
 
 
 @pytest.fixture
@@ -94,6 +91,7 @@ def repo(git_main: Path, tmp_path: Path) -> Repo:
     )
     (git_main / source).parent.mkdir(parents=True)
     (git_main / source).write_text("# source\n", encoding="utf-8")
+    write_settings(git_main, {"project_prefix": "ZZ", "paths": SAMPLE_PATHS})
     git_commit_all(git_main)
     work = git_main.parent / "repo-worktrees" / "ZZ_7"
     subprocess.run(["git", "-C", str(git_main), "worktree", "add", "-q", "-b", "ZZ_7", str(work)], check=True)

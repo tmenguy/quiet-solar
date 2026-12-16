@@ -1,15 +1,19 @@
 """Tests for ``SPHarness/scripts/targets.py`` — the lane domain module (QS-332).
 
 One truth table, three consumers (``fetch_issue.py``, ``setup_task.py``,
-the quality gate). These tests pin the shared table itself; per-caller
+the lane check). These tests pin the shared table itself; per-caller
 tests only cover wiring (review SG-R1).
 """
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 
-from SPHarness.tests._sample import SAMPLE_PRODUCT
+from SPHarness.tests._sample import SAMPLE_PRODUCT, SAMPLE_TESTS
+from SPHarness.tests.conftest import write_settings
 
 
 @pytest.fixture(name="targets")
@@ -24,99 +28,167 @@ def targets_fixture():
 
 
 # ---------------------------------------------------------------------------
-# classify() — the D5 classification, fully enumerated
+# classify() — the closest entry of the setting and of the harness's places
 # ---------------------------------------------------------------------------
 
-_TOP_LEVEL_SHIPPED = "hacs.json"
-# The product paths a release ships (QS-612 D4): rows of test_classify, and the paths is_shipped accepts.
-SHIPPED = [
-    (f"{SAMPLE_PRODUCT}/module.py", "product"),
-    # this installation's package directory, unpatched (QS-573 D3)
-    pytest.param("custom_components/quiet_solar/solver.py", "product", marks=pytest.mark.default_prefix_values),
-    pytest.param("custom_components/quiet_solar/ui/dashboard.py", "product", marks=pytest.mark.default_prefix_values),
-    # known top-level file (review-fix #01)
-    (_TOP_LEVEL_SHIPPED, "product"),
+# The harness's own places, with their class: no setting lists them.
+HARNESS_PLACES = [
+    ("SPHarness/scripts/verify.py", "factory"),
+    ("SPHarness/docs/lanes/bug-product.md", "factory"),
+    ("SPHarness/pytest.ini", "factory"),
+    (".sph/settings.json", "factory"),
+    (".claude/agents/sph-setup-task.md", "factory"),
+    ("docs/project/rules.md", "factory"),
+    ("AGENTS.md", "factory"),
+    ("CLAUDE.md", "factory"),
+    ("docs/product/concepts/a-page.md", "product"),
+    ("docs/stories/SMP-332.story.md", "neutral"),
+]
+# Covered by no entry, whatever the setting below says.
+UNKNOWN = [
+    ("some/random/path.txt", "unknown"),
+    ("docs/a-page.md", "unknown"),
+    ("SPHarness-notes.md", "unknown"),
+    ("sub/CLAUDE.md", "unknown"),
+    ("", "unknown"),
 ]
 
 
 @pytest.mark.parametrize(
     ("path", "expected"),
     [
-        # --- factory prefixes ---
-        ("scripts/quality_gate.py", "factory"),
-        ("SPHarness/scripts/verify.py", "factory"),
-        ("SPHarness/scripts/worktree-setup.sh", "factory"),
-        ("SPHarness/tests/test_context.py", "factory"),
-        ("SPHarness/tests/agents/test_lane_steps_parity.py", "factory"),
-        (".claude/agents/sph-setup-task.md", "factory"),
-        (".github/workflows/pr-quality.yml", "factory"),
-        ("docs/project/rules.md", "factory"),
-        ("docs/project/a-page-of-the-project.md", "factory"),
-        ("SPHarness/docs/lanes/bug-product.md", "factory"),
-        (".sph/settings.json", "factory"),
-        ("SPHarness/pytest.ini", "factory"),
-        # --- factory carve-out by the purpose rule (review CR-1) ---
-        ("tests/test_quality_gate.py", "factory"),
-        # --- factory basenames (top-level only) ---
-        ("CLAUDE.md", "factory"),
-        (".gitignore", "factory"),
-        ("pyproject.toml", "factory"),
-        ("setup.cfg", "factory"),
-        ("requirements.txt", "factory"),
-        ("requirements_test.txt", "factory"),
-        # --- product prefixes ---
-        *SHIPPED,
-        ("tests/test_solver.py", "product"),
-        ("tests/ha_tests/test_home.py", "product"),
-        ("docs/product/concepts/solver.md", "product"),
-        ("docs/product/roadmap.md", "product"),
-        # --- known top-level files (review-fix #01: enumerable now,
-        # instead of a perpetual unknown-FYI) ---
-        ("pytest.ini", "factory"),
-        ("setenv.sh", "factory"),
-        ("LICENSE", "neutral"),
-        # --- enumerated neutral (silent) ---
-        ("docs/stories/SMP-332.story.md", "neutral"),
+        *HARNESS_PLACES,
+        *UNKNOWN,
+        (f"{SAMPLE_PRODUCT}/module.py", "product"),
+        (f"{SAMPLE_PRODUCT}", "product"),
+        ("src/other/module.py", "unknown"),
+        ("src/sample2/module.py", "unknown"),
+        (f"{SAMPLE_TESTS}/test_module.py", "product"),
+        (f"{SAMPLE_TESTS}/", "product"),
+        # the closest entry wins: a factory file inside the product's tests
+        (f"{SAMPLE_TESTS}/test_build.py", "factory"),
+        (f"{SAMPLE_TESTS}/test_build.py.txt", "product"),
+        ("scripts/build.sh", "factory"),
+        ("build.cfg", "factory"),
+        ("sub/build.cfg", "unknown"),
         ("README.md", "neutral"),
-        # --- unknown fallthrough (FYI-printed by the gate) ---
-        ("some/random/path.txt", "unknown"),
-        ("info.md", "unknown"),
-        # a nested file matching a factory BASENAME is not top-level
-        ("somewhere/pyproject.toml", "unknown"),
-        ("somewhere/README.md", "unknown"),
+        ("sub/README.md", "unknown"),
     ],
 )
-@pytest.mark.usefixtures("sample_product")
-def test_classify(targets, path: str, expected: str) -> None:
-    assert targets.classify(path) == expected
+def test_classify_the_samples_paths(targets, tmp_path: Path, path: str, expected: str) -> None:
+    """QS-620 AC-1: each entry gives its class to itself and to what is below it."""
+    assert targets.Classes(tmp_path).classify(path) == expected
 
 
-@pytest.mark.parametrize(("path", "target"), SHIPPED)
-@pytest.mark.usefixtures("sample_product")
-def test_a_release_ships_the_package_and_its_manifest(targets, path: str, target: str) -> None:
-    """QS-612 AC-5: every shipped path is a product path."""
-    assert targets.is_shipped(path)
-    assert targets.classify(path) == target
+@pytest.mark.real_paths
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [*HARNESS_PLACES, *UNKNOWN, (f"{SAMPLE_PRODUCT}/module.py", "unknown"), ("README.md", "unknown")],
+)
+def test_the_harness_places_need_no_setting(targets, tmp_path: Path, path: str, expected: str) -> None:
+    """QS-620 AC-1: with an empty ``paths``, only the harness's own places have a class."""
+    write_settings(tmp_path, {"paths": {}})
+    assert targets.Classes(tmp_path).classify(path) == expected
+    assert not targets.Classes(tmp_path).is_shipped(path)
+
+
+@pytest.mark.real_paths
+def test_the_closest_entry_wins_at_every_depth(targets, tmp_path: Path) -> None:
+    """QS-620 AC-1: whatever the order and the list, inside one of the harness's places too."""
+    write_settings(
+        tmp_path,
+        {
+            "paths": {
+                "factory": ["a/b"],
+                "shipped": ["a", "a/b/c/"],
+                "product": ["a/b/c/d"],
+                "neutral": ["docs/product/x/"],
+            }
+        },
+    )
+    found = {path: targets.Classes(tmp_path).classify(path) for path in ("a/z", "a/b/z", "a/b/c/z", "a/b/c/d/z")}
+    assert found == {"a/z": "product", "a/b/z": "factory", "a/b/c/z": "product", "a/b/c/d/z": "product"}
+    assert [path for path in found if targets.Classes(tmp_path).is_shipped(path)] == ["a/z", "a/b/c/z"]
+    assert targets.Classes(tmp_path).classify("docs/product/x/y.md") == "neutral"
+
+
+@pytest.mark.real_paths
+def test_each_tree_is_classified_with_its_own_setting(targets, tmp_path: Path) -> None:
+    write_settings(tmp_path / "one", {"paths": {"shipped": ["lib/"]}})
+    write_settings(tmp_path / "two", {"paths": {"factory": ["lib/"]}})
+    assert [targets.Classes(tmp_path / tree).classify("lib/a") for tree in ("one", "two")] == ["product", "factory"]
+    assert [targets.Classes(tmp_path / tree).is_shipped("lib/a") for tree in ("one", "two")] == [True, False]
+
+
+def test_the_setting_is_read_once_for_a_list(
+    targets, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Review F-005: whatever the number of paths classified."""
+    import project_settings
+
+    reads: list[object] = []
+    real = project_settings.paths
+
+    def read(*args: object) -> object:
+        reads.append(args)
+        return real(*args)
+
+    monkeypatch.setattr(project_settings, "paths", read)
+    targets.main(["SPHarness/x.py", "README.md", "mystery.bin"])
+    assert len(capsys.readouterr().out.splitlines()) == 3
+    assert len(reads) == 1
 
 
 @pytest.mark.parametrize(
-    "path",
+    ("path", "shipped"),
     [
-        "tests/test_module.py",
-        "docs/product/glossary.md",
-        "docs/project/rules.md",
-        "SPHarness/scripts/verify.py",
-        "CLAUDE.md",
-        "README.md",
-        f"docs/{_TOP_LEVEL_SHIPPED}",
-        f"somewhere/{_TOP_LEVEL_SHIPPED}",
-        f"somewhere/{SAMPLE_PRODUCT}/module.py",
+        (f"{SAMPLE_PRODUCT}/module.py", True),
+        (f"{SAMPLE_TESTS}/test_module.py", False),
+        ("docs/product/glossary.md", False),
+        ("SPHarness/scripts/verify.py", False),
+        ("README.md", False),
+        (f"somewhere/{SAMPLE_PRODUCT}/module.py", False),
     ],
 )
-@pytest.mark.usefixtures("sample_product")
-def test_a_release_ships_nothing_else(targets, path: str) -> None:
+def test_a_release_ships_the_listed_paths_only(targets, tmp_path: Path, path: str, shipped: bool) -> None:
     """QS-612 AC-5: the product's tests and docs are product paths that no release ships."""
-    assert not targets.is_shipped(path)
+    assert targets.Classes(tmp_path).is_shipped(path) is shipped
+
+
+@pytest.mark.real_paths
+@pytest.mark.parametrize(
+    "place",
+    ["SPHarness/", "SPHarness", ".sph/", ".claude/", "docs/project/", "docs/product", "docs/stories/", "AGENTS.md"]
+    + ["CLAUDE.md"],
+)
+def test_a_setting_that_lists_a_harness_place_is_refused(targets, tmp_path: Path, place: str) -> None:
+    """QS-620 AC-2: the error names the file and the entry, and the query of the module stops on it."""
+    import project_settings
+
+    path = write_settings(tmp_path, {"paths": {"neutral": [place]}})
+    with pytest.raises(project_settings.SettingsError) as exc:
+        targets.Classes(tmp_path)
+    assert str(exc.value) == (
+        f'{path}: paths: neutral: "{place}" is one of the harness\'s own places, which no setting lists'
+    )
+
+
+@pytest.mark.real_paths
+@pytest.mark.parametrize("content", [None, {"project_prefix": "ZZ"}, {"paths": {"lists": []}}])
+def test_the_query_stops_on_a_setting_it_cannot_use(
+    targets, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], content
+) -> None:
+    """QS-620 AC-2: exit 2, nothing classified."""
+    tracked = tmp_path / ".sph" / "settings.json"
+    if content is not None:
+        write_settings(tmp_path, content)
+    monkeypatch.setattr(targets, "REPO_ROOT", tmp_path)
+    with pytest.raises(SystemExit) as exc:
+        targets.main(["SPHarness/x.py"])
+    assert exc.value.code == 2
+    out = json.loads(capsys.readouterr().out)
+    assert out["error"] == "bad project settings"
+    assert out["detail"].startswith(f"{tracked}: paths")
 
 
 def test_the_places_of_the_docs(targets) -> None:
@@ -297,7 +369,6 @@ def test_validate_declaration_non_canonical_value_remediation_converges(
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.usefixtures("sample_product")
 def test_main_classifies_paths(targets, capsys: pytest.CaptureFixture[str]) -> None:
     targets.main(["SPHarness/scripts/targets.py", f"{SAMPLE_PRODUCT}/x.py", "mystery.bin"])
     out = capsys.readouterr().out.splitlines()

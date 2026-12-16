@@ -32,13 +32,16 @@ prefix: it uses ``[[ project_prefix ]]`` and the ``*_form`` placeholders.
 Nor does it write the base branch (QS-540): ``[[ base_branch ]]`` is the
 task's base — its issue's ``base:`` label, else the project's setting —
 and ``[[ base_ref ]]`` its ``origin/<base>``. Nor does it write a product
-path (QS-581): ``[[ product_paths ]]`` is ``targets.py``'s product list. It
+path nor a factory one (QS-581, QS-620): ``[[ product_paths ]]`` and
+``[[ factory_paths ]]`` are the setting ``paths`` of the worktree with the
+harness's own places, ``[[ product_staged ]]`` and ``[[ factory_staged ]]``
+those that exist, which ``git add`` can name. It
 names an optional page of the project only under a test on
 ``optional_pages``, the ones that exist (QS-617).
 The variables are listed in ``SPHarness/docs/agent-templates.md``.
 
 The CLI exits 0 on success, 1 on a render error (``error: …`` on
-stderr), and 2 when the project settings cannot give the prefix or the base (QS-521, QS-540:
+stderr), and 2 when the project settings cannot give the prefix, the base or the paths (QS-521, QS-540, QS-620:
 the JSON stop ``bad project settings``, or ``directory not found`` for a
 ``--work-dir`` that does not exist, its line on stderr).
 
@@ -202,7 +205,8 @@ def build_render_context(
     ``base_branch`` is the bound task's base, read from ``labels``
     (``task_base.of_task``), and the project's default base ``setting``
     when the render is unbound or the labels are not known; ``setting=None``
-    means the setting of ``work_dir``'s main checkout. A
+    means the setting of ``work_dir``'s main checkout. The paths are the
+    setting ``paths`` of ``work_dir`` itself. A
     ``project_settings.SettingsError`` or ``task_base.TaskBaseError`` is
     raised as :class:`RenderError`.
 
@@ -222,6 +226,7 @@ def build_render_context(
             names = task_names.names(work_dir)
         if setting is None:
             setting = task_base.setting(project_settings.main_checkout_of(work_dir), names)
+        paths = targets.paths(work_dir)
     except project_settings.SettingsError as exc:
         raise RenderError(str(exc)) from exc
     branch = _current_branch(work_dir)
@@ -256,6 +261,13 @@ def build_render_context(
     worktree = str(Path(work_dir).resolve())
     # The issue the names are built for: the bound task's, or the placeholder.
     named: int | str = issue if bound_task and issue is not None else "<N>"
+    product = [*paths["shipped"], targets.CODE_DOCS_ROOT, *paths["product"]]
+    factory = [*targets.FACTORY_PLACES, *paths["factory"]]
+
+    def staged(listed: list[str]) -> list[str]:
+        """The paths of ``listed`` that exist: ``git add`` stages nothing at all when one it is given does not, nor
+        when a file or a link is written with a trailing ``/``, which means nothing in the setting."""
+        return [path.rstrip("/") for path in listed if os.path.lexists(Path(work_dir) / path)]
 
     return {
         "branch": branch,
@@ -282,8 +294,11 @@ def build_render_context(
         # QS-540: the task's base branch, and its remote-tracking ref.
         "base_branch": base,
         "base_ref": f"origin/{base}",
-        # QS-581: the product's path prefixes, read at the render (a test that patches the list renders its own).
-        "product_paths": list(targets._PRODUCT_PREFIXES),
+        # QS-581, QS-620: the paths of each target, as written, and those that exist in the worktree.
+        "product_paths": product,
+        "product_staged": staged(product),
+        "factory_paths": factory,
+        "factory_staged": staged(factory),
         # QS-617: the optional pages of the project that exist in the worktree.
         "optional_pages": [page for page in targets.OPTIONAL_PAGES if (Path(work_dir) / page).is_file()],
         "model": model,
@@ -470,6 +485,7 @@ def main(argv: list[str] | None = None) -> int:
     names = task_names.require_names(args.work_dir or None)
     work_dir = args.work_dir or os.getcwd()
     setting = task_base.require_setting(project_settings.main_checkout_of(work_dir), names)
+    targets.require_classes(work_dir)
 
     try:
         written = render_all(work_dir, context=build_render_context(work_dir, names=names, setting=setting))

@@ -1,7 +1,7 @@
 """Every relative Markdown link of the pipeline's docs resolves.
 
 ``test_doc_links_resolve_project.py`` scans the files of
-``test_agent_dir_links._scanned_files()`` (``CLAUDE.md``,
+``test_agent_dir_links._scanned_files()`` (``AGENTS.md``, ``CLAUDE.md``,
 ``SPHarness/docs/**``, ``docs/product/**``, ``docs/project/**``, this installation's, QS-547 D6): inline links and images,
 ``[text](target)`` and ``![alt](target)``, and reference definitions
 ``[label]: target`` at the start of a line, the target maybe on the next

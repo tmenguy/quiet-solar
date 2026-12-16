@@ -8,6 +8,7 @@ script, no template and no shell script writes the prefix.
 from __future__ import annotations
 
 import ast
+import json
 import re
 import subprocess
 import sys
@@ -32,21 +33,17 @@ import project_settings as _project_settings_at_collection  # type: ignore[impor
 import task_names as _task_names_at_collection  # type: ignore[import-not-found]  # noqa: E402
 from launchers.sessions import SESSIONS_DIR_ENV  # type: ignore[import-not-found]  # noqa: E402
 
-# The sample project's names, for the guard tables (<prefix>-556 D8); the rows whose subject is the session
-# variable's exemption run under the default prefix's names, whose prefix that variable holds.
+# The sample project's names, for the guard tables (<prefix>-556 D8).
 PINNED_NAMES = SAMPLE_NAMES
-DEFAULT_NAMES = _task_names_at_collection.TaskNames(_task_names_at_collection.PROJECT_PREFIX)
 # A project whose prefix the session variable's name holds: the one case its exemption serves.
 VARIABLE_NAMES = _task_names_at_collection.TaskNames("SPH")
 
 
 def guard_names(root: Path) -> Any:
-    """The names of the prefix that the setting ``project_prefix`` of the tree ``root`` gives, else of the default
-    prefix — the fallback of ``task_names.names``. Reads ``.sph/settings.json`` through ``project_settings``, runs
-    no git command and sets no state of ``task_names``; raises ``project_settings.SettingsError``, naming the file,
-    on settings that cannot give the prefix."""
-    prefix = _project_settings_at_collection.project_prefix(root)
-    return _task_names_at_collection.TaskNames(prefix or _task_names_at_collection.PROJECT_PREFIX)
+    """The names of the prefix that the setting ``project_prefix`` of the tree ``root`` gives. Reads
+    ``.sph/settings.json`` through ``project_settings``, runs no git command and sets no state of ``task_names``;
+    raises ``project_settings.SettingsError``, naming the file, on settings that cannot give the prefix."""
+    return _task_names_at_collection.TaskNames(_project_settings_at_collection.project_prefix(root))
 
 
 def guard_patterns(names: Any) -> tuple[re.Pattern[str], re.Pattern[str]]:
@@ -64,18 +61,11 @@ def guard_patterns(names: Any) -> tuple[re.Pattern[str], re.Pattern[str]]:
     return names.standalone_prefix(), exempt
 
 
-# What a leak check looks for (<prefix>-556 D1): the sample's prefix, the process's default names, and the
-# default prefix, which a script that writes it or a ``names()`` that fell back to it would leak.
-LEAK_PATTERNS = (guard_patterns(PINNED_NAMES), guard_patterns(DEFAULT_NAMES))
-
-
-def leaked_prefixes(text: str, *, exempt: bool) -> list[str]:
-    """Every standalone occurrence in ``text`` of the sample's prefix and of the default prefix, in that order;
-    with ``exempt``, each prefix's exempt forms (:func:`guard_patterns`) are removed first."""
-    found: list[str] = []
-    for standalone, exempt_forms in LEAK_PATTERNS:
-        found += standalone.findall(exempt_forms.sub("", text) if exempt else text)
-    return found
+def leaked_prefixes(text: str, names: Any = PINNED_NAMES, *, exempt: bool) -> list[str]:
+    """Every standalone occurrence in ``text`` of the prefix of ``names``, the sample's by default; with ``exempt``,
+    its exempt forms (:func:`guard_patterns`) are removed first."""
+    standalone, exempt_forms = guard_patterns(names)
+    return standalone.findall(exempt_forms.sub("", text) if exempt else text)
 
 
 def _tn() -> Any:
@@ -89,11 +79,9 @@ def _tn() -> Any:
 # --------------------------------------------------------------------------- #
 
 
-@pytest.mark.default_prefix_values
-def test_the_project_names_are_todays() -> None:
-    """The default prefix is the harness's; the conftest answers the sample's names (<prefix>-556)."""
+def test_every_name_is_built_from_the_prefix() -> None:
+    """The conftest answers the sample's names (<prefix>-556)."""
     names = _tn().names()
-    assert _tn().PROJECT_PREFIX == "QS"
     assert names.prefix == "SMP"
     assert names.branch(519) == "SMP_519"
     assert names.ref(519) == "SMP-519"
@@ -304,13 +292,8 @@ def test_the_prefix_is_escaped_in_the_guard_patterns() -> None:
     assert names.past_task_reference().findall("A.B-7 AxB-7") == ["A.B-7"]
 
 
-def _same(one: re.Pattern[str], other: re.Pattern[str]) -> bool:
-    return (one.pattern, one.flags) == (other.pattern, other.flags)
-
-
 def test_the_guard_patterns_are_built_from_task_names() -> None:
-    """AC-1, AC-10: the pinned names are the sample's, and the leak checks look for the sample's prefix and the
-    default prefix (<prefix>-556 D1); the patterns of this installation's tree are checked in
+    """AC-1, AC-10: the pinned names are the sample's; the patterns of this installation's tree are checked in
     test_task_names_project.py (QS-547 D21)."""
     assert not {"STANDALONE", "EXEMPT"} & set(globals()), "every check builds its patterns from its names"
     other = _task_names_at_collection.TaskNames("AB")
@@ -319,11 +302,6 @@ def test_the_guard_patterns_are_built_from_task_names() -> None:
     assert exempt.pattern.endswith("|" + other.past_task_reference().pattern)
     assert exempt.flags == other.past_task_reference().flags
     assert PINNED_NAMES.prefix == SAMPLE_PREFIX
-    expected = (guard_patterns(SAMPLE_NAMES), guard_patterns(_tn().TaskNames(_tn().PROJECT_PREFIX)))
-    assert len(LEAK_PATTERNS) == len(expected)
-    for (standalone, exempt_forms), (want_standalone, want_exempt) in zip(LEAK_PATTERNS, expected, strict=True):
-        assert _same(standalone, want_standalone)
-        assert _same(exempt_forms, want_exempt)
 
 
 @pytest.mark.real_task_names
@@ -340,15 +318,9 @@ def test_the_guard_reads_the_prefix_of_the_tree(tmp_path: Path, monkeypatch: pyt
     assert guard_names(tmp_path).prefix == _tn().names(main=tmp_path).prefix
 
 
-def test_the_guard_falls_back_to_the_default_prefix(tmp_path: Path) -> None:
-    """No settings file, or one without the key: the default prefix, as ``task_names.names`` gives."""
-    assert guard_names(tmp_path).prefix == _task_names_at_collection.PROJECT_PREFIX
-    write_settings(tmp_path, {"worktrees_dir": "../wt"})
-    assert guard_names(tmp_path).prefix == _task_names_at_collection.PROJECT_PREFIX
-
-
-def test_the_guard_refuses_settings_that_cannot_give_the_prefix(tmp_path: Path) -> None:
-    path = write_settings(tmp_path, "not json")
+@pytest.mark.parametrize("content", ["not json", {"worktrees_dir": "../wt"}])
+def test_the_guard_refuses_settings_that_cannot_give_the_prefix(tmp_path: Path, content: Any) -> None:
+    path = write_settings(tmp_path, content)
     with pytest.raises(_project_settings_at_collection.SettingsError) as exc:
         guard_names(tmp_path)
     assert str(path) in str(exc.value)
@@ -414,19 +386,13 @@ def _offending_lines(text: str, names: Any) -> list[tuple[int, str]]:
 
 def script_offences(path: Path, names: Any) -> list[str]:
     """What ``path`` does that only ``task_names.py`` may do, one line each: every line that writes the
-    prefix, docstrings and comments included, and every read of ``PROJECT_PREFIX`` or of a ``.prefix``."""
+    prefix, docstrings and comments included, and every read of a ``.prefix``."""
     text = path.read_text(encoding="utf-8")
     offences = [
         f"{path.name}:{n}: writes the prefix in {line.strip()[:60]!r}" for n, line in _offending_lines(text, names)
     ]
     for node in ast.walk(ast.parse(text)):
-        if isinstance(node, ast.ImportFrom) and any(alias.name == "PROJECT_PREFIX" for alias in node.names):
-            offences.append(f"{path.name}:{node.lineno}: imports PROJECT_PREFIX")
-        elif isinstance(node, ast.Name) and node.id == "PROJECT_PREFIX":
-            offences.append(f"{path.name}:{node.lineno}: reads PROJECT_PREFIX")
-        elif isinstance(node, ast.Attribute) and node.attr == "PROJECT_PREFIX":
-            offences.append(f"{path.name}:{node.lineno}: reads PROJECT_PREFIX")
-        elif (
+        if (
             isinstance(node, ast.Attribute)
             and node.attr == "prefix"
             and path.name != "render_agents.py"
@@ -460,11 +426,7 @@ def script_offences(path: Path, names: Any) -> list[str]:
         ("# see `SMP-466`; 'SMP-466'\nx = 1", False),
         ('x = "(SMP-332: a past task)"', False),
         ('x = "SMPDataHandler smp-sessions"', False),
-        ("from task_names import PROJECT_PREFIX", True),
-        ("from task_names import PROJECT_PREFIX as P\nx = P + '_7'", True),
         ("from task_names import names", False),
-        ("x = PROJECT_PREFIX", True),
-        ("x = task_names.PROJECT_PREFIX", True),
         ("x = names.prefix", True),
         ("x = sys.prefix", False),
         ('def f():\n    """SMP_<N> in a docstring."""\n    return "SMP_"', True),
@@ -626,6 +588,11 @@ def _ps() -> Any:
     return project_settings
 
 
+def _nowhere(directory: Path) -> str:
+    """What ``task_names.names`` says of a directory in no repository."""
+    return f"{directory}: in no git repository: the prefix of the task names is read from a repository's settings"
+
+
 def _no_git(monkeypatch: pytest.MonkeyPatch) -> None:
     def no_call(cmd: Any, *_a: Any, **_k: Any) -> Any:
         raise AssertionError(f"a command ran: {cmd}")
@@ -648,12 +615,21 @@ def zz_repo(git_main: Path) -> Path:
 
 
 @pytest.mark.real_task_names
+@pytest.mark.parametrize("how", ["where", "main"])
 @pytest.mark.parametrize("content", [None, {"worktrees_dir": "../wt"}])
-def test_no_file_or_no_key_gives_the_default_names(git_main: Path, content: Any) -> None:
+def test_no_file_or_no_key_stops(git_main: Path, content: Any, how: str, capsys: pytest.CaptureFixture[str]) -> None:
+    """QS-620 AC-5: the prefix is required; the stop names the tracked file and the setting."""
     if content is not None:
         write_settings(git_main, content)
-    assert _tn().names(git_main).prefix == _tn().PROJECT_PREFIX
-    assert _tn().names(main=git_main).prefix == _tn().PROJECT_PREFIX
+    tracked = git_main.resolve() / ".sph" / "settings.json"
+    with pytest.raises(SystemExit) as exc:
+        _tn().require_names(git_main) if how == "where" else _tn().require_names(main=git_main.resolve())
+    assert exc.value.code == 2
+    assert json.loads(capsys.readouterr().out) == {
+        "error": "bad project settings",
+        "detail": f"{tracked}: project_prefix is missing: it is required, the prefix of the task names",
+    }
+    assert _tn()._project is None
 
 
 @pytest.mark.real_task_names
@@ -673,20 +649,37 @@ def test_main_runs_no_git_command(zz_repo: Path, monkeypatch: pytest.MonkeyPatch
 
 
 @pytest.mark.real_task_names
-def test_a_directory_in_no_repository_gives_the_default_names(tmp_path: Path) -> None:
+def test_a_directory_in_no_repository_stops(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """QS-620 AC-5: outside any repository there is nothing true to answer."""
     plain = tmp_path / "plain"
     plain.mkdir()
-    assert _tn().names(plain).prefix == _tn().PROJECT_PREFIX
+    with pytest.raises(SystemExit) as exc:
+        _tn().require_names(plain)
+    assert exc.value.code == 2
+    assert json.loads(capsys.readouterr().out) == {"error": "bad project settings", "detail": _nowhere(plain)}
 
 
 @pytest.mark.real_task_names
-def test_git_that_cannot_run_gives_the_default_names(zz_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_current_directory_in_no_repository_is_named(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    monkeypatch.chdir(plain)
+    for where in (None, "", "."):
+        with pytest.raises(_ps().SettingsError) as exc:
+            _tn().names(where)
+        assert str(exc.value) == _nowhere(Path.cwd())
+
+
+@pytest.mark.real_task_names
+def test_git_that_cannot_run_stops(zz_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     def no_git(*_a: Any, **_k: Any) -> Any:
         raise FileNotFoundError("git")
 
     monkeypatch.setattr(subprocess, "run", no_git)
     _no_read(monkeypatch)
-    assert _tn().names(zz_repo).prefix == _tn().PROJECT_PREFIX
+    with pytest.raises(_ps().SettingsError) as exc:
+        _tn().names(zz_repo)
+    assert str(exc.value) == _nowhere(zz_repo)
 
 
 @pytest.mark.real_task_names
@@ -737,14 +730,16 @@ def test_the_first_call_sets_the_processs_project(
 
 
 @pytest.mark.real_task_names
-def test_a_first_call_outside_any_repository_sets_the_default_prefix(zz_repo: Path, tmp_path: Path) -> None:
+def test_the_processs_project_stays_the_first_one(zz_repo: Path, tmp_path: Path) -> None:
+    """A first call outside any repository sets nothing; a later project replaces no first one."""
     plain = tmp_path / "plain"
     plain.mkdir()
-    assert _tn().names(plain).prefix == _tn().PROJECT_PREFIX
-    assert _tn().names().prefix == _tn().PROJECT_PREFIX
+    with pytest.raises(_ps().SettingsError):
+        _tn().names(plain)
+    write_settings(plain, {"project_prefix": "YY"})
     assert _tn().names(zz_repo).prefix == "ZZ"
-    assert _tn().names(main=zz_repo).prefix == "ZZ"
-    assert _tn().names().prefix == _tn().PROJECT_PREFIX
+    assert _tn().names(main=plain).prefix == "YY"
+    assert _tn().names().prefix == "ZZ"
 
 
 @pytest.mark.real_task_names
@@ -795,8 +790,6 @@ def test_require_names_answers_the_names(zz_repo: Path) -> None:
 
 @pytest.mark.real_task_names
 def test_require_names_stops_on_bad_settings(git_main: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    import json
-
     path = write_settings(git_main, {"project_prefix": "7x"})
     with pytest.raises(SystemExit) as exc:
         _tn().require_names(main=git_main)
@@ -811,8 +804,6 @@ def test_require_names_stops_on_bad_settings(git_main: Path, capsys: pytest.Capt
 
 @pytest.mark.real_task_names
 def test_require_names_stops_on_a_missing_directory(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    import json
-
     with pytest.raises(SystemExit) as exc:
         _tn().require_names(tmp_path / "gone")
     assert exc.value.code == 2
@@ -822,11 +813,11 @@ def test_require_names_stops_on_a_missing_directory(tmp_path: Path, capsys: pyte
     assert err.startswith("error: directory not found: ")
 
 
-STOPPERS = ("require_names", "require_setting")
+STOPPERS = ("require_names", "require_setting", "require_classes")
 
 
 def require_names_offences(path: Path) -> list[str]:
-    """The calls of ``require_names`` or ``require_setting`` (QS-540) in ``path`` that are not in a function named
+    """The calls of ``require_names``, ``require_setting`` (QS-540) or ``require_classes`` (QS-620) in ``path`` that are not in a function named
     ``main``."""
     tree = ast.parse(path.read_text(encoding="utf-8"))
     offences: list[str] = []
@@ -870,6 +861,8 @@ def test_only_a_main_stops() -> None:
         ("def main():\n    task_base.require_setting(m, n)", False),
         ("def helper():\n    task_base.require_setting(m, n)", True),
         ("task_base.require_setting(m, n)", True),
+        ("def main():\n    targets.require_classes(t)", False),
+        ("def helper():\n    targets.require_classes(t)", True),
         ("def helper():\n    task_base.setting(m, n)", False),
     ],
 )
@@ -925,7 +918,10 @@ def test_an_existing_file_is_not_a_directory_not_found(zz_repo: Path) -> None:
     """F-004: only a path that does not exist is ``DirectoryNotFound``; a file is in no repository git can name."""
     path = zz_repo / "a-file"
     path.write_text("x")
-    assert _tn().names(path).prefix == _tn().PROJECT_PREFIX
+    with pytest.raises(_ps().SettingsError) as exc:
+        _tn().names(path)
+    assert not isinstance(exc.value, _ps().DirectoryNotFound)
+    assert str(exc.value) == _nowhere(path)
 
 
 def test_stop_fields_label_the_two_errors() -> None:
@@ -937,8 +933,6 @@ def test_stop_fields_label_the_two_errors() -> None:
 
 def test_stop_prints_the_stop_and_exits(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
     """Review F-006 of QS-540: the one stop of require_names and require_setting."""
-    import json
-
     import project_settings  # type: ignore[import-not-found]
 
     assert _tn().stop(project_settings.SettingsError("/x/.sph/settings.json: broken")).code == 2
@@ -949,8 +943,6 @@ def test_stop_prints_the_stop_and_exits(capsys: pytest.CaptureFixture[str], tmp_
 
 def test_stop_with_prints_any_stop(capsys: pytest.CaptureFixture[str]) -> None:
     """Review F-015 of <prefix>-545: the one stop shape, for a script's own errors too."""
-    import json
-
     assert _tn().stop_with("bad baseline", "/x/.sph/traces-baseline.json: not a JSON object").code == 2
     out, err = capsys.readouterr()
     assert json.loads(out) == {"error": "bad baseline", "detail": "/x/.sph/traces-baseline.json: not a JSON object"}

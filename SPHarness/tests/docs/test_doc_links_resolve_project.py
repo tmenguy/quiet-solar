@@ -1,7 +1,7 @@
 """Every relative Markdown link of this installation's docs resolves.
 
 Split from ``test_doc_links_resolve.py`` (QS-547 D6): it reads
-``CLAUDE.md``, ``SPHarness/docs/**``, ``docs/product/**`` and ``docs/project/**``.
+``AGENTS.md``, ``CLAUDE.md``, ``SPHarness/docs/**``, ``docs/product/**`` and ``docs/project/**``.
 """
 
 from __future__ import annotations

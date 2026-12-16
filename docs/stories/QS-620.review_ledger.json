@@ -1,0 +1,288 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "9bae4ec6533ebcfdbddf2f262f294d4711043b52",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "71850f7e92c0502df5de7f507966ed22da0fdb37",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/render_agents.py:267",
+      "title": "A trailing `/` on an entry that names a file, or a symlink to a directory, makes the rendered `git add` line stage nothing",
+      "note": "Raised to must-fix: it breaks the Contract 'a trailing `/` is for the reader and changes nothing' (repeated in SPHarness/docs/settings.md:72), and the result is the failure D8 exists to prevent. quiet-solar's own settings do not trigger it. Fix: print the staged paths without their trailing slash; dropping the file from the line instead would still let the slash change something.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/render_agents.py:269",
+      "reproduces_when": "`.sph/settings.json` holds \"shipped\": [\"hacs.json/\"] (a regular file): `_PATH` accepts it (project_settings.py:72), `Path(work_dir) / path` drops the slash so the file counts as existing, and the agent's line becomes `git add ... hacs.json/ ...`, which git refuses as a whole",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/render_agents.py:270"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/agent_templates/_implement.md.j2:116",
+      "title": "The rendered `git add` line stages nothing once the task has removed one of its listed paths",
+      "note": "The list is fixed at the render and the text only says to add files (line 124), never to leave out one the task removed. Not must-fix: the story does not claim this case, git's error is visible, and the review loop refuses the dirty tree, so nothing is lost. The old line had the same weakness for three files; this PR widens it to more single files.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/_implement.md.j2:116",
+      "reproduces_when": "a factory task removes `requirements_test.txt` or `setenv.sh` with `git rm`, or removes it in a first commit and then commits a review fix with the same line (_macros.md.j2:469)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/agent_templates/_implement.md.j2:125"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/check_doc_drift.py:220",
+      "title": "Hypothetical: a `covers:` entry written exactly `docs/product`, without the slash, escapes the exclusion of the code docs",
+      "note": "Hypothetical: no real page names the whole docs directory as the source it covers, and the result would be a visible message asking for a file path.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/sweep_sessions.py:45-50",
+      "title": "The `not in a git repository` exit 1 of `sweep_sessions.py` can no longer be reached, and its documented exit codes are false",
+      "note": "The new stop is the one the story's Contracts ask for; what is wrong is what was left behind. `names()` makes the same main-checkout lookup first and raises, so lines 48-50 are dead, the docstring is false, and test_sweep_sessions.py:96 passes only because the conftest replaces `task_names.names`. Fix: drop the branch and the exit-code line, and test the real stop, exit 2.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/task_names.py:197",
+      "reproduces_when": "`python <repo>/SPHarness/scripts/sweep_sessions.py` run from a directory in no git repository: exit 2 `bad project settings`, where the docstring (line 25) promises exit 1 `not in a git repository`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/sweep_sessions.py:45"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/targets.py:93",
+      "title": "`_closest` reads and validates the settings file again for every path it classifies",
+      "note": "Cheaper: read the setting once per list. `_closest` calls `paths(tree)`, which reads and validates `.sph/settings.json` and looks for the local file, for each path; lane_check.py:80, harness_select.py:108, create_pr.py:85, finish_task.py:518 and check_doc_drift.py:220 each classify a whole list against one tree. Build the entries map once per list (for example `targets.classifier(tree)`, which returns the lookup) and use it in those loops: the result is the same. No module-level cache keyed on the tree alone: tests rewrite a tree's settings. The cost is small and was not timed.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/targets.py:93",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/targets.py:88"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_task_names.py:295",
+      "title": "The helper `_same` has no caller left",
+      "note": "Leftover: the only two calls of `_same` were in the `LEAK_PATTERNS` loop this PR deletes from `test_the_guard_patterns_are_built_from_task_names`; a search of the repo's Python files finds only its definition. Delete it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_task_names.py:295",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_task_names.py:295"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory",
+  "followups": [
+    {
+      "keys": [
+        "D-1"
+      ],
+      "outcome": "dropped",
+      "reason": "not yet"
+    }
+  ]
+}

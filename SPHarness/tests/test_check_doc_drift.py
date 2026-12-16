@@ -31,10 +31,8 @@ from typing import Any
 import pytest
 
 from SPHarness.tests._paths import HARNESS_SCRIPTS
-from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_PRODUCT
-from SPHarness.tests.conftest import write_settings
-
-pytestmark = pytest.mark.usefixtures("sample_product")
+from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_PRODUCT, SAMPLE_TESTS
+from SPHarness.tests.conftest import git_commit_all, write_settings
 
 # Module-level constant for the script's path (review-fix #01 N5): a future
 # move of the script produces a clear ``script_path.is_file()`` failure
@@ -334,17 +332,20 @@ def test_ignores_paths_outside_the_tracked_product(tmp_path: Path, capsys: pytes
 
 
 def test_a_covered_test_file_of_the_product_is_tracked(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """QS-580 D8: an entry ``targets.classify`` gives ``product`` is tracked, a test file of the product included:
+    """QS-580 D8: an entry ``targets.Classes`` gives ``product`` is tracked, a test file of the product included:
     changed alone it fails, changed with its doc it passes, and no warning says it is ignored."""
     repo = _setup_repo(tmp_path)
-    _make_source(repo, "tests/factories.py")
-    _write_doc(repo, "testing", covers=["tests/factories.py"])
+    _make_source(repo, f"{SAMPLE_TESTS}/factories.py")
+    _write_doc(repo, "testing", covers=[f"{SAMPLE_TESTS}/factories.py"])
 
     mod = _import_module()
-    assert mod.main(["--repo-root", str(repo), "--paths", "tests/factories.py"]) == 1
+    assert mod.main(["--repo-root", str(repo), "--paths", f"{SAMPLE_TESTS}/factories.py"]) == 1
     assert "stale: docs/product/concepts/testing.md" in capsys.readouterr().out
     assert (
-        mod.main(["--repo-root", str(repo), "--paths", "tests/factories.py", "docs/product/concepts/testing.md"]) == 0
+        mod.main(
+            ["--repo-root", str(repo), "--paths", f"{SAMPLE_TESTS}/factories.py", "docs/product/concepts/testing.md"]
+        )
+        == 0
     )
     assert "ignored" not in capsys.readouterr().err
 
@@ -1292,7 +1293,7 @@ def test_bad_settings_stop_the_story_lookup(tmp_path: Path, capsys: pytest.Captu
     [("ZZ_7", [], 0), (SAMPLE_BASE, [SOURCE], 1)],
     ids=["no-drift", "not-a-task-branch"],
 )
-def test_no_settings_are_read_without_a_story_lookup(
+def test_the_prefix_is_not_read_without_a_story_lookup(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, branch: str, paths: list[str], code: int
 ) -> None:
     import project_settings  # type: ignore[import-not-found]
@@ -1301,3 +1302,32 @@ def test_no_settings_are_read_without_a_story_lookup(
     monkeypatch.setattr(project_settings, "project_prefix", lambda _main: (_ for _ in ()).throw(AssertionError("read")))
     mod = _import_module()
     assert mod.main(["--repo-root", str(repo), "--branch", branch, "--paths", *paths]) == code
+
+
+@pytest.mark.real_paths
+@pytest.mark.parametrize("content", [None, {"paths": []}])
+def test_paths_that_cannot_be_used_stop_the_check(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], content: Any
+) -> None:
+    """QS-620 AC-2: exit 2, even with nothing modified: without them no doc is tracked, which would pass."""
+    repo = _git_repo(tmp_path, None if content is None else json.dumps(content))
+    with pytest.raises(SystemExit) as exc:
+        _import_module().main(["--repo-root", str(repo), "--paths"])
+    assert exc.value.code == 2
+    out = json.loads(capsys.readouterr().out)
+    assert out["error"] == "bad project settings"
+    assert out["detail"].startswith(f"{repo.resolve() / '.sph' / 'settings.json'}: paths")
+
+
+@pytest.mark.real_paths
+def test_the_paths_of_the_checked_tree_say_what_is_tracked(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """QS-620 AC-3: a worktree that classifies the source otherwise than the main checkout."""
+    repo = _git_repo(tmp_path, json.dumps({"paths": {"shipped": [SOURCE]}}))
+    git_commit_all(repo)
+    work = tmp_path / "wt"
+    subprocess.run(["git", "-C", str(repo), "worktree", "add", "-q", "-b", "feature", str(work)], check=True)
+    write_settings(work, {"paths": {"factory": [SOURCE]}})
+    mod = _import_module()
+    assert mod.main(["--repo-root", str(repo), "--branch", "feature", "--paths", SOURCE]) == 1
+    assert mod.main(["--repo-root", str(work), "--branch", "feature", "--paths", SOURCE]) == 0
+    assert "ignored (not drift-tracked)" in capsys.readouterr().err

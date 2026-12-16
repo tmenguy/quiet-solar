@@ -2,6 +2,22 @@
   "worktrees_dir": "../{project}-worktrees",
   "project_prefix": "QS",
   "base_branch": "main",
+  "paths": {
+    "shipped": ["custom_components/", "hacs.json"],
+    "product": ["tests/"],
+    "factory": [
+      "scripts/",
+      ".github/",
+      "tests/test_quality_gate.py",
+      ".gitignore",
+      "pyproject.toml",
+      "pytest.ini",
+      "requirements.txt",
+      "requirements_test.txt",
+      "setenv.sh"
+    ],
+    "neutral": ["README.md", "LICENSE"]
+  },
   "project_terms": [
     "quiet_solar",
     "quiet-solar",

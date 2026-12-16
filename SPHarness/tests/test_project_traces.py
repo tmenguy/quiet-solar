@@ -5,7 +5,7 @@ the prefix ``ZZ`` and invented terms, and calls ``main``; the check on this
 installation's own tree is in ``test_project_traces_project.py`` (QS-547). The
 whole module reads the real settings
 (``real_task_names``): the in-process ``task_names.names`` would otherwise
-answer the default prefix whatever the tree.
+answer the sample's prefix whatever the tree.
 """
 
 from __future__ import annotations
@@ -271,16 +271,14 @@ def test_lower_writes_an_absent_baseline(tree: Path, capsys: pytest.CaptureFixtu
     }
 
 
-def test_lower_creates_the_settings_directory(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    import task_names  # type: ignore[import-not-found]
-
+def test_a_tree_with_no_prefix_stops(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """QS-620: without the prefix there is nothing true to count, and ``--lower`` writes nothing."""
     root = tmp_path / "bare"
-    put(root, "SPHarness/scripts/a.py", f"the {task_names.PROJECT_PREFIX} pipeline\n")
-    code, data = run_json(root, capsys, "--lower")
-    assert (code, data["lowered"], data["baseline_found"], data["ok"]) == (0, "written", False, True)
-    assert json.loads((root / BASELINE).read_text(encoding="utf-8")) == {"SPHarness/scripts/a.py": 1}
-    assert data["terms"] == {}
-    assert data["prefix"] == 1
+    put(root, "SPHarness/scripts/a.py", "the pipeline\n")
+    code, out, _ = run(root, capsys, "--lower")
+    assert code == 2
+    assert json.loads(out)["detail"].startswith(f"{root / '.sph' / 'settings.json'}: project_prefix is missing")
+    assert not (root / BASELINE).exists()
 
 
 def test_lower_leaves_an_unchanged_baseline_as_it_is(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:

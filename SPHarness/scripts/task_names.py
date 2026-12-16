@@ -1,15 +1,14 @@
 """Every task name of the pipeline, built from the project's prefix (QS-519, QS-521).
 
 A task is GitHub issue ``#<N>``; its names come from the prefix of the
-project, the setting ``project_prefix`` of the tracked
-``.sph/settings.json`` of its main checkout, :data:`PROJECT_PREFIX` when
-it gives none: the branch and worktree directory ``QS_<N>``, the
-reference ``QS-<N>`` of its story, ledger and plan-review files, of its
+project, the required setting ``project_prefix`` of the tracked
+``.sph/settings.json`` of its main checkout: the branch and worktree directory ``<prefix>_<N>``, the
+reference ``<prefix>-<N>`` of its story, ledger and plan-review files, of its
 commit subjects and of its openings, the session name
-``QS_<N> <phase word> <short name>`` and the sessions record
-``QS_<N>.json``. This module is the only one that writes the prefix:
-every script, the worktree script and the agent templates take their names
-from :func:`names`, and the guard tests of ``SPHarness/tests/test_task_names.py``
+``<prefix>_<N> <phase word> <short name>`` and the sessions record
+``<prefix>_<N>.json``. This module is the only one that builds a name from
+the prefix: every script, the worktree script and the agent templates take
+their names from :func:`names`, and the guard tests of ``SPHarness/tests/test_task_names.py``
 keep it so.
 
 The reverse — the issue from a branch, a directory or a session name —
@@ -31,7 +30,6 @@ from __future__ import annotations
 import os
 import re
 
-PROJECT_PREFIX = "QS"
 STORY_DIR = "docs/stories"
 REVIEW_DIR = ".sph/review"
 
@@ -71,51 +69,51 @@ class TaskNames:
     # -- built ---------------------------------------------------------------
 
     def branch(self, issue: int | str) -> str:
-        """The task branch, also the name of its worktree directory: ``QS_<N>``."""
+        """The task branch, also the name of its worktree directory: ``<prefix>_<N>``."""
         return f"{self.prefix}_{issue}"
 
     def ref(self, issue: int | str) -> str:
-        """The task's reference: ``QS-<N>``."""
+        """The task's reference: ``<prefix>-<N>``."""
         return f"{self.prefix}-{issue}"
 
     def story_path(self, issue: int | str) -> str:
-        """The story, relative to the repository: ``docs/stories/QS-<N>.story.md``."""
+        """The story, relative to the repository: ``docs/stories/<prefix>-<N>.story.md``."""
         return f"{STORY_DIR}/{self.ref(issue)}.story.md"
 
     def ledger_path(self, issue: int | str) -> str:
-        """The review ledger: ``docs/stories/QS-<N>.review_ledger.json``."""
+        """The review ledger: ``docs/stories/<prefix>-<N>.review_ledger.json``."""
         return f"{STORY_DIR}/{self.ref(issue)}.review_ledger.json"
 
     def plan_review_path(self, issue: int | str) -> str:
-        """The plan-review record: ``docs/stories/QS-<N>.plan-review.md``."""
+        """The plan-review record: ``docs/stories/<prefix>-<N>.plan-review.md``."""
         return f"{STORY_DIR}/{self.ref(issue)}.plan-review.md"
 
     def review_dir(self, issue: int | str) -> str:
-        """The code review's working directory: ``.sph/review/QS-<N>``."""
+        """The code review's working directory: ``.sph/review/<prefix>-<N>``."""
         return f"{REVIEW_DIR}/{self.ref(issue)}"
 
     def subject(self, issue: int | str, text: str) -> str:
-        """A commit subject or a PR title: ``QS-<N>: <text>``."""
+        """A commit subject or a PR title: ``<prefix>-<N>: <text>``."""
         return f"{self.ref(issue)}: {text}"
 
     def session_name(self, issue: int | str, phase_word: str, short_name: str) -> str:
-        """A session's name: ``QS_<N> <phase word> <short name>``."""
+        """A session's name: ``<prefix>_<N> <phase word> <short name>``."""
         return f"{self.branch(issue)} {phase_word} {short_name}"
 
     def sessions_record(self, issue: int | str) -> str:
-        """The file name of the task's sessions record: ``QS_<N>.json``."""
+        """The file name of the task's sessions record: ``<prefix>_<N>.json``."""
         return f"{self.branch(issue)}.json"
 
     def slice_opening(self, k: int | str, issue: int | str) -> str:
-        """The opening of a slice's issue: ``Slice <k> of QS-<N>``."""
+        """The opening of a slice's issue: ``Slice <k> of <prefix>-<N>``."""
         return f"Slice {k} of {self.ref(issue)}"
 
     def followup_opening(self, issue: int | str) -> str:
-        """The opening of a follow-up's issue: ``Follow-up of QS-<N>``."""
+        """The opening of a follow-up's issue: ``Follow-up of <prefix>-<N>``."""
         return f"Follow-up of {self.ref(issue)}"
 
     def branch_glob(self) -> str:
-        """The glob of the task branches: ``QS_*``."""
+        """The glob of the task branches: ``<prefix>_*``."""
         return f"{self.prefix}_*"
 
     # -- the prefix in a text (the guard of SPHarness/tests/test_task_names.py, project_traces.py) ---------------
@@ -177,11 +175,10 @@ def names(where: str | os.PathLike[str] | None = None, *, main: str | os.PathLik
     process that returned gave, whatever its arguments; before one
     returned, the repository of the current directory. A directory that
     does not exist (the current one included, before the process's
-    project is set) raises ``project_settings.DirectoryNotFound``. An
-    existing directory that git places in no repository gives
-    :data:`PROJECT_PREFIX`, with no file read; else the prefix is the one
-    the main checkout's settings give, :data:`PROJECT_PREFIX` when they
-    give none. A call that raised sets nothing.
+    project is set) raises ``project_settings.DirectoryNotFound``; one that
+    git places in no repository raises too, with no file read. The prefix is
+    the one the main checkout's settings give, and raises when they give
+    none. A call that raised sets nothing.
     """
     global _project  # noqa: PLW0603 - one project per process
     if where is None and main is None and _project is not None:
@@ -189,16 +186,21 @@ def names(where: str | os.PathLike[str] | None = None, *, main: str | os.PathLik
     import project_settings  # type: ignore[import-not-found]  # noqa: PLC0415 - keep the import of this module light
 
     if main is not None:
-        root: str | os.PathLike[str] | None = _existing(main)
+        root: str | os.PathLike[str] = _existing(main)
     else:
         if where is None:
             try:
                 where = os.getcwd()
             except FileNotFoundError:
                 raise project_settings.DirectoryNotFound("the current directory no longer exists") from None
-        root = project_settings.main_checkout_of(_existing(where))
-    prefix = None if root is None else project_settings.project_prefix(root)
-    found = TaskNames(prefix or PROJECT_PREFIX)
+        placed = project_settings.main_checkout_of(_existing(where))
+        if placed is None:
+            raise project_settings.SettingsError(
+                f"{os.path.abspath(where)}: in no git repository: the prefix of the task names is read from a "
+                "repository's settings"
+            )
+        root = placed
+    found = TaskNames(project_settings.project_prefix(root))
     if _project is None:
         _project = found
     return found

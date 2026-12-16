@@ -7,7 +7,7 @@ static: it reads the tree's ``SPHarness/scripts`` and ``SPHarness/tests`` with `
 runs nothing.
 
 - **Nothing** — a known change set that holds no factory or ``unknown``
-  path (``targets.classify``), no code doc (``targets.CODE_DOCS_ROOT``) and
+  path (``targets.Classes``), no code doc (``targets.CODE_DOCS_ROOT``) and
   no ``SPHarness/__init__.py``; and a change set whose selection is empty (a
   factory Python file outside ``SPHarness/scripts`` and ``SPHarness/tests``, or an
   ``unknown`` non-Python path, selects no module).
@@ -67,11 +67,9 @@ SCRIPT_GUARD_TESTS = (
     f"{HARNESS_TESTS}/test_task_names_project.py",
     _CALLER_GUARD_TESTS,
 )
-# The modules that read every harness test module as text: the project-check guard, the literal guard (QS-574)
-# and the caller guard.
+# The modules that read every harness test module as text: the project-check guard and the caller guard.
 HARNESS_GUARD_TESTS = (
     f"{HARNESS_TESTS}/test_project_check_guard.py",
-    f"{HARNESS_TESTS}/test_literal_guard.py",
     _CALLER_GUARD_TESTS,
 )
 # The modules that read the project's code docs (QS-612), measured by recording every file access under their root in
@@ -102,11 +100,13 @@ class Selection(NamedTuple):
 
 
 def select(paths: list[str] | None, root: Path) -> Selection:
-    """The harness tests the change set ``paths`` (``None``: unknown) calls for, in the tree ``root``."""
+    """The harness tests the change set ``paths`` (``None``: unknown) calls for, in the tree ``root``, whose setting
+    ``paths`` classifies them: ``project_settings.SettingsError`` when it cannot be used."""
     if paths is None:
         return Selection(ALL, [], "the change set could not be computed")
+    classes = targets.Classes(root)
     for path in paths:
-        if not path.endswith(".py") and targets.classify(path) == "factory":
+        if not path.endswith(".py") and classes.classify(path) == "factory":
             return Selection(ALL, [], f"{path} changed: the harness tests read it as text")
     if PACKAGE_INIT in paths:
         return Selection(ALL, [], f"{PACKAGE_INIT} changed: every harness run imports it")
