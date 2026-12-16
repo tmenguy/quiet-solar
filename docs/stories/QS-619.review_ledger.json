@@ -1,0 +1,270 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "d77a89fe71bcd6a64af2026bc8e7e2603b13a713",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:818",
+      "title": "[discuss] `_validate_breach` never checks the `relation` of a breach: `add` accepts one that is then suppressed or asked without the principle",
+      "note": "Rule: SPHarness/docs/rules.md — \"Going against one is the user's decision, never an agent's: an agent that sees it stops and asks, in a question that names the principle.\" `_validate_breach` checks the verdict, the grade and the flags but not the `relation`: only a sentence of the verifier's prompt keeps a breach from being suppressed as a duplicate of, or merged under the old title of, a finding that is not a breach. Asked because the fix adds a refusal to `add`, whose table is in `Contracts`. Options: (1) fix: for a breach that is not REFUTED, `add` refuses a relation other than NEW to a finding that is not a `Principle:` one, and a DUPLICATE of a breach that the verifier itself had refuted; the table of `Contracts` gets the line; (2) skip: leave it to the verifier's prompt (step 5), as today.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:911",
+      "reproduces_when": "round 1: a must-fix \"cache in home\" that names no principle is asked and the user skips it (F-001); round 2: the same place is reported as `[discuss] Principle: ...`, and the verifier answers CONFIRMED / must-fix / needs_user with DUPLICATE of F-001: `add` accepts it, no finding is created and `triage` lists nothing. With FLIP-FLOP instead, F-001 reopens under its old title and is asked with the ordinary options",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: add refuses a relation to a finding that is not the same breach, and a duplicate of a breach that the user never answered"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1364",
+      "title": "`_recommended` lists \"fix\" first for a breach the user already kept, when it comes back as `new-downgraded`",
+      "note": "Raised to must-fix: a Contract is not met. The story says that \"keep it\" is listed first \"when the user already kept this breach\", but `_recommended` sees only the effect `challenged`, not `new-downgraded`. The fix makes the code follow the contract: the breach is still asked, with \"keep it\" first when the finding it restates is a breach the user kept.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:909",
+      "reproduces_when": "round 1: a breach is PLAUSIBLE / should-fix / grave_if_true and the user answers \"keep it\" (F-001 rejected by user, severity should-fix); round 2: it is reported again in unchanged code, and the verifier answers CONFIRMED / must-fix with DUPLICATE of F-001: `_resolve` downgrades it (\"severity escalated\") to a new finding F-002, and `triage` recommends \"fix\"",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:835",
+      "title": "The guard of a breach depends on the title the verifier retypes: a drift of the `Principle:` prefix turns it off silently",
+      "note": "Real, but it needs the verifier to break its instruction to copy the title. Choice: `add` takes the title from the round's consolidated list, to tell a breach and to record the finding, and `_BREACH_RE` tolerates case and spacing, for a tag retyped by the consolidation. Alternative set aside: refuse an answer whose title differs from the consolidated one, which could cost the round its verification for a typo.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:834",
+      "reproduces_when": "the consolidated title is `[discuss] Principle: x`, and the verifier sends it back as `[discuss]Principle: x`, or without the marker, with should-fix and needs_user false: `add` compares only the keys, accepts it, and `triage` fixes it without asking",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1524",
+      "title": "[discuss] The question that stops the loop offers \"leave as a follow-up\" for an accepted breach, which D18 rules out",
+      "note": "D18 says that a breach has no \"follow-up\", since it \"would ship with only an issue filed\", but the question that stops the loop (\"leave as a follow-up\" in a factory task, \"finish\" in a product one) allows exactly that for an accepted breach, and the story does not mention this path. Options: (1) for a `Principle:` finding, the stop option becomes \"keep it: the principle is knowingly broken here\", recorded as the user's rejection and left out of the follow-ups; (2) keep the question as it is, and state in D18 and `adversarial-review.md` that stopping the loop is an accepted exception.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1526",
+      "reproduces_when": "a factory task: a confirmed breach is answered \"fix\" in round 1, the check of round 2 says STILL-PRESENT, and the user answers \"fix\" again: `next-round` returns ask-user / cap with \"fix, no further review\" and \"leave as a follow-up\", and the second one lists the breach as `unfixed-at-stop`, to be filed",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: the option that stops the loop is \"keep it\" for a breach, recorded as the user's decision, with no follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/agents/test_principles.py:57",
+      "title": "`_render` and `LANES` are another copy of the helper that renders every agent for the sample",
+      "note": "Duplicates: SPHarness/tests/test_render_agents.py:717 — `_render_real(tmp_path, bound=..., labels=...)` already writes the sample pages, builds the context and renders every agent, bound to given labels or unbound; `test_render_agents_project.py:24` already imports it with `_EVERY_LANE_LABELS`. `_render` of `test_principles.py` can call it and only read the files. Its unbound calls (lines 111, 193, 216) can read the session-cached `agents_dir()` of `SPHarness/tests/agents/_rendered.py:45`. The copy in `test_planner_variants.py:33` was there before this PR.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_render_agents.py:717",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_render_agents.py:869",
+      "title": "`_PRINCIPLES_READERS` re-types the list of agents that `test_principles.py` builds in the same diff",
+      "note": "Duplicates: SPHarness/tests/agents/test_principles.py:84 — the set it builds (PLANNERS, CODE_REVIEWERS, VERIFIER, `_plan_side(labels)`), plus IMPLEMENTERS, is exactly `_PRINCIPLES_READERS` with the concrete planner in a factory task. Only the list is duplicated, not the test: AC-3 wants its test in `test_render_agents.py`, and it checks who names the page, not who holds the rule. Fix: define the list once and import it in the other file; keep both tests.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/agents/test_principles.py:84",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/adversarial-review.md:92",
+      "title": "\"What no reviewer sees\" does not name a round 1 that goes on without the fit auditor",
+      "note": "True but harmless: the user is asked before the round goes on without the fit auditor, and the table just above the list says that it answers for the principles in round 1.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/adversarial-review.md:93",
+      "reproduces_when": "`sph-review-fit-auditor` fails twice in round 1 of a factory task and the user chooses to go on without it: nobody answers for the principles in that review, and the list does not say so",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}
