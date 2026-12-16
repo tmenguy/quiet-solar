@@ -29,7 +29,7 @@ with one JSON object, which the orchestrator records with
 
 Your prompt names a folder and carries every reviewer's raw output,
 verbatim, labelled with the reviewer's agent name. Read every file of
-the folder:
+the folder, but `deleted.patch`:
 
 Read `docs/workflow/project-context.md` too: what the product is, and
 the hooks its framework calls (the `Leftover:` row below).
@@ -44,6 +44,15 @@ the hooks its framework calls (the `Leftover:` row below).
 - `diff.patch` — the diff reviewed this round: the whole PR, or in a
   `delta` or `check` round the change since the last round. It may be
   long: read it in parts. It is empty after a fix that left no commit.
+  In a `full` round, a deleted file shows there by its name alone.
+- `deleted.patch` — only in a `full` round whose PR deletes files: their
+  old content. Never read it whole, it may hold tens of thousands of
+  lines. When a finding is about what a deleted file held or did, search
+  it with `Grep` for what the finding names — give `Grep` the path of
+  the file itself: the folder is ignored by git, so a search of the
+  folder finds nothing — then `Read` the lines around the match. When
+  the file is not there, the round deletes nothing or `diff.patch` holds
+  the content.
 - `pr_body.md` — the PR description. A fix may live there, in whole or
   in part; when the fix is that text itself, the `evidence` of a check
   may quote it instead of a `file:line`. A claim there that code changed

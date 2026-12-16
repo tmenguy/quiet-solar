@@ -61,6 +61,7 @@ import argparse
 import copy
 import json
 import re
+import shlex
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -331,7 +332,7 @@ def _changed_since(ctx: _Ctx, base: str, head: str) -> bool:
 # tests that pin that text (``SPHarness/tests/agents/``, ``SPHarness/tests/docs/``) included, so that a
 # reviewer reads every change to an assertion. ``CODE_UNDER_TEXT`` names the exact
 # paths under them that are code all the same: ``SPHarness/docs/method.md``, which the
-# root ``CLAUDE.md`` sends this harness's sessions to, is reviewed as ``CLAUDE.md`` is.
+# root ``CLAUDE.md`` imports, is reviewed as ``CLAUDE.md`` is.
 TEXT_PREFIXES = ("docs/", "SPHarness/docs/", "SPHarness/scripts/agent_templates/")
 CODE_UNDER_TEXT = ("SPHarness/docs/method.md",)
 
@@ -439,18 +440,46 @@ def _working_copy(ctx: _Ctx) -> dict[str, Any] | None:
         return None
 
 
-def _diff_command(ctx: _Ctx, base: str | None, head: str) -> str:
-    """The command that prints what a round reviews: the PR diff, or the change since ``base``."""
-    if base is None:
-        return "gh pr diff"
-    return f"git diff {base}..{head} -- . '{ctx.excludes[0]}'"
+def _merge_base(ctx: _Ctx, head: str) -> str:
+    """The commit where ``head`` left the PR's base branch, fetched first; exit 1 when the base cannot be read.
+
+    The same ``head`` gives the same commit even when the base moved on, so a
+    round's brief and the verifier's diff are one text with nothing stored.
+    """
+    branch = _gh(ctx, "pr", "view", "--json", "baseRefName", "--jq", ".baseRefName").strip()
+    fetch = _git(ctx.root, "fetch", "--quiet", "origin", f"refs/heads/{branch}")
+    if fetch.returncode != 0:
+        _fail(f"git fetch of the PR's base {branch} failed", detail=fetch.stderr.strip())
+    proc = _git(ctx.root, "merge-base", _commit_sha(ctx, "FETCH_HEAD"), head)
+    if proc.returncode != 0:
+        _fail(f"the PR's base {branch} and {head} have no common commit", detail=proc.stderr.strip())
+    return proc.stdout.strip()
 
 
-def _brief(ctx: _Ctx, rnd: dict[str, Any], base: str | None, roster: list[str], first_head: str) -> str:
+def _diff_args(ctx: _Ctx, base: str, head: str, *options: str) -> list[str]:
+    """``git`` arguments of the diff ``base..head``, the ledger left out."""
+    return ["diff", *options, f"{base}..{head}", "--", ".", *ctx.excludes]
+
+
+def _pr_diff_args(ctx: _Ctx, merge_base: str, head: str) -> list[str]:
+    """``git`` arguments of the whole PR's diff. No limit of size, unlike GitHub's; a deleted file is one header."""
+    return _diff_args(ctx, merge_base, head, "--irreversible-delete")
+
+
+def _brief(
+    ctx: _Ctx, rnd: dict[str, Any], base: str | None, merge_base: str, roster: list[str], first_head: str
+) -> str:
     """What every reviewer of the round is told — the same text for all of them."""
+    whole = shlex.join(["git", *_pr_diff_args(ctx, merge_base, rnd["head"])])
+    deleted = f"a deleted file shows by its name alone, read it with `git show {merge_base}:<path>`"
+    if base is None:
+        diff = [f"Diff to review: `{whole}`", f"In that diff, {deleted}."]
+    else:
+        since = shlex.join(["git", *_diff_args(ctx, base, rnd["head"])])
+        diff = [f"Diff to review: `{since}`", f"Diff of the whole PR: `{whole}` ({deleted})."]
     lines = [
         f"Review round {rnd['n']} ({rnd['mode']}) of {task_names.names().ref(ctx.issue)}, head {rnd['head']}.",
-        f"Diff to review: `{_diff_command(ctx, base, rnd['head'])}`",
+        *diff,
         f"Story: {task_names.names().story_path(ctx.issue)}",
         f"Ignore {ctx.rel}: it is review bookkeeping, not code.",
     ]
@@ -561,6 +590,7 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             if n == 1:
                 data["lane"] = lane
         roster = _roster(bool(bug_product), mode, n)
+        merge_base = _merge_base(ctx, head) if roster else None  # before the round is written: it may fail
         rnd = {
             "n": n,
             "head": head,
@@ -579,7 +609,7 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             "head": head,
             "reason": reason,
             "roster": roster,
-            "brief": _brief(ctx, rnd, base, roster, rounds[0]["head"]) if roster else None,
+            "brief": _brief(ctx, rnd, base, merge_base, roster, rounds[0]["head"]) if merge_base else None,
         }
 
     if not rounds:
@@ -1003,13 +1033,24 @@ def _with_file_changes(ctx: _Ctx, data: dict[str, Any], head: str) -> dict[str, 
     return data
 
 
-def _round_diff(ctx: _Ctx, data: dict[str, Any], rnd: dict[str, Any]) -> str:
-    """The diff the round reviews, the ledger left out."""
+def _diff_text(ctx: _Ctx, args: list[str]) -> str:
+    """The output of ``git <args>``; exit 1 when it fails — an empty diff would read as "nothing changed"."""
+    proc = _git(ctx.root, *args)
+    if proc.returncode != 0:
+        _fail("git diff failed", detail=proc.stderr.strip())
+    return proc.stdout
+
+
+def _round_diff(ctx: _Ctx, data: dict[str, Any], rnd: dict[str, Any]) -> tuple[str, str]:
+    """The diff the round reviews, and in a full round the one of its deleted files, with their old content."""
+    head = rnd["head"]
     if rnd.get("mode", "full") != "full":
-        base = data["rounds"][-2]["head"]
-        return _git(ctx.root, "diff", f"{base}..{rnd['head']}", "--", ".", *ctx.excludes).stdout
-    files = re.split(r"(?m)^(?=diff --git )", _gh(ctx, "pr", "diff"))
-    return "".join(part for part in files if not part.startswith(f"diff --git a/{ctx.rel} "))
+        return _diff_text(ctx, _diff_args(ctx, data["rounds"][-2]["head"], head)), ""
+    merge_base = _merge_base(ctx, head)
+    return (
+        _diff_text(ctx, _pr_diff_args(ctx, merge_base, head)),
+        _diff_text(ctx, _diff_args(ctx, merge_base, head, "--diff-filter=D")),
+    )
 
 
 def _write_verifier_input(ctx: _Ctx, data: dict[str, Any], rnd: dict[str, Any], findings: list[dict[str, Any]]) -> str:
@@ -1029,13 +1070,18 @@ def _write_verifier_input(ctx: _Ctx, data: dict[str, Any], rnd: dict[str, Any], 
         "head": rnd["head"],
         "story": task_names.names().story_path(ctx.issue),
     }
+    diff, deleted = _round_diff(ctx, data, rnd)
     files = {
         "round.json": json.dumps(about, indent=2) + "\n",
         "findings.json": json.dumps(findings, indent=2, ensure_ascii=False) + "\n",
         "ledger.json": json.dumps(ledger, indent=2, ensure_ascii=False) + "\n",
-        "diff.patch": _round_diff(ctx, data, rnd),
+        "diff.patch": diff,
         "pr_body.md": _gh(ctx, "pr", "view", "--json", "body", "--jq", ".body"),
     }
+    if deleted:
+        files["deleted.patch"] = deleted
+    else:
+        (folder / "deleted.patch").unlink(missing_ok=True)  # an earlier round's
     for name, text in files.items():
         (folder / name).write_text(text, encoding="utf-8")
     return rel

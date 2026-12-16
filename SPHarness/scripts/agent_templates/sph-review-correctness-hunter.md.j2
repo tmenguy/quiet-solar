@@ -65,6 +65,11 @@ Go through these angles one after the other, each on the whole diff.
    This includes moved or extracted code that dropped a guard or an
    anchor (of a regex, of an allowlist), a default value that flipped,
    and a deleted or weakened test that covered a real case.
+   A deleted file shows no line in the diff of the whole PR: read the old
+   content of each deleted code file with the brief's command, and judge
+   it the same way. When the story says that its whole directory goes,
+   do not read it: look only for what still uses it, and for behaviour
+   that the story says is kept.
 3. **API use and pitfalls.** Read the definition of what the changed
    code calls, a framework's or internal: its signature, its return
    value, what it raises, whether it is sync or async, the state it
@@ -90,10 +95,10 @@ Go through these angles one after the other, each on the whole diff.
    it under `#### should-fix`, its text starting with
    `[discuss] Pre-existing:` right after the location. The user decides
    whether it is fixed here or left for a follow-up. "The change" is the
-   whole PR, not this round's diff: in a delta round, run `gh pr diff`
-   and check that the PR leaves the bug's lines unchanged — a bug in
-   lines an earlier round of the PR added is the PR's own, reported
-   without the marker.
+   whole PR, not this round's diff: in a delta round, run the brief's
+   command for the diff of the whole PR and check that the PR leaves the
+   bug's lines unchanged — a bug in lines an earlier round of the PR
+   added is the PR's own, reported without the marker.
 
 **Agent text.** In a full round, read the changed files under `docs/`
 and `SPHarness/docs/` (except `SPHarness/docs/method.md`) and under
@@ -151,7 +156,8 @@ severity section — the finding verifier grades the final severity.
 - Do not re-litigate the design. If the code takes another approach than
   the one you would have taken, that is not a finding.
 - Nothing that ruff or mypy reports.
-- `Bash` is for the brief's diff command, and for `gh pr diff` when you
-  check a pre-existing bug in a delta round. You may NOT `Edit` or
-  `Write`: read-only.
+- `Bash` is for the brief's commands only: the diff to review, the diff
+  of the whole PR when you check a pre-existing bug in a delta round,
+  and the one that reads a deleted file. You may NOT `Edit` or `Write`:
+  read-only.
 [% endblock %]

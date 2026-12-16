@@ -195,7 +195,8 @@ class FakeGh:
         self.mergeable = "MERGEABLE"
         self.checks: list[Response] = [ok(GREEN)]  # a queue: the last answer repeats
         self.merge_answers: list[str] = ["merge"]  # a queue: merge, refuse, merged-meanwhile, new-commit
-        self.diff = ["SPHarness/scripts/tool.py"]
+        self.files = ["SPHarness/scripts/tool.py"]
+        self.page = 100  # how many files one page of GitHub's list holds
         self.refuse: set[str] = set()  # gh reads answered with a failure: list, view
         self.fail_git: tuple[str, ...] | None = None  # a git command (its words after -C <dir>) that fails
         self.issues = FakeGitHub()
@@ -252,6 +253,8 @@ class FakeGh:
         self.gh.append(list(cmd))
         if cmd[1:3] == ["api", "graphql"]:
             return self.issues(cmd, **kwargs)
+        if cmd[1] == "api":
+            return subprocess.CompletedProcess(cmd, *self._files(cmd))
         if cmd[1] in ("issue", "label", "repo"):
             if f"{cmd[1]} {cmd[2]}" in self.refuse:
                 return subprocess.CompletedProcess(cmd, 1, "", "gh: Bad Gateway (HTTP 502)")
@@ -314,7 +317,14 @@ class FakeGh:
         return self._take(self.checks)
 
     def _pr_diff(self, cmd: list[str]) -> Response:
-        return (0, "".join(f"{name}\n" for name in self.diff), "")
+        return (1, "", "could not find pull request diff: HTTP 406: the diff exceeded the maximum number of lines")
+
+    def _files(self, cmd: list[str]) -> Response:
+        """The list of the PR's files: its first page, or every page with ``--paginate``."""
+        assert any(word.startswith(f"repos/{{owner}}/{{repo}}/pulls/{PR}/files") for word in cmd), cmd
+        assert cmd[-2:] == ["--jq", ".[].filename"], cmd
+        shown = self.files if "--paginate" in cmd else self.files[: self.page]
+        return (0, "".join(f"{name}\n" for name in shown), "")
 
     def _pr_merge(self, cmd: list[str]) -> Response:
         if self.retarget is not None:
@@ -442,7 +452,7 @@ def test_green_pr_is_merged_and_everything_follows(env: Env, capsys) -> None:
 
 
 def test_github_is_asked_each_fact_once(env: Env, capsys) -> None:
-    """The merge is into the setting base: the diff the release hint reads is asked once (QS-579 D3)."""
+    """The merge is into the setting base: the files the release hint reads are asked once (QS-579 D3)."""
     finish(env, capsys)
     assert [cmd[1:3] for cmd in env.gh.gh] == [
         ["pr", "list"],
@@ -456,7 +466,7 @@ def test_github_is_asked_each_fact_once(env: Env, capsys) -> None:
         ["issue", "edit"],
         ["repo", "view"],
         ["api", "graphql"],
-        ["pr", "diff"],
+        ["api", "--paginate"],
     ]
 
 
@@ -605,11 +615,22 @@ def release_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
 def test_release_is_suggested_when_product_code_was_merged(
     release_env: Env, capsys, files: list[str], hint: bool
 ) -> None:
-    """AC-9: a merge into the setting base whose diff holds a path ``targets.classify`` calls ``product``."""
-    release_env.gh.diff = files
+    """AC-9: a merge into the setting base of a path ``targets.classify`` calls ``product``.
+
+    The fake refuses ``gh pr diff``, as GitHub does above 20,000 lines (QS-608 D5).
+    """
+    release_env.gh.files = files
     out = finish(release_env, capsys)
     assert ("/sph-release" in out["message"]) is hint
-    assert len(release_env.gh.calls("pr", "diff")) == 1
+    assert len(release_env.gh.calls("api", "--paginate")) == 1
+
+
+@pytest.mark.usefixtures("sample_product")
+def test_release_is_suggested_for_a_product_file_on_the_second_page(release_env: Env, capsys) -> None:
+    """QS-608 AC-2: GitHub gives the list of files page by page."""
+    factory = [f"SPHarness/scripts/{n}.py" for n in range(release_env.gh.page)]
+    release_env.gh.files = [*factory, f"{SAMPLE_PRODUCT}/home_model/load.py"]
+    assert "/sph-release" in finish(release_env, capsys)["message"]
 
 
 # --------------------------------------------------------------------------- #
@@ -1557,11 +1578,11 @@ def test_an_unreadable_merged_base_keeps_the_listed_one(integration_env: Env, ca
 
 @pytest.mark.usefixtures("sample_product")
 def test_the_release_is_suggested_only_for_the_setting_base(integration_env: Env, capsys) -> None:
-    """AC-9: no hint, and no diff asked, for a merge into another base."""
-    integration_env.gh.diff = [f"{SAMPLE_PRODUCT}/home_model/load.py"]
+    """AC-9: no hint, and no list of files asked, for a merge into another base."""
+    integration_env.gh.files = [f"{SAMPLE_PRODUCT}/home_model/load.py"]
     out = finish(integration_env, capsys)
     assert "/sph-release" not in out["message"]
-    assert integration_env.gh.calls("pr", "diff") == []
+    assert integration_env.gh.calls("api", "--paginate") == []
 
 
 def test_another_default_branch_closes_a_merge_into_main(env: Env, capsys) -> None:

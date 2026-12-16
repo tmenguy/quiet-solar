@@ -88,16 +88,16 @@ elif command == "pr create":
                    "mergeStateStatus": "CLEAN", "comments": []}}
     print(url)
 elif command == "pr view":
-    print(pr["body"]) if "--jq" in args else answer(pull_request())
+    print(pull_request()[value("--jq").removeprefix(".")]) if "--jq" in args else answer(pull_request())
 elif command == "pr checks":
     answer([{{"name": "ci", "state": "SUCCESS", "bucket": "pass", "link": "https://ci"}}])
-elif command == "pr diff":
-    flags = ["--name-only"] if "--name-only" in args else []
-    print(git("diff", *flags, pr["baseRefName"] + "..." + pr["headRefName"]), end="")
+elif command == "api --paginate":  # the files of the PR, merged by then: its head is on the base
+    print(git("diff", "--name-only", state["pr_base"], pr["headRefOid"]), end="")
 elif command == "pr comment":
     pr["comments"].append({{"body": sys.stdin.read()}})
 elif command == "pr merge":
     head = value("--match-head-commit")
+    state["pr_base"] = git("rev-parse", "refs/heads/" + pr["baseRefName"]).strip()
     git("update-ref", "refs/heads/" + pr["baseRefName"], head)
     pr.update(state="MERGED", headRefOid=head)
     issue["state"] = "CLOSED"
@@ -247,6 +247,7 @@ def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain,
     folder = ledger("consolidate", stdin=json.dumps([{**found, "body": "It could be shorter."}]))["verifier_input"]
     assert folder == SAMPLE_NAMES.review_dir(ISSUE)
     assert "+# hello" in (work / folder / "diff.patch").read_text(encoding="utf-8")
+    assert "git diff --irreversible-delete " in opened["brief"]
     verdict = {
         "graded": "nice-to-have",
         "verdict": "CONFIRMED",
