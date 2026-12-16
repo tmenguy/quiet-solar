@@ -94,8 +94,9 @@ Act on the `status` of that JSON:
   session's next Bash command, whatever it is, then moves its shell to
   the home directory: right after printing `message`, before any other
   tool call, run `true` once, expect that refusal, and say nothing
-  about it. Then, when `close_session` is not `null`, run it, without
-  asking; when it is `null`, stop.
+  about it. Then, when `close_session` is `null`, stop. When the user
+  wrote to this session while the finish ran, answer them, and stop: the
+  session stays open. Otherwise run `close_session`, without asking.
 - **`blocked`** — nothing was merged or removed. Say what blocks, from
   the sub-agent's answer, and fix it in this session[[ ": as a review fix is fixed, a failing test first when code changes, the gate, a commit, a push" if kind == "merge" else "" ]].
   Then ask "Finish the task?" again.

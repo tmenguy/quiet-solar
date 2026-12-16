@@ -11,7 +11,7 @@ import pytest
 
 from SPHarness.tests._paths import HARNESS_SCRIPTS
 from SPHarness.tests._sample import SAMPLE_SETTINGS
-from SPHarness.tests.conftest import FakeClaude, write_settings
+from SPHarness.tests.conftest import FakeClaude, write_notice, write_settings
 
 SCRIPT = HARNESS_SCRIPTS / "sweep_sessions.py"
 
@@ -86,18 +86,7 @@ def test_an_unreadable_listing_is_exit_zero(
 def test_the_warning_comes_before_the_notices(
     repo: Path, fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch, capsys
 ) -> None:
-    from launchers import sessions  # type: ignore[import-not-found]
-
-    notice = {
-        "at": "2026-12-08T21:02:03+00:00",
-        "issue": 42,
-        "id": "bbbb2222",
-        "phase": "implement-task",
-        "title": "SMP_42 sph-implem a b",
-        "short_name": "a b",
-        "worktree": str(repo.parent / "repo-worktrees" / "SMP_42"),
-    }
-    assert sessions.append_notice(sessions.sessions_dir(repo), notice)
+    write_notice(repo)
     fake_claude.agents("{not json")
     message = _main(repo, monkeypatch, capsys)[1]["message"].splitlines()
     assert message[0].startswith("Warning: the running sessions could not be read")

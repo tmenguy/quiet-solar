@@ -11,7 +11,7 @@ import re
 import pytest
 
 from SPHarness.tests._paths import HARNESS_SCRIPTS, PROJECT_ROOT
-from SPHarness.tests.agents._rendered import agents_dir, section
+from SPHarness.tests.agents._rendered import agents_dir, collapsed, section
 from SPHarness.tests.agents.test_prompts_match_code import _CALL_RE, _FLAG_RE, _PATH_RE, FINISH_OFFERERS
 
 pytestmark = pytest.mark.project_check
@@ -53,11 +53,6 @@ def test_flags_passed_to_the_scripts_exist() -> None:
 CLOSERS = (*(f"{stem}.md" for stem in FINISH_OFFERERS), "commands/sph-finish-task.md")
 
 
-def _one_line(name: str) -> str:
-    """The prompt ``name``, whitespace-collapsed."""
-    return " ".join(_prompts()[name].split())
-
-
 def test_the_finish_is_offered_not_handed_off() -> None:
     """QS-466 AC-11: no prompt hands off to finish-task with next_step.py; the finish runs as a sub-agent."""
     handing_off = sorted(name for name, text in _prompts().items() if re.search(r'--next-cmd\s+"?/?finish-task', text))
@@ -81,11 +76,14 @@ def test_the_session_resets_its_shell_then_closes_itself(name: str) -> None:
     no prompt runs the close twice."""
     import finish_task  # type: ignore[import-not-found]
 
-    text = _one_line(name)
-    reset = " ".join(finish_task.SHELL_RESET.split())
-    assert reset in text
-    done = text[text.index(reset) + len(reset) :]
-    assert done.startswith(" Then, when `close_session` is not `null`, run it, without asking; when it is `null`, stop")
+    text = collapsed(_prompts()[name])
+    assert finish_task.SHELL_RESET in text
+    done = text[text.index(finish_task.SHELL_RESET) + len(finish_task.SHELL_RESET) :]
+    # Review F-003: a message sent while the finish ran is answered, and the session stays open for it.
+    assert done.startswith(
+        " Then, when `close_session` is `null`, stop. When the user wrote to this session while the finish ran, answer "
+        "them, and stop: the session stays open. Otherwise run `close_session`, without asking."
+    )
     for retry in ("run `close_session` again", "run it again, unchanged", "twice if the first Bash command"):
         assert retry not in text, retry
 
@@ -96,10 +94,21 @@ def test_the_finish_agent_never_closes_a_session() -> None:
     import finish_task  # type: ignore[import-not-found]
 
     raw = _prompts()["sph-finish-task.md"]
-    reset = " ".join(finish_task.SHELL_RESET.split())
-    sub_agent = " ".join(section(raw, "## Run as a sub-agent", "## The loop").split())
+    sub_agent = collapsed(section(raw, "## Run as a sub-agent", "## The loop"))
     assert "however you were spawned" in sub_agent
     assert "never run the shell reset nor `close_session`" in sub_agent
-    assert reset not in sub_agent
-    loop = " ".join(section(raw, "## The loop", "## Merge anyway").split())
-    assert f"{reset} Then stop: you never run `close_session`" in loop
+    assert finish_task.SHELL_RESET not in sub_agent
+    loop = collapsed(section(raw, "## The loop", "## Merge anyway"))
+    assert f"{finish_task.SHELL_RESET} Then stop: you never run `close_session`" in loop
+
+
+def test_the_finish_command_shows_no_raw_json() -> None:
+    """QS-614 review F-002: the command keeps its one shot: each other status is printed as text, then it stops."""
+    text = collapsed(_prompts()["commands/sph-finish-task.md"])
+    for fragment in (
+        "never print the JSON itself",
+        "`question`: print `question`, with the `run` command of each of the `answers`, and stop",
+        "`blocked`: print what the sub-agent said above the block, then `message`, and stop",
+        "`error`: print `message`, and stop",
+    ):
+        assert fragment in text, fragment

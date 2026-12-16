@@ -8,7 +8,8 @@ reviewer misses what its lens does not look at: a "completeness"
 reviewer does not think about scope creep, a "scope" reviewer does not
 enumerate edge cases.
 
-- The **plan review** runs on demand inside the planner's mode loop, and
+- The **plan review** starts by itself, inside the planner's mode loop,
+  once the story is stable (or on the user's "review"), and
   is **one round**: the lane's plan reviewers, then — when that round's
   correction calls for it — the diff-aware `sph-plan-delta-auditor`
   alone, a check. A second round runs only on the user's request.
@@ -122,7 +123,8 @@ rejected list, which the user may reopen.
 **The automatic steps.** The planner goes on without asking where
 nothing is left to decide:
 
-1. a stable story that no round has read is reviewed;
+1. a stable story that no round has read is reviewed (during the
+   discussion only: after an early "finalize", the user is asked);
 2. a clean round opens the alignment check: its `discuss` answers are
    integrated, the check (below) has run when it is due, and no
    `critical` or `discuss` finding is `open` in the review record.

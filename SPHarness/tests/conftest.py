@@ -32,7 +32,7 @@ from pathlib import Path
 import pytest
 
 from SPHarness.tests._paths import HARNESS_SCRIPTS
-from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_PREFIX, SAMPLE_PRODUCT, Sample, make_sample
+from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_PREFIX, SAMPLE_PRODUCT, Sample, make_sample
 
 
 @pytest.fixture(autouse=True)
@@ -306,6 +306,24 @@ def write_settings(main: Path, content: str | bytes | dict, name: str = "setting
     else:
         path.write_text(content, encoding="utf-8")
     return path
+
+
+def write_notice(main: Path, issue: int = 42, **changes: object) -> dict:
+    """Leave the notice of an archived session of the sample's task ``issue`` for the next sweep of ``main``."""
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    notice: dict = {
+        "at": "2026-12-08T21:02:03+00:00",
+        "issue": issue,
+        "id": "bbbb2222",
+        "phase": "implement-task",
+        "title": f"SMP_{issue} sph-implem a b",
+        "short_name": "a b",
+        "worktree": str(main.parent / f"{main.name}-worktrees" / SAMPLE_NAMES.branch(issue)),
+    }
+    notice.update(changes)
+    assert sessions.append_notice(sessions.sessions_dir(main), notice)
+    return notice
 
 
 def write_step(directory: Path, relative: str, body: str = "#!/bin/sh\nexit 0\n", mode: int = 0o755) -> Path:

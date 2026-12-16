@@ -149,7 +149,7 @@ def test_the_planner_goes_on_by_itself(tmp_path: Path, labels: list[str]) -> Non
             steps,
             [
                 "in the same turn, without asking",
-                "1. *The story looks stable and no round has run*",
+                f"1. *In {_MODE[stem].removeprefix('## ')}, the story looks stable and no round has run*",
                 "no question to the user is waiting for its answer",
                 "what the story holds, with a link to it, and start REVIEW",
                 "2. *A round is over*",

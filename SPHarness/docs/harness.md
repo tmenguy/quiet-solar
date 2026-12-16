@@ -139,8 +139,10 @@ report: the session closes itself, without asking (QS-614).
 when the report holds a warning, or the notice of an archived session
 with the command that starts its phase again, which is shown only once:
 the next setup, hand-off or finish of any task sweeps it. It also stays
-open when the finish kept the worktree (`--keep-worktree`): the report
-ends with the `claude rm <id>` that removes it. The release and the
+open when the user wrote to it while the finish ran: it answers them,
+and goes with the same sweep. And when the finish kept the worktree
+(`--keep-worktree`), the report ends with the `claude rm <id>` that
+removes it. The release and the
 unblocked issues are no reason to stay: `/sph-release` and
 `/sph-what-next` give them. A session started by hand with the manual
 line is not recorded: the sweep removes it once its worktree is gone,

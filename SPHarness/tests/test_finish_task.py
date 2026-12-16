@@ -22,7 +22,7 @@ import pytest
 
 from SPHarness.tests._fake_github import FakeGitHub
 from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_PRODUCT, SAMPLE_SETTINGS, make_sample
-from SPHarness.tests.conftest import FakeClaude, harness_missing, write_harness_python
+from SPHarness.tests.conftest import FakeClaude, harness_missing, write_harness_python, write_notice
 
 ISSUE = 42
 BRANCH = SAMPLE_NAMES.branch(ISSUE)
@@ -1023,15 +1023,21 @@ def test_an_unfinished_run_removes_no_session(env: Env, capsys, monkeypatch, sta
     assert out["close_session"] is None
 
 
-def test_the_own_session_is_left_to_close_itself(env: Env, capsys, monkeypatch) -> None:
-    """AC-13: the session this run is in is kept, and ``close_session`` removes it."""
+STAYS_LISTED = "stays listed"
+
+
+@pytest.mark.parametrize("path_name", ["merge", "abandon"])
+def test_the_own_session_is_left_to_close_itself(env: Env, capsys, monkeypatch, path_name: str) -> None:
+    """AC-13, QS-614 AC-4: the session this run is in is kept, and ``close_session`` removes it, for a merge and for
+    an abandoned task."""
     record = _record_sessions(env, PLAN, IMPLEM)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "bbbb2222-full")
-    out = finish(env, capsys)
+    out = finish(env, capsys, *_ready_for(env, path_name))
     assert out["status"] == "done"
     assert env.removed == ["aaaa1111"]
     assert out["close_session"] == "claude rm bbbb2222"
     assert "Session removed: SMP_42 sph-implem a b." not in out["message"]
+    assert STAYS_LISTED not in out["message"]
     assert not record.exists()
 
 
@@ -1260,8 +1266,6 @@ def test_the_finish_never_sweeps_its_own_cleared_session(
 # QS-614 — a clean finish closes its session; one with something to act on leaves it open
 # --------------------------------------------------------------------------- #
 
-STAYS_LISTED = "stays listed"
-
 
 def _in_own_session(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
     """The task's sessions are recorded, and the finish runs in the implement session."""
@@ -1273,34 +1277,11 @@ def _archived_session(env: Env, *, over: bool) -> None:
     """The notice of an archived session of task 43; its phase can be started again unless it is ``over``."""
     from launchers import sessions  # type: ignore[import-not-found]
 
-    worktree = env.world.work.parent / SAMPLE_NAMES.branch(43)
-    directory = sessions.sessions_dir(env.world.main)
-    assert directory is not None and env.world.root in directory.parents
-    title = "SMP_43 sph-implem c d"
+    notice = write_notice(env.world.main, 43, id="eeee5555")
     if not over:
-        worktree.mkdir()
-        entry = {"phase": "implement-task", "id": "eeee5555", "session_id": None, "title": title}
-        assert sessions.save(sessions.record_path(env.world.main, 43), {"short_name": "c d", "sessions": [entry]})
-    notice = {
-        "at": "2026-12-08T21:02:03+00:00",
-        "issue": 43,
-        "id": "eeee5555",
-        "phase": "implement-task",
-        "title": title,
-        "short_name": "c d",
-        "worktree": str(worktree),
-    }
-    assert sessions.append_notice(directory, notice)
-
-
-@pytest.mark.parametrize("path_name", ["merge", "abandon"])
-def test_a_clean_finish_closes_its_session(env: Env, capsys, monkeypatch, path_name: str) -> None:
-    """AC-4: for a merge and for an abandoned task."""
-    _in_own_session(env, monkeypatch)
-    out = finish(env, capsys, *_ready_for(env, path_name))
-    assert out["status"] == "done"
-    assert out["close_session"] == "claude rm bbbb2222"
-    assert STAYS_LISTED not in out["message"]
+        Path(notice["worktree"]).mkdir()
+        entry = {"phase": notice["phase"], "id": notice["id"], "session_id": None, "title": notice["title"]}
+        assert sessions.save(sessions.record_path(env.world.main, 43), {"short_name": "a b", "sessions": [entry]})
 
 
 @pytest.mark.parametrize("readable", [True, False])

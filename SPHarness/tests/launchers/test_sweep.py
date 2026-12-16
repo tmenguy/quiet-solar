@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 
 from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_SETTINGS, Sample
-from SPHarness.tests.conftest import FakeClaude, write_settings
+from SPHarness.tests.conftest import FakeClaude, write_notice, write_settings
 
 
 def _launcher() -> Any:
@@ -174,7 +174,7 @@ def test_an_unreadable_listing_removes_nothing(
         monkeypatch.setattr(claude_launcher, "_claude", lambda *_a, **_k: "claude was not found")
     else:
         fake_claude.agents(answer)
-    _write_notice(main)
+    write_notice(main)
     result = claude_launcher.sweep(main)
     assert result["listing_error"] == error
     assert _removed(fake_claude) == []
@@ -262,22 +262,6 @@ def paris(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     time.tzset()
 
 
-def _write_notice(main: Path, **changes: Any) -> dict:
-    notice = {
-        "at": "2026-12-08T21:02:03+00:00",
-        "issue": 42,
-        "id": "bbbb2222",
-        "phase": "implement-task",
-        "title": "SMP_42 sph-implem a b",
-        "short_name": "a b",
-        "worktree": str(_worktree(main, 42)),
-    }
-    notice.update(changes)
-    sessions = _sessions()
-    assert sessions.append_notice(sessions.sessions_dir(main), notice)
-    return notice
-
-
 def _record_ids(records: Path, *ids: str) -> None:
     sessions = _sessions()
     record = sessions.empty()
@@ -293,7 +277,7 @@ def test_a_notice_is_printed_once(main: Path, fake_claude: FakeClaude, _record_u
     worktree = _worktree(main, 42)
     worktree.mkdir(parents=True)
     _record_ids(_record_under_tmp, "aaaa1111", "bbbb2222")
-    _write_notice(main, short_name="ghost sessions")
+    write_notice(main, short_name="ghost sessions")
     first = _launcher().sweep(main)["lines"]
     assert first == [
         "SMP_42 sph-implem a b (bbbb2222) was archived on 2026-12-08 22:02 while its task was running: "
@@ -309,7 +293,7 @@ def test_a_notice_without_a_short_name_uses_the_title(
 ) -> None:
     _worktree(main, 42).mkdir(parents=True)
     _record_ids(_record_under_tmp, "bbbb2222")
-    _write_notice(main, short_name=None)
+    write_notice(main, short_name=None)
     [line] = _launcher().sweep(main)["lines"]
     assert line.endswith("--title 'SMP_42 sph-implem a b' --launch")
 
@@ -324,7 +308,7 @@ def test_a_notice_of_a_session_no_longer_recorded_has_no_command(
         (_record_under_tmp / "SMP_42.json").write_text("{truncated", encoding="utf-8")
     elif record == "without the session":
         _record_ids(_record_under_tmp, "aaaa1111")
-    _write_notice(main)
+    write_notice(main)
     [line] = _launcher().sweep(main)["lines"]
     assert line.endswith("the pipeline stopped it and started its removal.")
 
@@ -344,8 +328,8 @@ def test_a_notice_whose_date_cannot_be_shown_is_skipped(
     monkeypatch.setenv("TZ", zone)
     time.tzset()
     try:
-        _write_notice(main, at=at)
-        _write_notice(main, id="cccc3333")
+        write_notice(main, at=at)
+        write_notice(main, id="cccc3333")
         lines = _launcher().sweep(main)["lines"]
     finally:
         monkeypatch.undo()
@@ -360,7 +344,7 @@ def test_a_notice_of_a_task_that_is_gone_has_no_command(
 ) -> None:
     """AC-14: the worktree no longer exists: the line ends after "removal."."""
     _record_ids(_record_under_tmp, "bbbb2222")
-    _write_notice(main)
+    write_notice(main)
     assert _launcher().sweep(main)["lines"] == [
         "SMP_42 sph-implem a b (bbbb2222) was archived on 2026-12-08 22:02 while its task was running: "
         "the pipeline stopped it and started its removal."
@@ -373,7 +357,7 @@ def test_a_notice_of_a_phase_that_is_over_has_no_command(
     """AC-14: the record holds a session launched after this one."""
     _worktree(main, 42).mkdir(parents=True)
     _record_ids(_record_under_tmp, "bbbb2222", "cccc3333")
-    _write_notice(main)
+    write_notice(main)
     [line] = _launcher().sweep(main)["lines"]
     assert line.endswith("the pipeline stopped it and started its removal.")
 
@@ -382,7 +366,7 @@ def test_the_lines_come_in_order(main: Path, fake_claude: FakeClaude) -> None:
     """C2: the removed sessions, then the failed removals, then the notices."""
     fake_claude.agents([_entry(main, 42, sid="aaaa1111"), _entry(main, 43, sid="cccc3333")])
     fake_claude.fail_rm("aaaa1111")
-    _write_notice(main)
+    write_notice(main)
     lines = _launcher().sweep(main)["lines"]
     assert [line.split()[0] for line in lines] == ["Removed", "Warning:", "SMP_42"]
 
@@ -564,7 +548,7 @@ def test_a_notice_without_a_short_name_key_is_skipped(
     main: Path, fake_claude: FakeClaude, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """F-012: the key must be there (``null`` is allowed); a notice without it is a broken line."""
-    notice = _write_notice(main)
+    notice = write_notice(main)
     sessions = _sessions()
     directory = sessions.sessions_dir(main)
     (directory / "notices.jsonl").write_text(
@@ -583,7 +567,7 @@ def test_a_notice_that_breaks_its_line_is_skipped(
         raise KeyError("short_name")
 
     monkeypatch.setattr(claude_launcher, "_notice_line", broken)
-    _write_notice(main)
+    write_notice(main)
     assert claude_launcher.sweep(main)["lines"] == []
     assert "could not be shown" in capsys.readouterr().err
 

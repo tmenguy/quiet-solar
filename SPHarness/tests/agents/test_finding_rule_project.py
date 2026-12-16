@@ -89,7 +89,13 @@ def test_no_doc_names_the_questions_that_are_gone() -> None:
     """QS-614 AC-9: the next-step question and "Close this session?" are gone from every page."""
     for page in sorted(WORKFLOW.rglob("*.md")):
         text = collapsed(page.read_text(encoding="utf-8")).lower()
-        for gone in ("next-step question", "close this session", "keep it open", "once per stable version"):
+        for gone in (
+            "next-step question",
+            "close this session",
+            "keep it open",
+            "once per stable version",
+            "runs on demand inside the planner",
+        ):
             assert gone not in text, (page.name, gone)
 
 
@@ -97,6 +103,7 @@ def test_the_docs_state_the_automatic_steps() -> None:
     """QS-614 AC-9: the two steps and what stops them, when the session closes itself, what the user's go is."""
     expected = {
         "adversarial-review.md": (
+            "The **plan review** starts by itself, inside the planner's mode loop, once the story is stable",
             "a stable story that no round has read is reviewed",
             "a clean round opens the alignment check",
             "An open `critical` or `discuss` finding stops the second step",
@@ -107,6 +114,7 @@ def test_the_docs_state_the_automatic_steps() -> None:
             "the session closes itself",
             "stays open, with no question, when the report holds a warning",
             "the command that starts its phase again",
+            "It also stays open when the user wrote to it while the finish ran",
             "for the implem session, the alignment check — is the go",
         ),
         "phase-protocols.md": (
