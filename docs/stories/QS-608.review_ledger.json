@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "1e92d88517c6c40d5fb294bd2dc088351bc2a99a",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:593",
+      "title": "Redoing an interrupted round loses its flags when the PR's base cannot be read",
+      "note": "Traced: the unfinished round is discarded before the new base read, so a failure there loses the review the user asked for. Not must-fix: it needs an interrupted requested round and a gh or fetch failure together, which the story does not claim to handle. Fix: keep or restore the unfinished round when the base cannot be read; a check round must still not read the base.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:523-532 (flags kept in memory only, then the ledger is discarded), :593 (_merge_base can fail before the save at :602), :620 (the retry without a flag answers no-change), :1437 (next-round answers done)",
+      "reproduces_when": "In a product lane, round 2 is opened with --force-full on an unchanged head and the session stops before add; the resumed start-round passes no flag and gh pr view or the fetch of the PR's base fails once. After that, next-round answers done and start-round answers no-change.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_review_ledger.py:2181",
+      "title": "The new base tests rebuild by hand round setups that the module has helpers for",
+      "note": "Duplicates: SPHarness/tests/test_review_ledger.py:4068 - `_f_must_fix_round_1(based)` opens a factory round 1 with its lane read from the labels, accepts the must-fix F-001, closes the round and commits the fix. test_a_check_round_does_not_read_the_base does this by hand and overwrites `lane` in the ledger; with the helper it only has to expect `+the fix` in diff.patch. The two loops at lines 2119 and 2141 do what `_empty_rounds(based, 2)` (line 2235) does.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_review_ledger.py:2182-2189 against :4068-4074; :2119-2121 and :2141-2143 against :2235-2239",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}
