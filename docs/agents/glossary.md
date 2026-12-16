@@ -172,9 +172,9 @@ to grep the entire tree to figure out what an `ack` is.
   (`tests/conftest.py` + `tests/factories.py`).
 - **Quality gate** — `scripts/quality_gate.py`, run through
   `SPHarness/scripts/verify.py`. Before every commit, `verify.py --commit`
-  runs the lane check and doc drift, then the tests the change affects,
-  with 100% coverage of the changed lines, and the checks the change set
-  calls for (ruff, mypy, translations). CI runs everything on every PR.
+  runs the lane check, doc drift and the checks the change set calls for
+  (ruff, mypy, translations), then the tests the change affects, with
+  100% coverage of the changed lines. CI runs everything on every PR.
 - **Templated agents** — agents defined by one Jinja template per agent
   under `SPHarness/scripts/agent_templates/` and rendered per worktree into the
   gitignored `.claude/agents/` by `SPHarness/scripts/render_agents.py`.

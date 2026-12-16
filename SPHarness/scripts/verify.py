@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""The harness's one entry point to verify a tree: the project's commands, behind a contract.
+"""The harness's one entry point to verify a tree: the project's checks and tests, then the harness's own.
 
 The agents, the harness's scripts and CI call this script, never the
-project's own gate. The project names its commands in the setting
-``verify`` of its tracked ``.sph/settings.json`` (``project_settings``),
-read from the tree this script checks — the repository of its own checkout,
-a worktree or the main checkout — so that a change of the commands is
-checked with its own commands, locally as in CI.
+project's own gate. The project's part is one brick, ``verify.sh`` of
+``scripts/project/`` (``bricks.py``; its interface:
+``SPHarness/docs/project-scripts.md``), read from the tree this script checks —
+the repository of its own checkout, a worktree or the main checkout — so
+that a change of the brick is checked with the brick itself, locally as in
+CI. What is common to every project is here: the order of the checks, the
+stop before the tests, the harness's own tests and the verdict.
 
 Usage::
 
@@ -16,63 +18,60 @@ Usage::
     python SPHarness/scripts/verify.py --after-merge WORKTREE
     python SPHarness/scripts/verify.py --lane-check [--branch B]
     python SPHarness/scripts/verify.py --doc-drift [--branch B]
-    python SPHarness/scripts/verify.py --harness-tests [PATH ...]
-    python SPHarness/scripts/verify.py --harness-tests --changed
+    python SPHarness/scripts/verify.py --harness-tests
 
 Modes, exactly one per call:
 
-- ``--quick PATH…`` — the command ``quick``, the paths appended: the named
-  tests, while iterating on them.
-- ``--commit`` — the pre-commit run: the harness's lane check
-  (``lane_check.py``), then its doc-drift check (``check_doc_drift.py``) on
-  the change set, untracked files included (skipped, with a ``SKIP`` line,
-  when the change set cannot be computed; failed, with the missing-environment
-  message, when the harness's environment is missing), then the command
-  ``commit``. A failed check ends the run before the command, exit 1.
-- ``--full`` — the command ``full``: everything the project checks, on the
-  whole tree.
-- ``--after-merge WORKTREE`` — the command ``after_merge``, the worktree's
-  path appended: run by the finish in the main checkout after a merge. No
-  ``after_merge``: nothing printed, exit 0.
+- ``--quick PATH…`` — the named tests, while iterating on them: ``verify.sh
+  test`` on the project's paths, then the harness's tests on its own; a side
+  with no path starts nothing. A path inside ``SPHarness/tests`` is the
+  harness's; a directory that holds it goes to the harness, and also to the
+  project unless it is inside ``SPHarness/``.
+- ``--commit`` — the pre-commit run, on the change set with the untracked
+  files, computed once after a fetch of the base
+  (``change_set.fetched_changes``): the lane check (``lane_check.py``), doc
+  drift (``check_doc_drift.py``; skipped, with a ``SKIP`` line, when the
+  change set is unknown; failed when the harness's environment is missing),
+  ``verify.sh check``, ``verify.sh test-impacted``, then the harness's tests
+  the change set calls for (``harness_select``), whose first line says what
+  runs and why. The two verbs get the base and the changed paths
+  (``bricks.handed``).
+- ``--full`` — everything, on the whole tree: ``verify.sh check``,
+  ``verify.sh test-all``, then all the harness's tests, measured.
+- ``--after-merge WORKTREE`` — the brick ``after_merge.sh`` with the
+  worktree's path, run by the finish in the main checkout after a merge; its
+  output and nothing else, and its exit code. No brick: nothing, exit 0.
 - ``--lane-check`` and ``--doc-drift`` — one harness check alone, on the
   committed change set, for CI; ``--branch`` names the task branch on CI's
   detached checkout.
-- ``--harness-tests`` — the harness's tests in their own pytest run
-  (``--confcutdir=SPHarness/tests``: the project's conftest never loads; ``-c
-  SPHarness/pytest.ini``: the harness's own settings, not the project's), with
-  ``-n auto``: every run of them, the harness's own command, not a setting of
-  the project's, run with the environment variables this script received.
-  Its exit code is pytest's, and a failed run ends on the line that says how
-  to rerun the failing tests. Three selections:
+- ``--harness-tests`` — all of ``SPHarness/tests``, measured, for CI. It
+  measures ``SPHarness/scripts``, child processes included, with the settings
+  of ``SPHarness/scripts/coverage.ini``; after a green run it reads the total,
+  rounded down to two decimals, and holds it between the floor ``[harness]
+  floor`` of that file and 0.5 point above: below, or further above (the
+  floor is then raised by hand to the figure the line names), exit 1. A
+  floor that cannot be read, or no harness environment: exit 2, before any
+  run. Else its exit code is pytest's.
 
-  - no path: all of ``SPHarness/tests``, measured — for CI's ``SPH Harness tests`` job
-    and the project's full run. It measures ``SPHarness/scripts``, child processes
-    included, with the settings of ``SPHarness/scripts/coverage.ini``; after a green
-    run it reads the total, rounded down to two decimals, and holds it
-    between the floor ``[harness] floor`` of that file and 0.5 point above:
-    below, or further above (the floor is then raised by hand to the figure
-    the line names), exit 1. A floor that cannot be read: exit 2, before any
-    run;
-  - ``PATH…``: the named test files, directories or node ids, each inside
-    ``SPHarness/tests``, not measured — the project's quick run hands them over;
-  - ``--changed``: the tests the change set calls for (``harness_select``),
-    not measured — the project's pre-commit run hands it over. Its first line
-    says what it runs and why; a change set the tests do not read runs
-    nothing (``SKIP``, exit 0).
+The harness's tests run in their own pytest run
+(``--confcutdir=SPHarness/tests``: the project's conftest never loads; ``-c
+SPHarness/pytest.ini``: the harness's own settings, not the project's), with
+``-n auto``, in the environment this script received; a failed run ends on
+the line that says how to rerun the failing tests.
+
+**The verdict** of ``--quick``, ``--commit`` and ``--full``. A lane check, doc
+drift or ``check`` that fails, or could not run, stops the run before any
+test; from the tests on, nothing stops the rest. The last line, on stderr,
+is ``[verify] PASS`` or ``[verify] FAIL (<what failed>)``; after a failed
+project's test run, the line before says how to rerun. Exit code: 0 all
+passed, 1 something failed, 2 something could not run and nothing failed. A
+project with no ``verify.sh`` could not run: the message names the file.
 
 The doc-drift checker and the harness tests run on the tree's harness
 interpreter, ``<tree>/.sph/venv/bin/python`` (``harness_env.py``): with none,
 ``--doc-drift`` and ``--harness-tests`` print the missing-environment message
 and exit 2 (QS-589 D11). ``--lane-check`` needs no package and runs on the
 running interpreter.
-
-A command whose first element is ``python`` runs under the interpreter
-running this script; any other runs as given. Commands run from the root
-of the tree; their output is streamed and their exit code is this script's
-(127 when the executable is missing). Exit 2: a usage error, or a
-``verify`` setting that is absent for the mode, is not a list of non-empty
-strings, or is set in ``.sph/settings.local.json`` — the message names the
-file and the key.
 
 Standard library only, with its siblings: CI's lane-check job runs it on a
 bare interpreter.
@@ -87,9 +86,11 @@ import re
 import shlex
 import subprocess
 import sys
+from collections.abc import Callable, Mapping
 from decimal import ROUND_DOWN, Decimal, InvalidOperation
 from pathlib import Path
 
+import bricks  # type: ignore[import-not-found]
 import change_set  # type: ignore[import-not-found]
 import gate_helpers  # type: ignore[import-not-found]
 import harness_env  # type: ignore[import-not-found]
@@ -115,33 +116,67 @@ FLOOR_BAND = Decimal("0.5")
 _CENTS = Decimal("0.01")
 _FLOOR_SHAPE = re.compile(r"\d{1,3}\.\d{2}")
 
+# How to rerun a project's failing tests: through this script, which an agent may run without a prompt.
+PROJECT_RERUN = "rerun the failing tests: python SPHarness/scripts/verify.py --quick <paths>"
+
+# How one part of a run ended; the values are the exit codes of a brick and of this script.
+PASSED, FAILED, NOT_RUN = 0, 1, 2
+
 
 class _Stop(Exception):
-    """The run cannot start: exit 2, with the message."""
+    """The harness's tests cannot run; the message is the line to print."""
 
 
-def _command(key: str, *, required: bool = True) -> list[str] | None:
-    """The command ``key`` of the setting ``verify`` of the checked tree; ``None`` when absent and not required."""
+class _Run:
+    """The parts of one ``--quick``, ``--commit`` or ``--full`` run, and its verdict."""
+
+    def __init__(self) -> None:
+        self.ended: list[tuple[str, int]] = []
+
+    def part(self, name: str, outcome: int) -> bool:
+        """Record how the part ``name`` ended; True when it passed."""
+        self.ended.append((name, outcome))
+        return outcome == PASSED
+
+    def verdict(self, *, stopped: bool = False) -> int:
+        """Print the last lines; the exit code. ``stopped``: no test was run."""
+        bad = [(name, outcome) for name, outcome in self.ended if outcome != PASSED]
+        if not bad:
+            change_set.emit("verify", "PASS")
+            return PASSED
+        if any(name.startswith("test") and outcome == FAILED for name, outcome in bad):
+            change_set.emit("verify", PROJECT_RERUN)
+        what = ", ".join(name if outcome == FAILED else f"{name} could not run" for name, outcome in bad)
+        change_set.emit("verify", f"FAIL ({what}{'; no test was run' if stopped else ''})")
+        return FAILED if any(outcome == FAILED for _, outcome in bad) else NOT_RUN
+
+
+def _project(verb: str, *args: str, variables: Mapping[str, str] | None = None) -> int:
+    """Run ``verify.sh <verb> <args>`` of the checked tree: how it ended. Any code but 0 and 2 is a failure."""
+    brick = bricks.find(REPO_ROOT, bricks.VERIFY)
+    if brick is None:
+        where = bricks.path(REPO_ROOT, bricks.VERIFY)
+        print(
+            f"error: {where} does not exist: the project's checks and tests (SPHarness/docs/project-scripts.md)",
+            file=sys.stderr,
+        )
+        return NOT_RUN
     try:
-        command = project_settings.verify_command(REPO_ROOT, key)
-    except project_settings.SettingsError as exc:
-        raise _Stop(str(exc)) from None
-    if command is None and required:
-        tracked = REPO_ROOT / project_settings.SETTINGS_FILES[0]
-        raise _Stop(f"{tracked}: verify.{key} is not set: the project's command for this run")
-    return command
+        code = bricks.run(brick, verb, *args, tree=REPO_ROOT, variables=variables).returncode
+    except OSError as exc:
+        print(f"error: {brick} could not be started: {exc}", file=sys.stderr)
+        return NOT_RUN
+    return code if code in (PASSED, NOT_RUN) else FAILED
 
 
-def _run(command: list[str], *extra: str, **variables: str) -> int:
-    """Run ``command``, the project's, with ``extra`` appended from the tree's root, ``python`` as this interpreter;
-    its exit code. Its environment is this process's, ``variables`` added."""
-    argv = [sys.executable, *command[1:]] if command[0] == "python" else list(command)
-    env = {**os.environ, **variables}
+def _harness(run: Callable[[str], int]) -> int:
+    """How ``run``, a run of the harness's tests given its interpreter, ended: not run without the harness's
+    environment or with a floor that cannot be read, else passed or failed whatever pytest's code."""
     try:
-        return subprocess.run([*argv, *extra], cwd=str(REPO_ROOT), env=env, check=False).returncode
-    except FileNotFoundError as exc:
-        print(f"error: {shlex.join(argv)}: {exc}", file=sys.stderr)
-        return 127
+        return FAILED if run(harness_env.python(REPO_ROOT)) else PASSED
+    except (harness_env.Missing, _Stop) as exc:
+        print(exc, file=sys.stderr)
+        return NOT_RUN
 
 
 def _doc_drift_cmd(python: str, paths: list[str], branch: str | None) -> list[str]:
@@ -154,20 +189,19 @@ def _doc_drift_cmd(python: str, paths: list[str], branch: str | None) -> list[st
     return [*cmd, "--paths", *paths]
 
 
-def _commit_doc_drift() -> bool:
-    """The pre-commit run's doc drift, on the change set with the untracked files; True when it passes or skips."""
+def _commit_doc_drift(changes: change_set.Changes | None) -> bool:
+    """The pre-commit run's doc drift, on its change set; True when it passes or skips."""
     try:
         python = harness_env.python(REPO_ROOT)
     except harness_env.Missing as exc:
         change_set.emit("doc-drift", str(exc))
         change_set.emit("doc-drift", "FAIL")
         return False
-    paths = change_set.paths(untracked=True)
-    if paths is None:
+    if changes is None:
         change_set.emit("doc-drift", "SKIP (the change set could not be computed)")
         return True
     result = subprocess.run(
-        _doc_drift_cmd(python, paths, None),
+        _doc_drift_cmd(python, changes.paths, None),
         cwd=str(REPO_ROOT),
         capture_output=True,
         encoding="utf-8",
@@ -185,18 +219,111 @@ def _commit_doc_drift() -> bool:
 
 
 def commit() -> int:
-    """``--commit``: the lane check, doc drift, then the project's ``commit``; a failed check stops the run.
+    """``--commit``: the lane check, doc drift, ``check``, ``test-impacted``, then the harness's tests for the
+    change set. One base and one change set for all of them, computed first, after the fetch (QS-616 D6)."""
+    changes = change_set.fetched_changes()
+    run = _Run()
+    with bricks.handed(changes) as variables:
+        checked = (
+            run.part("lane check", PASSED if lane_check.run(None) == 0 else FAILED)
+            and run.part("doc drift", PASSED if _commit_doc_drift(changes) else FAILED)
+            and run.part("check", _project("check", variables=variables))
+        )
+        if not checked:
+            return run.verdict(stopped=True)
+        run.part("test-impacted", _project("test-impacted", variables=variables))
+    selected = _selected(None if changes is None else changes.paths)
+    if selected:
+        run.part("harness tests", _harness(lambda python: _harness_run(python, selected)))
+    return run.verdict()
 
-    The command gets the gate's base this process resolved (``change_set.BASE_ENV``): it reads the issue's
-    labels, and warns when it cannot, once per run rather than once per process.
+
+def full() -> int:
+    """``--full``: ``check``, ``test-all``, then all the harness's tests, measured; no change set (QS-616 D9)."""
+    run = _Run()
+    if not run.part("check", _project("check")):
+        return run.verdict(stopped=True)
+    run.part("test-all", _project("test-all"))
+    run.part("harness tests", _harness(_measured))
+    return run.verdict()
+
+
+def quick(paths: list[str]) -> int:
+    """``--quick``: the project's paths, then the harness's (:func:`_split`)."""
+    project, harness = _split(paths)
+    run = _Run()
+    if project:
+        run.part("test", _project("test", *project))
+    if harness:
+        run.part("harness tests", _harness(lambda python: _harness_run(python, harness)))
+    return run.verdict()
+
+
+def after_merge(worktree: str) -> int:
+    """``--after-merge``: the brick, its output and its exit code as they are; nothing when there is none."""
+    brick = bricks.find(REPO_ROOT, bricks.AFTER_MERGE)
+    if brick is None:
+        return 0
+    try:
+        return bricks.run(brick, worktree, tree=REPO_ROOT).returncode
+    except OSError as exc:
+        print(f"error: {brick} could not be started: {exc}", file=sys.stderr)
+        return NOT_RUN
+
+
+def _split(paths: list[str]) -> tuple[list[str], list[str]]:
+    """The test paths of ``--quick``, by side: ``(project, harness)``.
+
+    A path inside the harness's tests (a node id by its file, an absolute
+    path alike) is the harness's. A directory that holds them goes to the
+    harness, as its whole tests directory, and also to the project unless it
+    is inside ``SPHarness/``: ``.`` to both, ``SPHarness`` to the harness. Every
+    other path is the project's. Each side keeps its order, without repeats.
     """
-    command = _command("commit")
-    assert command is not None
-    for name, passed in (("lane check", lambda: lane_check.run(None) == 0), ("doc drift", _commit_doc_drift)):
-        if not passed():
-            change_set.emit("verify", f"FAIL ({name}; the project's commit run was not started)")
-            return 1
-    return _run(command, **{change_set.BASE_ENV: change_set.gate_base()})
+    tests = REPO_ROOT / HARNESS_TESTS
+    project: list[str] = []
+    harness: list[str] = []
+
+    def add(side: list[str], path: str) -> None:
+        if path not in side:
+            side.append(path)
+
+    for raw in paths:
+        file_part, sep, node = raw.partition("::")
+        absolute = Path(os.path.normpath(REPO_ROOT / file_part))
+        canonical = _harness_path_on_disk(absolute)
+        # A spelling matched on disk is passed as its canonical path: pytest matches `--ignore` and its conftest
+        # cut-off by spelling (QS-547 review F-006).
+        spelled = raw if canonical is None else f"{canonical}{sep}{node}"
+        path = canonical or absolute
+        if path.is_relative_to(tests):
+            add(harness, spelled)
+            continue
+        covers = tests.is_relative_to(path)
+        if covers:
+            add(harness, str(tests) if canonical or Path(file_part).is_absolute() else HARNESS_TESTS)
+        if not covers or not path.is_relative_to(tests.parent):
+            add(project, spelled)
+    return project, harness
+
+
+def _harness_path_on_disk(absolute: Path) -> Path | None:
+    """The canonical path under ``REPO_ROOT`` of another spelling of the harness's tests or of a directory that holds
+    them; ``None`` when the spelling already says it, or when ``absolute`` is neither.
+
+    A link, or another letter case on a case-insensitive volume, goes to
+    the side of the file it names (QS-547 review F-006).
+    """
+    tests = REPO_ROOT / HARNESS_TESTS
+    if absolute.is_relative_to(tests) or tests.is_relative_to(absolute):
+        return None
+    for directory in tests.parents:
+        if directory.is_relative_to(REPO_ROOT) and project_settings.same_file(absolute, directory):
+            return directory
+    for candidate in (absolute, *absolute.parents):
+        if project_settings.same_file(candidate, tests):
+            return tests / absolute.relative_to(candidate)
+    return None
 
 
 def doc_drift(branch: str | None) -> int:
@@ -206,7 +333,7 @@ def doc_drift(branch: str | None) -> int:
     except harness_env.Missing as exc:
         print(exc, file=sys.stderr)
         return 2
-    paths = change_set.paths(untracked=False)
+    paths = change_set.paths()
     if paths is None:
         print("[doc-drift] FAIL (the change set could not be computed: git failure)", flush=True)
         return 1
@@ -234,12 +361,12 @@ def _floor() -> Decimal:
     try:
         settings.read_string(path.read_text(encoding="utf-8"))
     except (OSError, configparser.Error) as exc:
-        raise _Stop(f"{path}: the harness's coverage settings cannot be read ({exc})") from None
+        raise _Stop(f"error: {path}: the harness's coverage settings cannot be read ({exc})") from None
     raw = settings.get("harness", "floor", fallback=None)
     if raw is None:
-        raise _Stop(f"{path}: [harness] floor is not set: the coverage of {HARNESS_CODE} the full run holds")
+        raise _Stop(f"error: {path}: [harness] floor is not set: the coverage of {HARNESS_CODE} the full run holds")
     if not _FLOOR_SHAPE.fullmatch(raw) or Decimal(raw) > 100:
-        raise _Stop(f"{path}: [harness] floor is not a percentage with two decimals: {raw!r}")
+        raise _Stop(f"error: {path}: [harness] floor is not a percentage with two decimals: {raw!r}")
     return Decimal(raw)
 
 
@@ -282,12 +409,12 @@ def _measured(python: str) -> int:
     return 0
 
 
-def _changed() -> list[str] | None:
-    """What the change set's run runs: the paths for pytest, or None when nothing; it prints why."""
-    selection = harness_select.select(change_set.paths(untracked=True), REPO_ROOT)
+def _selected(paths: list[str] | None) -> list[str]:
+    """The harness's tests the change set ``paths`` (``None``: unknown) calls for, for pytest; it prints why."""
+    selection = harness_select.select(paths, REPO_ROOT)
     if selection.kind == harness_select.NONE:
         print(f"[harness] SKIP ({selection.reason})", flush=True)
-        return None
+        return []
     if selection.kind == harness_select.ALL:
         print(f"[harness] running all of {HARNESS_TESTS} ({selection.reason})", flush=True)
         return [HARNESS_TESTS]
@@ -295,48 +422,36 @@ def _changed() -> list[str] | None:
     return selection.modules
 
 
-def harness_tests(paths: list[str], changed: bool) -> int:
-    """``--harness-tests``: the harness's tests on the tree's harness interpreter — all of them measured, the named
-    ``paths``, or the change set's (``changed``); pytest's exit code, the rerun line on a failure."""
-    if changed:
-        selected = _changed()
-        if selected is None:
-            return 0
-        paths = selected
+def harness_tests() -> int:
+    """``--harness-tests``: all of them, measured; pytest's exit code, 1 for the floor, 2 when they cannot run."""
     try:
-        python = harness_env.python(REPO_ROOT)
-    except harness_env.Missing as exc:
+        return _measured(harness_env.python(REPO_ROOT))
+    except (harness_env.Missing, _Stop) as exc:
         print(exc, file=sys.stderr)
-        return 2
-    return _harness_run(python, paths) if paths else _measured(python)
+        return NOT_RUN
 
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="verify.py", description="Verify this tree with the project's commands (the setting verify)."
+        prog="verify.py",
+        description=f"Verify this tree: the project's checks and tests ({bricks.DIRECTORY}/{bricks.VERIFY}), and the "
+        "harness's.",
     )
     modes = parser.add_mutually_exclusive_group(required=True)
-    modes.add_argument("--quick", nargs="+", metavar="PATH", help="The command quick on these test paths.")
+    modes.add_argument("--quick", nargs="+", metavar="PATH", help="The named test files, directories or node ids.")
     modes.add_argument(
-        "--commit", action="store_true", help="The pre-commit run: the lane check, doc drift, then the command commit."
+        "--commit",
+        action="store_true",
+        help="The pre-commit run: the lane check, doc drift, the project's checks, then the tests of the change set.",
     )
-    modes.add_argument("--full", action="store_true", help="The command full: everything, on the whole tree.")
+    modes.add_argument("--full", action="store_true", help="Every check and every test, on the whole tree.")
     modes.add_argument(
-        "--after-merge", metavar="WORKTREE", help="The command after_merge, in the main checkout after a merge."
+        "--after-merge", metavar="WORKTREE", help="The project's after_merge.sh, in the main checkout after a merge."
     )
     modes.add_argument("--lane-check", action="store_true", help="The lane check alone (CI).")
     modes.add_argument("--doc-drift", action="store_true", help="The doc-drift check on the committed change set (CI).")
     modes.add_argument(
-        "--harness-tests",
-        nargs="*",
-        metavar="PATH",
-        help=(
-            "The harness's tests in their own run: all of SPHarness/tests, measured (CI, the full run); the named paths "
-            "inside SPHarness/tests; or, with --changed, the tests the change set calls for."
-        ),
-    )
-    parser.add_argument(
-        "--changed", action="store_true", help="With --harness-tests and no path: the tests the change set calls for."
+        "--harness-tests", action="store_true", help="All of SPHarness/tests, measured and held to their floor (CI)."
     )
     parser.add_argument(
         "--branch",
@@ -351,42 +466,23 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.branch is not None and not (args.lane_check or args.doc_drift):
         parser.error("--branch is only valid with --lane-check or --doc-drift")
-    if args.changed and (args.harness_tests is None or args.harness_tests):
-        parser.error("--changed is only valid with --harness-tests and no path")
-    if args.quick:
-        for raw in args.quick:
-            # An empty path, an absolute one or one with `..` would make the project's runner test outside the tree.
-            if not raw or not (REPO_ROOT / raw).resolve().is_relative_to(REPO_ROOT.resolve()):
-                parser.error(f"--quick paths must be inside the tree: {raw!r}")
-    for raw in args.harness_tests or []:
-        # Judged by the file a node id names, where it resolves: the harness's run loads no other conftest.
-        where = (REPO_ROOT / raw.partition("::")[0]).resolve()
-        if not raw or not where.is_relative_to((REPO_ROOT / HARNESS_TESTS).resolve()):
-            parser.error(f"--harness-tests paths must be inside {HARNESS_TESTS}: {raw!r}")
+    for raw in args.quick or []:
+        # An empty path, an absolute one or one with `..` would make a runner test outside the tree.
+        if not raw or not (REPO_ROOT / raw).resolve().is_relative_to(REPO_ROOT.resolve()):
+            parser.error(f"--quick paths must be inside the tree: {raw!r}")
     if args.lane_check:
         return lane_check.run(args.branch)
     if args.doc_drift:
         return doc_drift(args.branch)
-    try:
-        if args.harness_tests is not None:
-            return harness_tests(args.harness_tests, args.changed)
-        if args.commit:
-            return commit()
-        if args.after_merge is not None:
-            command = _command("after_merge", required=False)
-            return 0 if command is None else _run(command, args.after_merge)
-        if args.full:
-            return _run(_required("full"))
-        return _run(_required("quick"), *args.quick)
-    except _Stop as stop:
-        print(f"error: {stop}", file=sys.stderr)
-        return 2
-
-
-def _required(key: str) -> list[str]:
-    command = _command(key)
-    assert command is not None
-    return command
+    if args.harness_tests:
+        return harness_tests()
+    if args.commit:
+        return commit()
+    if args.after_merge is not None:
+        return after_merge(args.after_merge)
+    if args.full:
+        return full()
+    return quick(args.quick)
 
 
 if __name__ == "__main__":

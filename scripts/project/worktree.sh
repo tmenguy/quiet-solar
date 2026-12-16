@@ -1,19 +1,18 @@
 #!/bin/bash
-# Quiet Solar's worktree step (QS-579): what a fresh task worktree takes from
-# the main checkout. SPHarness/scripts/worktree-setup.sh runs it, named by the
-# setting worktree_step of .sph/settings.json, after it has linked the
-# harness's environment, .sph/venv:
+# What a fresh worktree of Quiet Solar takes from the main checkout, for the
+# harness (SPHarness/docs/project-scripts.md):
 #
-# Usage: scripts/worktree-step.sh <main checkout> <worktree>
+#   bash scripts/project/worktree.sh <main checkout> <worktree>
 #
-# Both are absolute; the current directory is the worktree. Its output goes to
-# the setup script's stderr; a non-zero exit fails the setup.
+# Both are absolute; the current directory is the worktree. The setup runs the
+# main checkout's copy, after it has linked the harness's environment,
+# .sph/venv; a non-zero exit fails it.
 
 set -euo pipefail
 
 if [ $# -ne 2 ] || [ ! -d "$1" ] || [ ! -d "$2" ]; then
     echo "Usage: $0 <main checkout> <worktree>" >&2
-    exit 1
+    exit 2
 fi
 MAIN_DIR="$1"
 WORKTREE_DIR="$2"
@@ -83,10 +82,8 @@ for cache in .mypy_cache .testmondata; do
     src="${MAIN_DIR}/${cache}"
     dst="${WORKTREE_DIR}/${cache}"
     case "$cache" in
-        # The pre-commit run on a main checkout with no baseline selects every
-        # test and builds one.
-        .testmondata) populate="python SPHarness/scripts/verify.py --commit" ;;
-        *)            populate="python SPHarness/scripts/verify.py --full" ;;
+        .testmondata) populate="python scripts/quality_gate.py --seed-testmon" ;;
+        *)            populate="bash scripts/project/verify.sh check" ;;
     esac
     if [ -e "$src" ]; then
         # A destination left by an interrupted setup may be truncated: start

@@ -64,12 +64,6 @@ def _working_directory_is_temporary(
 
 
 @pytest.fixture(autouse=True)
-def _nothing_handed_down(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A gate run under ``verify.py`` gets its base from it (``change_set.BASE_ENV``, QS-580): no test reads it."""
-    monkeypatch.delenv("HARNESS_GATE_BASE", raising=False)
-
-
-@pytest.fixture(autouse=True)
 def _add_harness_scripts_to_syspath() -> Iterator[None]:
     """Make the ``SPHarness/scripts`` modules importable as top-level."""
     added = False
@@ -334,6 +328,12 @@ def write_step(directory: Path, relative: str, body: str = "#!/bin/sh\nexit 0\n"
     path.write_text(body, encoding="utf-8")
     path.chmod(mode)
     return path
+
+
+def write_brick(tree: Path, name: str, body: str) -> Path:
+    """Write the project's brick ``<tree>/scripts/project/<name>`` (QS-616): ``body``, with no first line and no
+    executable bit, since the harness runs it with ``bash``; return its path."""
+    return write_step(tree, f"scripts/project/{name}", f"{body}\n", mode=0o644)
 
 
 # ---------------------------------------------------------------------------

@@ -2,9 +2,10 @@
 
 What is specific to this project, as opposed to the generic pipeline,
 is read from a settings file (QS-514). Read this when you change where
-the task worktrees go, the prefix of the task names, the base branch of
-the tasks, the project's verification commands, the project's own
-steps of the worktree setup and of the release, or add a setting.
+the task worktrees go, the prefix of the task names or the base branch
+of the tasks, or add a setting. The project's checks, tests and steps
+are not settings but scripts at fixed places:
+[project-scripts.md](project-scripts.md).
 The one reader is `SPHarness/scripts/project_settings.py`.
 
 ## The two files
@@ -16,16 +17,14 @@ The one reader is `SPHarness/scripts/project_settings.py`.
 
 Both are optional. Each is a JSON object, read as UTF-8 (a byte order
 mark is accepted). A key of the local file replaces the same key of the
-tracked file — `worktrees_dir`, not `project_prefix`, `base_branch`,
-`project_terms`, `verify`, `worktree_step` nor `release_step`, which the
-local file may not hold (below); a key the pipeline does not know is
-ignored.
+tracked file — `worktrees_dir`, not `project_prefix`, `base_branch` nor
+`project_terms`, which the local file may not hold (below); a key the
+pipeline does not know is ignored.
 
 Where a setting is read depends on what the read is for. A check of a
 tree's own files against the setting — the ratchet on the project's
-traces (`project_terms`, `project_prefix`, the baseline), the prefix
-guard (`project_prefix`) and the verification of a tree (`verify`,
-which says how to verify it) — reads the files of the tree it checks: a
+traces (`project_terms`, `project_prefix`, the baseline) and the prefix
+guard (`project_prefix`) — reads the files of the tree it checks: a
 PR that changes the setting is checked with its own value, locally as
 in CI. Every other read — naming a task, finding
 its story, its base, where its worktree goes, the gate's lane check and
@@ -215,9 +214,9 @@ label says where it went. A failure of any of these calls is a
 suggestion is printed only for a merge into the setting's base, the
 branch `release.py` ships, whose diff holds a path that a release ships,
 as `is_shipped` of `targets.py` says (QS-579 D3, QS-612): a PR that
-changes only the product's tests or docs brings none. It does not depend on a `release_step` being set:
-a project with none that follows it gets the release's refusal, which
-says what to set.
+changes only the product's tests or docs brings none. It does not depend
+on the project having a `release.sh`: a project with none that follows it
+gets the release's refusal, which names the file to write.
 
 ### The protected branches
 
@@ -281,44 +280,6 @@ traces"). The list itself is the project's: read it in
   PR (delete `.sph/traces-baseline.json`, then run
   `python SPHarness/scripts/project_traces.py --lower`), and name in the commit
   message the files whose count rose.
-
-## `verify`
-
-The project's verification commands (QS-580): the contract between the
-harness and the project's own gate. The agents, the harness's scripts
-and CI call one entry point, `SPHarness/scripts/verify.py`, which runs these
-commands ([quality-gate.md](quality-gate.md), "The contract").
-
-- **The value**: a JSON object; its known keys each hold a command, a
-  non-empty JSON array of non-empty strings (an argv, not a shell line);
-  other keys are ignored:
-  - `quick` — the quick run; `verify.py --quick <paths>` appends the
-    test paths;
-  - `commit` — the pre-commit run, which `verify.py --commit` runs after
-    the harness's lane check and doc drift;
-  - `full` — the full run, `verify.py --full`;
-  - `after_merge` — optional: run in the main checkout after a merge,
-    `verify.py --after-merge <worktree>` appending the merged task's
-    worktree; the finish reports its last output line. Absent, the step
-    prints nothing and does nothing.
-- **`python`**: a command whose first element is exactly `python` runs
-  under the interpreter that runs `verify.py`; any other runs as given.
-  Commands run from the root of the tree; their exit code is
-  `verify.py`'s.
-- **Where it is read**: in the tracked `.sph/settings.json` only — the
-  key is **refused in `.sph/settings.local.json`**, with an error that
-  names that file — of **the tree `verify.py` checks**, the repository
-  of its own checkout (a worktree, the main checkout, CI's checkout),
-  not the main checkout: it says how to verify this tree, so a PR that
-  changes its commands is checked with its own.
-- **Errors**: a run whose key is absent, or a value that is not such an
-  array, stops `verify.py` with exit 2 and a message that names the file
-  and the key (`verify.quick`).
-
-This installation's value names its gate, `scripts/quality_gate.py`
-(`--quick`, `--impacted`, no argument, `--after-merge`): read it in
-`.sph/settings.json`, and the gate's part of the rules in
-[project-rules.md](../../docs/workflow/project-rules.md) "The quality gate".
 
 ## `worktrees_dir`
 
@@ -464,66 +425,13 @@ reported from the documentation and the changelog.
 A directory on a volume that is not mounted makes every worktree under
 it look gone to the sweep, which then removes their sessions.
 
-## The project's steps
-
-The pipeline runs the generic part of two jobs; the project gives its
-own part as an executable file, its *step*, named in its settings
-(QS-579). With no step, the pipeline's part runs alone.
-
-- **The keys**: `worktree_step` (the worktree setup) and `release_step`
-  (the release). Each is a path relative to the repository root that
-  stays inside it once normalized, naming a regular, executable file of
-  the main checkout; the harness names no interpreter, so the file may be
-  in any language. A key is a fact of the project: it is read from the
-  tracked `.sph/settings.json` of the main checkout only, and **refused
-  in `.sph/settings.local.json`**. A bad value, or the key in the local
-  file, is `bad project settings`, the detail naming the file and the
-  problem. This installation's steps are `scripts/worktree-step.sh` and
-  `scripts/release-step.py`.
-- **The worktree step** runs as `<step> <main checkout> <worktree>`,
-  both absolute, from the worktree, once, right after `git worktree add`
-  on a new or rebuilt worktree, before the HEAD check and the push;
-  not on a worktree already set up. `setup_task.py` reads the key (a bad
-  value stops a setup that needs a worktree before anything is created,
-  exit 2; a branch-only setup does not read it) and hands the step's
-  absolute path to `SPHarness/scripts/worktree-setup.sh` as its fourth argument.
-  The step's output goes to the script's stderr. A step that exits
-  non-zero fails the setup (`Worktree setup failed`, the detail holding
-  `Error: the project's worktree step failed (exit <code>): <step>`):
-  nothing is pushed, the worktree is removed with whatever the step left
-  in it, its branch kept, and the next setup creates the worktree again
-  and runs the step again. A worktree that cannot be removed is said on
-  stderr, with the command to remove it. Before the step, with or
-  without one, the script links the worktree's `.sph/venv` to the main
-  checkout's, the harness's environment
-  ([quality-gate.md](quality-gate.md), "The harness's environment"), and
-  says so on stderr; when the main checkout has none, it says the
-  environment is missing, with the setup command, and goes on. Without a
-  step, nothing else of the main checkout is linked or copied into the
-  worktree.
-- **The release step** runs as `<step> <version>` (`YYYY.MM.DD.N`, the
-  tag without its `v`) from the main checkout, in the real run only, on
-  a clean tree; it leaves the project's version change in the working
-  tree. `release.py` captures its output, stages everything it changed
-  (`git add --all`) and commits it when there is something, then pushes
-  the base and the tag. A step that exits non-zero, or cannot start, is
-  `{"error": "the release step failed", "detail", "tag", "state"}`,
-  exit 1, with no commit and no tag. A project with no `release_step`
-  cannot release: both runs stop before the pull with
-  `{"error": "no release step", "detail"}`, exit 1, the detail naming
-  the key and the file. Settings that cannot give the prefix, the base
-  or the step stop both runs there too, as every script stops (exit 2,
-  `bad project settings`).
-
 ## Adding a setting
 
 Add the key to `project_settings.py` with its own check, so that the
 error names the file — `worktrees_dir` is checked in `load`,
 `project_prefix` in `project_prefix()`, `base_branch` in
-`base_branch()`, `project_terms` in `project_terms()`, `verify` in
-`verify_command()`, `worktree_step` and `release_step` in `step()` — and
-say which file may hold it: both by default, the tracked one only for a
-fact of the project (`project_prefix`, `base_branch`, `project_terms`,
-`verify`, `worktree_step`, `release_step`). Add it to this doc, and to the shipped file when it
-has a value to ship. A key every reader ignores today is ignored, not
+`base_branch()`, `project_terms` in `project_terms()` — and say which
+file may hold it: both by default, the tracked one only for a fact of
+the project (`project_prefix`, `base_branch`, `project_terms`). Add it to
+this doc, and to the shipped file when it has a value to ship. A key every reader ignores today is ignored, not
 refused: a newer key in a file does not break an older checkout.

@@ -649,7 +649,8 @@ quiet-solar/
 │   │   └── const.py                   # ⚠ PROTECTED
 │   └── utils/                         # test helpers (energy_validation, scenario_builders)
 │
-├── scripts/quality_gate.py            # the quality gate, run through SPHarness/scripts/verify.py
+├── scripts/quality_gate.py            # the quality gate: lint, types, tests, coverage
+├── scripts/project/                   # what the dev pipeline calls: checks and tests, worktree, after-merge, release
 ├── SPHarness/                         # the dev pipeline: scripts (verify, context, ...), docs, agent templates, tests
 └── .claude/                           # agent definitions + slash commands
 ```

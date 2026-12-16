@@ -9,11 +9,10 @@ worktree's copy (which may be at an older commit):
 - ``.sph/settings.json``, tracked;
 - ``.sph/settings.local.json``, ignored by git: a key it holds replaces
   the same key of the tracked file — but ``project_prefix``, which it
-  may not hold, nor ``base_branch``, nor ``project_terms``, nor
-  ``verify``, nor the steps.
+  may not hold, nor ``base_branch``, nor ``project_terms``.
 
 Each is a JSON object, read as UTF-8 (a byte order mark is accepted). A
-key the pipeline does not know is ignored. Seven keys are read:
+key the pipeline does not know is ignored. Four keys are read:
 
 - ``worktrees_dir``: the directory in which the worktree of issue
   ``<N>`` is the task's branch name. Every ``{project}`` in it is
@@ -33,17 +32,6 @@ key the pipeline does not know is ignored. Seven keys are read:
 - ``project_terms``: the words that name the project, whose traces the
   ratchet ``project_traces.py`` counts in the pipeline's files; read by
   :func:`project_terms` from the tracked file only, ``[]`` when absent.
-- ``verify``: the project's verification commands, which
-  ``SPHarness/scripts/verify.py`` runs: an object whose keys ``quick``,
-  ``commit``, ``full`` and ``after_merge`` each hold a command, a
-  non-empty list of non-empty strings; read by :func:`verify_command`
-  from the tracked file only, of the tree that ``verify.py`` checks (its
-  own checkout), like the ratchet.
-- ``worktree_step`` and ``release_step``: the project's own steps of the
-  worktree setup and of the release (QS-579), each the path, relative to
-  the repository root, of an executable file of the main checkout; read
-  by :func:`worktree_step` and :func:`release_step` from the tracked file
-  only, ``None`` when absent.
 
 The lookup of a directory's main checkout (:func:`main_checkout_of`)
 lives here too; ``utils.py`` re-exports it. The user's doc is
@@ -139,37 +127,6 @@ def project_terms(main: str | Path, prefix_in: Callable[[str], str | None] | Non
     """
     terms = _tracked_only(main, "project_terms", lambda value: _terms_problem(value, prefix_in))
     return [] if terms is None else list(terms)
-
-
-VERIFY_KEYS = ("quick", "commit", "full", "after_merge")
-
-
-def verify_command(root: str | Path, key: str) -> list[str] | None:
-    """The command of the run ``key`` (one of :data:`VERIFY_KEYS`) in the setting ``verify`` of the tracked file
-    of the tree ``root``; ``None`` when the setting or the key is absent. Runs no git command.
-
-    Raises :class:`SettingsError` as :func:`project_prefix` does: starting
-    with the tracked file's path then the key (``verify`` or
-    ``verify.<key>``) when ``verify`` is not a JSON object or one of its
-    known keys is not a non-empty list of non-empty strings — the other keys
-    are ignored; with the local file's path when it holds ``verify``.
-    """
-    value = _tracked_only(root, "verify", _verify_problem)
-    if value is None or value.get(key) is None:
-        return None
-    return list(value[key])
-
-
-def _verify_problem(value: object) -> str | None:
-    if not isinstance(value, dict):
-        return f"verify must be a JSON object, not {json.dumps(value)}"
-    for key in VERIFY_KEYS:
-        if key not in value:
-            continue
-        command = value[key]
-        if not (isinstance(command, list) and command and all(isinstance(a, str) and a for a in command)):
-            return f"verify.{key} must be a command, a non-empty list of non-empty strings, not {json.dumps(command)}"
-    return None
 
 
 def _terms_problem(value: object, prefix_in: Callable[[str], str | None] | None) -> str | None:
@@ -287,50 +244,6 @@ def base_branch(main: str | Path, also: Callable[[str], str | None] | None = Non
 
     value = _tracked_only(main, "base_branch", problem)
     return DEFAULT_BASE_BRANCH if value is None else value
-
-
-def worktree_step(main: str | Path) -> Path | None:
-    """The absolute path of the project's worktree step under the main checkout ``main``, ``None`` when the
-    tracked file names none (QS-579); raises :class:`SettingsError` as :func:`step` does."""
-    return step(main, "worktree_step")
-
-
-def release_step(main: str | Path) -> Path | None:
-    """The absolute path of the project's release step under the main checkout ``main``, ``None`` when the
-    tracked file names none (QS-579); raises :class:`SettingsError` as :func:`step` does."""
-    return step(main, "release_step")
-
-
-def step(main: str | Path, key: str) -> Path | None:
-    """The project's step ``key`` of the tracked file of the main checkout ``main``: its absolute path, ``None``
-    when absent. Runs no git command.
-
-    The value is a path relative to ``main`` that stays inside it once
-    normalized, naming a regular file that is executable. Raises
-    :class:`SettingsError` as :func:`project_prefix` does, starting with
-    the tracked file's path on a bad value, with the local file's path
-    when it holds the key.
-    """
-    root = Path(os.path.abspath(main))
-    value = _tracked_only(root, key, lambda found: _step_problem(root, key, found))
-    return None if value is None else Path(os.path.normpath(root / value))
-
-
-def _step_problem(root: Path, key: str, value: object) -> str | None:
-    if not _is_path(value):
-        return f"{key} must be a non-empty string that a path can hold, not {json.dumps(value)}"
-    assert isinstance(value, str)  # _is_path checked it
-    if os.path.isabs(value):
-        return f"{key} must be relative to the repository root, not {value}"
-    normalized = os.path.normpath(value)
-    if normalized == ".." or normalized.startswith(".." + os.sep):
-        return f"{key}: {value} leaves the repository"
-    path = root / normalized
-    if normalized == "." or not path.is_file():
-        return f"{key}: {value} is not a regular file of the main checkout"
-    if not os.access(path, os.X_OK):
-        return f"{key}: {value} is not executable"
-    return None
 
 
 def _read(path: Path) -> dict[str, Any]:
@@ -469,11 +382,11 @@ def unignored_problem(main: str | Path, directory: Path, probe: str) -> str | No
     git_dir = os.path.join(root, ".git")
     inside = None
     for ancestor in _ancestors(where):
-        if _same(ancestor, git_dir):
+        if same_file(ancestor, git_dir):
             return (
                 f"the worktrees directory {directory} is inside the main checkout's .git: choose another worktrees_dir"
             )
-        if _same(ancestor, root):
+        if same_file(ancestor, root):
             inside = ancestor
             break
     if inside is None:
@@ -561,8 +474,9 @@ def _ancestors(path: str) -> list[str]:
     return found
 
 
-def _same(path: str, other: str) -> bool:
-    """``path`` and ``other`` are the same existing directory; ``False`` when either cannot be looked at."""
+def same_file(path: str | Path, other: str | Path) -> bool:
+    """``path`` and ``other`` are the same existing file or directory, a link followed and another letter case
+    recognized where the volume ignores it; ``False`` when either cannot be looked at."""
     try:
         return os.path.samefile(path, other)
     except OSError:

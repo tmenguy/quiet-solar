@@ -1,7 +1,7 @@
 #!/bin/bash
 # Creates a git worktree for parallel story/bugfix development.
 #
-# Usage: bash SPHarness/scripts/worktree-setup.sh <branch> <worktrees_dir> <base> [<step>]
+# Usage: bash SPHarness/scripts/worktree-setup.sh <branch> <worktrees_dir> <base>
 # Result: <worktrees_dir>/<branch>/ on the branch <branch>, ready for development
 #
 # <branch> is the task branch, built by the caller (setup_task.py, from
@@ -16,13 +16,13 @@
 # origin/<base>. The caller (setup_task.py) has checked that it exists on
 # origin; the script only checks that it is a branch name.
 #
-# <step>, optional, is the project's worktree step (QS-579): the absolute path
-# of an executable file, which the caller resolves from the setting
-# worktree_step. The script runs `<step> <main checkout> <worktree>` in a new
-# or rebuilt worktree; without it, nothing of the main checkout is linked or
-# copied into the worktree but the harness's environment (QS-589): before the
-# step, the worktree's .sph/venv is linked to the main checkout's when that
-# exists (SPHarness/scripts/harness_env.py holds the rule).
+# In a new or rebuilt worktree, the script links the worktree's .sph/venv to the
+# main checkout's when that exists (QS-589; SPHarness/scripts/harness_env.py holds
+# the rule), then runs the project's brick, the main checkout's
+# scripts/project/worktree.sh, when there is one (QS-616;
+# SPHarness/docs/project-scripts.md): what else a worktree takes from the main
+# checkout is the project's. The brick gets this script's environment, which
+# setup_task.py gives without the harness's.
 
 set -euo pipefail
 
@@ -70,8 +70,8 @@ _sph_visible_content() {
     { find "$1" -mindepth 1 -maxdepth 1 "${args[@]}" -print 2>/dev/null || [ $? -eq 141 ]; } | head -5
 }
 
-USAGE="Usage: $0 <branch> <worktrees_dir> <base> [<step>]"
-if [ $# -ne 3 ] && [ $# -ne 4 ]; then
+USAGE="Usage: $0 <branch> <worktrees_dir> <base>"
+if [ $# -ne 3 ]; then
     echo "$USAGE"
     exit 1
 fi
@@ -91,25 +91,6 @@ if [ -z "$3" ] || [ "$(git check-ref-format --branch "$3" 2>/dev/null || true)" 
     exit 1
 fi
 BASE="$3"
-
-# QS-579: the step, when given, is an absolute path to an executable file.
-STEP=""
-if [ $# -eq 4 ]; then
-    case "$4" in
-        /*) ;;
-        *)
-            echo "$USAGE"
-            echo "Error: the worktree step must be an absolute path, got '$4'"
-            exit 1
-            ;;
-    esac
-    if [ ! -f "$4" ] || [ ! -x "$4" ]; then
-        echo "$USAGE"
-        echo "Error: the worktree step '$4' is not an executable file"
-        exit 1
-    fi
-    STEP="$4"
-fi
 
 # QS-514: the directory is resolved by the caller; trailing slashes removed.
 case "$2" in
@@ -460,7 +441,7 @@ fi
 
 # QS-589 D3: one harness environment per repository, the main checkout's
 # .sph/venv; a new or rebuilt worktree gets a link to it, before the project's
-# step. Without it, the setup says so (the hooks would say it at every call)
+# brick. Without it, the setup says so (the hooks would say it at every call)
 # and goes on.
 HARNESS_VENV="${MAIN_DIR}/.sph/venv"
 if [ -d "$HARNESS_VENV" ]; then
@@ -473,29 +454,30 @@ else
     echo "the harness's environment is missing: ${HARNESS_VENV}/bin/python — run: python3 SPHarness/scripts/harness_env.py --setup" >&2
 fi
 
-# QS-579: the project's own worktree step, when the caller gives one. It runs
+# QS-616: the project's own brick, when the main checkout has one. It runs
 # once, in the worktree, on a new or rebuilt worktree only (the early return
 # above keeps one already set up), before the HEAD check and the push. Its
 # output goes to stderr, which setup_task.py shows on a failure, and keeps the
 # lines it parses on stdout. A failure removes the worktree this run created,
-# whatever the step left in it, and keeps its branch (review F-001, F-002): the
+# whatever the brick left in it, and keeps its branch (review F-001, F-002): the
 # early return would keep a worktree whose branch already tracks
 # origin/<branch>, and the cleanliness check would refuse one holding a file
-# the step wrote; the next setup creates it again and runs the step again.
-if [ -n "$STEP" ]; then
-    echo "Running the project's worktree step: ${STEP}"
+# the brick wrote; the next setup creates it again and runs the brick again.
+BRICK="${MAIN_DIR}/scripts/project/worktree.sh"
+if [ -e "$BRICK" ] || [ -L "$BRICK" ]; then
+    echo "Running the project's worktree step: ${BRICK}"
     set +e
-    (cd "$WORKTREE_DIR" && "$STEP" "$MAIN_DIR" "$WORKTREE_DIR") 1>&2
-    STEP_RC=$?
+    (cd "$WORKTREE_DIR" && bash "$BRICK" "$MAIN_DIR" "$WORKTREE_DIR") 1>&2
+    BRICK_RC=$?
     set -e
-    if [ "$STEP_RC" -ne 0 ]; then
+    if [ "$BRICK_RC" -ne 0 ]; then
         if ! git -C "$MAIN_DIR" worktree remove --force "$WORKTREE_DIR" >&2; then
             {
                 echo "Warning: could not remove the worktree ${WORKTREE_DIR}; remove it before the next setup:"
                 echo "  git worktree remove --force --force ${WORKTREE_DIR}"
             } >&2
         fi
-        echo "Error: the project's worktree step failed (exit ${STEP_RC}): ${STEP}" >&2
+        echo "Error: the project's worktree step failed (exit ${BRICK_RC}): ${BRICK}" >&2
         exit 1
     fi
 fi

@@ -1,26 +1,30 @@
 #!/usr/bin/env python3
 """What a task branch changes, against which base: the harness's one answer.
 
-The lane check, the doc-drift check and the project's gate all ask the
-same two questions — which branch is this task diffed against, and which
-paths does it change — and read the answers here:
+The lane check, the doc-drift check, the selection of the harness's tests
+and the pre-commit run (``verify.py --commit``, which hands the answer to
+the project's bricks) all ask the same two questions — which branch is this
+task diffed against, and which paths does it change — and read the answers
+here:
 
-- :func:`gate_base`: ``$GITHUB_BASE_REF`` (CI on a PR), else the base
-  ``verify.py --commit`` hands to its command (:data:`BASE_ENV`), else the
-  ``base:`` label of the task's issue, else the project's setting
-  ``base_branch``; resolved once per process.
+- :func:`gate_base`: ``$GITHUB_BASE_REF`` (CI on a PR), else the ``base:``
+  label of the task's issue, else the project's setting ``base_branch``;
+  resolved once per process.
 - :func:`base_ladder`: ``origin/<base>``, then ``<base>``, then the
   upstream's merge-base — the first that shares history with ``HEAD``. No
-  fetch: a caller that wants a fresh ``origin/<base>`` fetches first.
+  fetch.
+- :func:`fetched_base`: the ladder after a fetch of ``origin/<base>``, which
+  is remembered for ten minutes.
 - :func:`paths`: every path the branch changes against its merge-base with
   the base, or ``None`` when git cannot say.
+- :func:`fetched_changes`: the merge-base and the paths together, after the
+  fetch: what the pre-commit run reads, once.
 - :func:`task_issue` and :func:`issue_labels`: the task's issue, from its
   branch, and its labels — read once per process, and kept for ten minutes
   in ``.lane_check_cache`` when they hold a complete lane declaration
   (never in CI).
 
-A project's own gate may import this module; this module never imports the
-project's gate. Standard library only, with its siblings
+No project file imports this module, and it imports none. Standard library only, with its siblings
 ``project_settings``, ``task_base``, ``task_names`` and ``targets``: CI
 runs it on a bare interpreter.
 """
@@ -29,10 +33,12 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import NamedTuple
 
 import project_settings  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
@@ -50,9 +56,11 @@ LABEL_CACHE_TTL_S = 600.0
 # pre-commit run. A timeout is exit 124, read as "the labels could not be read".
 GH_TIMEOUT_S = 10.0
 
-# The base `verify.py --commit` resolved, handed to the project's command it runs: that process takes it rather
-# than reading the issue's labels a second time.
-BASE_ENV = "HARNESS_GATE_BASE"
+# Bound on the fetch of the base: a dead or slow remote leaves a stale base and a warning, never a run that hangs.
+FETCH_TIMEOUT_S = 15.0
+# How long a fetch of the base is remembered. Safe: a stale base is older, so the change set is a superset of the
+# fresh one. A failed fetch is not remembered.
+FETCH_TTL_S = 600.0
 
 # The truthy spellings CI providers use for `CI`, and GitHub Actions' own `GITHUB_ACTIONS`.
 _CI_TRUTHY = ("1", "true", "yes", "on", "y", "t")
@@ -69,7 +77,7 @@ def run(cmd: list[str], timeout: float | None = None, cwd: str | None = None) ->
 
     A timeout is exit 124 (its partial output kept, the stderr naming the
     timeout), a missing executable exit 127: callers read return codes,
-    never exceptions. The project's gate runs its commands through it too.
+    never exceptions.
     """
     try:
         return subprocess.run(
@@ -205,15 +213,13 @@ def gate_base() -> str:
 
 
 def resolve_gate_base() -> str:
-    """``$GITHUB_BASE_REF`` when set and not empty (CI on a PR); else :data:`BASE_ENV` when set and not empty
-    (the base of the ``verify.py --commit`` that runs this process); else the ``base:`` label of the issue of a task
+    """``$GITHUB_BASE_REF`` when set and not empty (CI on a PR); else the ``base:`` label of the issue of a task
     branch; else the project's setting ``base_branch`` — on a branch that is no task's, with no ``base:`` label,
     or, with a warning, when the task's names or labels cannot be read or hold two or an invalid ``base:`` label;
     else, with a warning, when the setting cannot be read, the default base."""
-    for variable in ("GITHUB_BASE_REF", BASE_ENV):
-        handed = os.environ.get(variable, "").strip()
-        if handed:
-            return handed
+    pr_base = os.environ.get("GITHUB_BASE_REF", "").strip()
+    if pr_base:
+        return pr_base
     labelled, problem = None, None
     main = project_settings.main_checkout_of(REPO_ROOT)
     try:
@@ -271,13 +277,135 @@ def base_ladder(warn: bool = True) -> str | None:
     return None
 
 
-def paths(*, untracked: bool) -> list[str] | None:
-    """Every path this branch changes against its merge-base with the base, sorted; ``None`` when git cannot say.
+def _fetch_head_field(base: str) -> str:
+    """How ``FETCH_HEAD``'s last field starts for a fetched branch: ``branch '<name>' of <remote url>``, after the
+    sha and an optional ``not-for-merge`` flag, tab-separated."""
+    return f"branch '{base}' of "
 
-    ``untracked=True`` adds the untracked files: the pre-commit run judges
-    what the next commit may hold. The lane check and CI's doc-drift check
-    ask without them: a local scratch file must not earn a verdict CI, which
-    sees tracked files only, would not give.
+
+def _normalize_remote_url(url: str) -> str:
+    """``url`` as ``FETCH_HEAD`` spells it: git drops the user (``git@host:…``, ``https://user:password@host/…``)
+    and a trailing ``.git`` there, ``git remote get-url`` keeps them."""
+    trimmed = re.sub(r"^([a-z0-9+.-]+://)?[^/@]*@", r"\1", url.strip().rstrip("/"))
+    return trimmed[: -len(".git")] if trimmed.endswith(".git") else trimmed
+
+
+def _fetch_head_records_origin_base(marker: Path) -> bool:
+    """True when ``FETCH_HEAD`` records a fetch that brought **origin's** base down.
+
+    It records the last fetch of *anything*: ``gh pr checkout <n>``, ``git
+    fetch origin <other>``, an editor fetching tags. And of any remote: in a
+    fork's clone, ``git fetch upstream <base>`` leaves ``origin/<base>`` as
+    stale as it was, so the URL is compared too. The base flagged
+    ``not-for-merge`` counts: the ref came down. Any failure is ``False``,
+    which fetches.
+
+    (The base ref's own file says nothing: after a clone it is packed, and
+    git does not rewrite it when a fetch finds no new commit.)
+    """
+    remote = run(["git", "remote", "get-url", "origin"])
+    if remote.returncode != 0:
+        return False
+    origin_url = _normalize_remote_url(remote.stdout)
+    if not origin_url:
+        return False
+    wanted = _fetch_head_field(gate_base())
+    try:
+        content = marker.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    for line in content.splitlines():
+        field = line.split("\t")[-1].strip()
+        if field.startswith(wanted) and _normalize_remote_url(field[len(wanted) :]) == origin_url:
+            return True
+    return False
+
+
+def _fetch_head_age() -> float | None:
+    """The seconds since ``origin/<base>`` was last fetched; ``None``, which fetches, when unknown.
+
+    Git names the marker: a linked worktree has its own. Unknown too: an
+    empty marker (a failed fetch bumps its time and truncates it: taken for
+    fresh, it would silence the warning for ten minutes), a marker of
+    another fetch (:func:`_fetch_head_records_origin_base`), and a time in
+    the future (a clock that moved).
+    """
+    probe = run(["git", "rev-parse", "--git-path", "FETCH_HEAD"])
+    raw = probe.stdout.strip()
+    if probe.returncode != 0 or not raw:
+        return None
+    marker = REPO_ROOT / raw
+    try:
+        stat = marker.stat()
+    except OSError:
+        return None
+    if stat.st_size == 0 or not _fetch_head_records_origin_base(marker):
+        return None
+    age = time.time() - stat.st_mtime
+    return age if age >= 0 else None
+
+
+def _fetch() -> None:
+    """``git fetch origin <base>``, bounded; a failure warns: the base may be stale, and the next run tries again."""
+    base = gate_base()
+    if run(["git", "fetch", "origin", base], timeout=FETCH_TIMEOUT_S).returncode != 0:
+        emit("base", f"warning: `git fetch origin {base}` failed/timed out — diff base may be stale vs CI")
+
+
+def fetched_base() -> str | None:
+    """:func:`base_ladder` after a fetch of ``origin/<base>``, so that the local change set is CI's.
+
+    A fetch less than :data:`FETCH_TTL_S` old is not made again, unless
+    nothing resolves: a skipped fetch is never the reason to give up.
+    """
+    age = _fetch_head_age()
+    skipped = age is not None and age < FETCH_TTL_S
+    if skipped:
+        assert age is not None
+        ago = f"{int(age)}s" if age < 60 else f"{int(age // 60)}m"
+        emit("base", f"fetch skipped (origin/{gate_base()} fetched {ago} ago)")
+    else:
+        _fetch()
+    base = base_ladder()
+    if base is None and skipped:
+        _fetch()
+        base = base_ladder(warn=False)  # the first walk said what it skips
+    if base is not None:
+        emit("base", f"diff base: {base}")
+    return base
+
+
+class Changes(NamedTuple):
+    """What the branch changes: ``base``, the full id of the merge-base of ``HEAD`` and the task's base, and
+    ``paths``, sorted (:func:`paths`)."""
+
+    base: str
+    paths: list[str]
+
+
+def fetched_changes() -> Changes | None:
+    """The change set of the pre-commit run, untracked files included, after the fetch (:func:`fetched_base`);
+    ``None`` when no base resolves or git fails."""
+    base = fetched_base()
+    return None if base is None else _changes_since(base, untracked=True)
+
+
+def paths() -> list[str] | None:
+    """Every tracked path this branch changes against its merge-base with the base (:func:`base_ladder`), sorted;
+    ``None`` when git cannot say. The listings are :func:`_changes_since`'s.
+
+    For the lane check and CI's doc-drift check: a local scratch file must
+    not earn a verdict CI, which sees tracked files only, would not give.
+    The pre-commit run, which judges what the next commit may hold, adds the
+    untracked files (:func:`fetched_changes`).
+    """
+    base = base_ladder(warn=False)
+    changes = None if base is None else _changes_since(base, untracked=False)
+    return None if changes is None else changes.paths
+
+
+def _changes_since(base: str, *, untracked: bool) -> Changes | None:
+    """The merge-base of ``HEAD`` and the ref ``base``, and every path changed since; ``None`` when git cannot say.
 
     **A union of listings, all scoped to the merge-base**, as no single git
     diff covers the committed range and the working state:
@@ -287,8 +415,8 @@ def paths(*, untracked: bool) -> list[str] | None:
        a file changed in a commit and restored in the working tree stays;
     3. ``git diff --cached <merge-base>`` — the index: a file staged then
        restored in the working tree is what the next commit lands;
-    4. ``git ls-files --others --exclude-standard`` — the untracked files, on
-       request.
+    4. ``git ls-files --others --exclude-standard`` — the untracked files, when
+       ``untracked``.
 
     Scoped to the merge-base, not to the base's tip: the base's own commits
     since the fork stay out.
@@ -296,12 +424,8 @@ def paths(*, untracked: bool) -> list[str] | None:
     **NUL-delimited** (``-z``): ``core.quotePath`` would C-quote a non-ASCII
     path, and a path may hold a newline. Fields are not stripped.
     **``--no-renames``**: a moved file lists both its sides.
-    **Fail-closed**: any git failure, or no base, gives ``None``, never a
-    shorter list.
+    **Fail-closed**: any git failure gives ``None``, never a shorter list.
     """
-    base = base_ladder(warn=False)
-    if base is None:
-        return None
     found = run(["git", "merge-base", base, "HEAD"])
     merge_base = found.stdout.strip()
     if found.returncode != 0 or not merge_base:
@@ -319,4 +443,4 @@ def paths(*, untracked: bool) -> list[str] | None:
         if listing.returncode != 0:
             return None
         changed.update(field for field in listing.stdout.split("\0") if field)
-    return sorted(changed)
+    return Changes(merge_base, sorted(changed))

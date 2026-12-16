@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 
 from SPHarness.tests._sample import SAMPLE_NAMES
-from SPHarness.tests.conftest import write_settings, write_step
+from SPHarness.tests.conftest import write_settings
 
 
 def _ps() -> Any:
@@ -851,149 +851,16 @@ def test_names_that_only_hold_head_stay_valid(value: str) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# The setting verify: the project's verification commands, read by verify.py
+# QS-616 — the settings the bricks replaced
 # --------------------------------------------------------------------------- #
 
-_VERIFY = {
-    "quick": ["python", "run.py", "--quick"],
-    "commit": ["python", "run.py", "--commit"],
-    "full": ["make", "check"],
-}
 
-
-def test_a_verify_command_is_read_from_the_tracked_file(main: Path) -> None:
-    write_settings(main, {"verify": _VERIFY})
-    assert _ps().verify_command(main, "quick") == ["python", "run.py", "--quick"]
-    assert _ps().verify_command(main, "full") == ["make", "check"]
-
-
-@pytest.mark.parametrize("settings", [None, {}, {"verify": {}}, {"verify": {"quick": ["x"]}}])
-def test_an_absent_verify_command_is_none(main: Path, settings: dict[str, Any] | None) -> None:
-    if settings is not None:
-        write_settings(main, settings)
-    assert _ps().verify_command(main, "after_merge") is None
-
-
-def test_an_unknown_verify_key_is_ignored(main: Path) -> None:
-    write_settings(main, {"verify": {**_VERIFY, "lint": 3}})
-    assert _ps().verify_command(main, "commit") == ["python", "run.py", "--commit"]
-
-
-@pytest.mark.parametrize(
-    ("value", "key"),
-    [
-        ([], "verify"),
-        ("python x", "verify"),
-        ({"quick": "python x"}, "verify.quick"),
-        ({"quick": []}, "verify.quick"),
-        ({"commit": [""]}, "verify.commit"),
-        ({"full": ["python", 3]}, "verify.full"),
-        ({"after_merge": None}, "verify.after_merge"),
-    ],
-)
-def test_a_bad_verify_value_names_the_file_and_the_key(main: Path, value: Any, key: str) -> None:
+def test_a_file_that_still_holds_a_replaced_key_is_accepted(main: Path) -> None:
+    """``verify``, ``worktree_step`` and ``release_step`` are read no more: ignored, like any unknown key, in both
+    files."""
     ps = _ps()
-    path = write_settings(main, {"verify": value})
-    with pytest.raises(ps.SettingsError) as exc:
-        ps.verify_command(main, "quick")
-    assert str(exc.value).startswith(f"{path}: {key} ")
-
-
-def test_verify_in_the_local_file_is_refused(main: Path) -> None:
-    ps = _ps()
-    write_settings(main, {"verify": _VERIFY})
-    local = write_settings(main, {"verify": _VERIFY}, name="settings.local.json")
-    with pytest.raises(ps.SettingsError) as exc:
-        ps.verify_command(main, "quick")
-    assert str(exc.value).startswith(f"{local}: verify cannot be set here")
-
-
-# --------------------------------------------------------------------------- #
-# QS-579 AC-1 — the project's steps: worktree_step and release_step
-# --------------------------------------------------------------------------- #
-
-STEP_KEYS = ("worktree_step", "release_step")
-
-
-def _step(main: Path, relative: str = "scripts/step.sh", mode: int = 0o755) -> Path:
-    return write_step(main, relative, mode=mode)
-
-
-@pytest.mark.parametrize("key", STEP_KEYS)
-def test_no_file_or_no_key_gives_no_step(main: Path, key: str) -> None:
-    reader = getattr(_ps(), key)
-    assert reader(main) is None
-    write_settings(main, {"base_branch": "trunk"})
-    assert reader(main) is None
-
-
-@pytest.mark.parametrize("key", STEP_KEYS)
-@pytest.mark.parametrize("value", ["scripts/step.sh", "./scripts/step.sh", "scripts/../scripts/step.sh"])
-def test_a_valid_step_is_its_absolute_path(main: Path, key: str, value: str) -> None:
-    step = _step(main)
-    write_settings(main, {key: value})
-    found = getattr(_ps(), key)(main)
-    assert found == step
-    assert found.is_absolute()
-
-
-@pytest.mark.parametrize("key", STEP_KEYS)
-def test_a_relative_main_gives_an_absolute_step(main: Path, key: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    step = _step(main)
-    write_settings(main, {key: "scripts/step.sh"})
-    monkeypatch.chdir(main.parent)
-    assert getattr(_ps(), key)(Path(main.name)) == step
-
-
-@pytest.mark.parametrize("key", STEP_KEYS)
-@pytest.mark.parametrize(
-    ("value", "what"),
-    [
-        (None, "must be a non-empty string"),
-        (3, "must be a non-empty string"),
-        (["scripts/step.sh"], "must be a non-empty string"),
-        ("", "must be a non-empty string"),
-        ("a\0b", "must be a non-empty string"),
-        ("\ud800", "must be a non-empty string"),
-        ("<abs>", "must be relative to the repository root"),
-        ("../step.sh", "leaves the repository"),
-        ("scripts/../../step.sh", "leaves the repository"),
-        (".", "is not a regular file"),
-        ("scripts/missing.sh", "is not a regular file"),
-        ("scripts", "is not a regular file"),
-        ("scripts/plain.sh", "is not executable"),
-    ],
-)
-def test_a_bad_step_names_the_tracked_file(main: Path, key: str, value: Any, what: str) -> None:
-    ps = _ps()
-    step = _step(main)
-    _step(main, "scripts/plain.sh", 0o644)
-    path = write_settings(main, {key: str(step) if value == "<abs>" else value})
-    with pytest.raises(ps.SettingsError) as exc:
-        getattr(ps, key)(main)
-    assert str(exc.value).startswith(f"{path}: {key}"), exc.value
-    assert what in str(exc.value)
-
-
-@pytest.mark.parametrize("key", STEP_KEYS)
-@pytest.mark.parametrize("value", ["scripts/step.sh", None])
-@pytest.mark.parametrize("tracked", [False, True])
-def test_a_step_in_the_local_file_names_it(main: Path, key: str, value: Any, tracked: bool) -> None:
-    ps = _ps()
-    _step(main)
-    if tracked:
-        write_settings(main, {key: "scripts/step.sh"})
-    path = write_settings(main, {key: value}, "settings.local.json")
-    with pytest.raises(ps.SettingsError) as exc:
-        getattr(ps, key)(main)
-    assert str(exc.value).startswith(str(path))
-    assert ".sph/settings.json" in str(exc.value)
-
-
-@pytest.mark.parametrize("key", STEP_KEYS)
-def test_an_unusable_tracked_file_stops_the_step(main: Path, key: str) -> None:
-    ps = _ps()
-    path = write_settings(main, "not json")
-    with pytest.raises(ps.SettingsError) as exc:
-        getattr(ps, key)(main)
-    assert str(exc.value).startswith(str(path))
+    old = {"verify": "anything", "worktree_step": 3, "release_step": "../gone.sh"}
+    write_settings(main, {"project_prefix": "SMP", "base_branch": "trunk", **old})
+    write_settings(main, old, "settings.local.json")
+    assert (ps.project_prefix(main), ps.base_branch(main)) == ("SMP", "trunk")
+    assert ps.worktrees_dir(main) == ps.default_worktrees_dir(main)

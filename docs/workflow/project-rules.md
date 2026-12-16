@@ -42,39 +42,42 @@ The method's rule:
 The method's rule:
 [SPHarness/docs/rules.md](../../SPHarness/docs/rules.md) "The quality gate".
 
-`scripts/quality_gate.py` is the gate, behind the contract: the setting
-`verify` of `.sph/settings.json` names its runs, and the agents run them
-through `SPHarness/scripts/verify.py`. Two environments, each built once
-per machine in the main checkout, and both by `bash setenv.sh`:
+`scripts/quality_gate.py` is the gate. The agents run it through
+`SPHarness/scripts/verify.py`, which calls the bricks of
+`scripts/project/`
+([project-scripts.md](../../SPHarness/docs/project-scripts.md)):
+`verify.sh` maps each verb to a mode of the gate. The gate imports and
+starts nothing of the harness's. Two environments, each built once per
+machine in the main checkout:
 
 - `venv`, the product's (`requirements.txt`, `requirements_test.txt`):
-  the gate and its tools run on it. Use it (`venv/bin/python`, or
-  `source venv/bin/activate`); a worktree gets a link to it from the
-  worktree step.
+  the gate and its tools run on it. `bash setenv.sh` builds it. Use it
+  (`venv/bin/python`, or `source venv/bin/activate`); a worktree gets a
+  link to it from `scripts/project/worktree.sh`.
 - `.sph/venv`, the harness's (`SPHarness/scripts/requirements.txt`): its
   hooks, doc drift, every run of the harness tests (quick, pre-commit and
   full), the renders and the finish run on it. Build or update it with
-  `python3 SPHarness/scripts/harness_env.py --setup`; a worktree gets a
+  `python3 SPHarness/scripts/harness_env.py --setup` (the setup of a first
+  task builds it when it is missing); a worktree gets a
   link to it ([quality-gate.md](../../SPHarness/docs/quality-gate.md),
   "The harness's environment").
 
 ```bash
 python SPHarness/scripts/verify.py --quick tests/test_solver.py   # iterate on known tests (the gate's --quick)
-python SPHarness/scripts/verify.py --commit                       # before every commit (the lane check, doc drift, then --impacted)
-python SPHarness/scripts/verify.py --full                         # only when the user asks (the gate's no-argument run)
+python SPHarness/scripts/verify.py --commit                       # before every commit (the gate's --check, then --impacted)
+python SPHarness/scripts/verify.py --full                         # only when the user asks (the gate's --check, then --test-all)
 pytest tests/test_solver.py::test_name -v                         # one test, to debug it
 ```
 
 - `--quick <paths>` runs the named test files, directories or node ids,
-  without coverage or lint. It is the TDD loop. A `SPHarness/tests` path
-  goes to the harness's own run, `verify.py --harness-tests <paths>`.
+  without coverage or lint. It is the TDD loop. The harness runs the
+  `SPHarness/tests` paths itself.
 - `--commit` is the pre-commit run: the harness's lane check and doc
-  drift, then the gate's `--impacted`. `--impacted` runs the tests the
-  change set can affect, requires 100% coverage of the changed lines,
-  and runs every side check the change set calls for (ruff, mypy,
-  translations), then hands the change set to the harness's run of its
-  tests (`verify.py --harness-tests --changed`). A failed lane check, doc-drift,
-  ruff, mypy or translations check stops the run before any test.
+  drift, then the gate's `--check` (ruff, mypy and translations, when the
+  change set calls for them). A failed one stops the run before any test.
+  Then the gate's `--impacted` — the tests the change set can affect, 100%
+  coverage of the changed lines — and the harness's tests for the change
+  set.
 - `--full` is everything CI checks, on the whole tree; it takes 10 to 15
   minutes. CI runs it on every PR and is the authority on whole-repo
   coverage.
@@ -88,8 +91,8 @@ pytest tests/test_solver.py::test_name -v                         # one test, to
   parallelism and settings.
 
 When `--commit` fails, its output names the failing check and the
-command that reproduces it. Exit 3 means the test tooling is missing:
-`pip install -r requirements_test.txt`. Details:
+command that reproduces it. `could not run` on its last line means a tool
+is missing: `pip install -r requirements_test.txt`. Details:
 [project-quality-gate.md](project-quality-gate.md), the gate's page; the
 contract and the harness's checks:
 [SPHarness/docs/quality-gate.md](../../SPHarness/docs/quality-gate.md).

@@ -26,11 +26,10 @@ checks, before ``git fetch``. A tracked file that cannot give the prefix,
 or the key ``project_prefix`` in the local file, stops every setup there
 with exit 2 (``bad project settings``). Otherwise bad settings never stop
 a branch-only setup (``--no-worktree``): it does not check the worktrees
-directory, and its sweep falls back on the default one. A setup that
-needs a worktree reads the setting ``worktree_step`` (QS-579) right after
-the worktrees directory, with the same stop; it hands the step to
-``worktree-setup.sh``, which runs it in a new or rebuilt worktree. A
-branch-only setup does not read it. The worktree is
+directory, and its sweep falls back on the default one. In a new or
+rebuilt worktree, ``worktree-setup.sh`` runs the project's brick
+``worktree.sh`` (``bricks.py``); it runs in the environment this script
+gives it, without the harness's. The worktree is
 ``<prefix>_<N>`` in the
 directory the settings give, unless git already lists one for branch
 ``<prefix>_<N>`` in a directory of that name: that one is kept, wherever it is,
@@ -101,6 +100,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import bricks  # type: ignore[import-not-found]
 import create_issue  # type: ignore[import-not-found]
 import harness_env  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
@@ -244,16 +244,6 @@ def check_worktrees_dir(main_dir: Path) -> Path:
         output_json({"error": "worktrees directory not usable", "detail": problem})
         sys.exit(2)
     return directory
-
-
-def check_worktree_step(main_dir: Path) -> Path | None:
-    """The project's worktree step the settings of ``main_dir`` name (QS-579), ``None`` when none; called before
-    anything is created. Stops with exit 2 (``bad project settings``, the stop ``task_names.stop`` prints) when
-    the setting cannot be used."""
-    try:
-        return project_settings.worktree_step(main_dir)
-    except project_settings.SettingsError as exc:
-        raise task_names.stop(exc) from None
 
 
 def check_creatable(directory: Path) -> None:
@@ -580,7 +570,6 @@ def main() -> None:
     names: task_names.TaskNames | None = None
     setting: str | None = None
     worktrees: Path | None = None
-    step: Path | None = None
     if not args.no_worktree or args.new:
         main_dir = get_main_worktree()
         names = task_names.require_names(main=main_dir)
@@ -589,7 +578,6 @@ def main() -> None:
     if not args.no_worktree:
         assert main_dir is not None
         worktrees = check_worktrees_dir(main_dir)
-        step = check_worktree_step(main_dir)
 
     header: list[str] = []
     base: str | None = None
@@ -664,10 +652,11 @@ def main() -> None:
         worktree_absent = not _holds_git(work)
         setup_script = main_dir / "SPHarness" / "scripts" / "worktree-setup.sh"
         result = subprocess.run(
-            ["bash", str(setup_script), branch, str(work.parent), base, *([] if step is None else [str(step)])],
+            ["bash", str(setup_script), branch, str(work.parent), base],
             capture_output=True,
             text=True,
             cwd=str(main_dir),
+            env=bricks.environment(main_dir),
         )
         if result.returncode != 0:
             fresh = worktree_absent or _worktree_rebuilt(result.stdout)

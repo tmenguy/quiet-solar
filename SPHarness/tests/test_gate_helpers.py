@@ -1,4 +1,4 @@
-"""``gate_helpers``: the import resolver and pytest's failing ids, shared by a project's gate and these tests."""
+"""``gate_helpers``: the import resolver."""
 
 from __future__ import annotations
 
@@ -20,22 +20,6 @@ def _from(source: str) -> ast.ImportFrom:
     node = ast.parse(source).body[0]
     assert isinstance(node, ast.ImportFrom)
     return node
-
-
-def test_failed_id_lines_reads_the_short_summary_only(helpers: Any) -> None:
-    out = [
-        "ERROR    module:file.py:12 a log record\n",
-        "FAILED before the summary\n",
-        "=========== short test summary info ===========\n",
-        "FAILED SPHarness/tests/test_a.py::test_x - assert 1 == 2\n",
-        "something else\n",
-        "ERROR SPHarness/tests/test_b.py - ImportError\n",
-    ]
-    assert helpers.failed_id_lines(out) == [
-        "FAILED SPHarness/tests/test_a.py::test_x - assert 1 == 2",
-        "ERROR SPHarness/tests/test_b.py - ImportError",
-    ]
-    assert helpers.failed_id_lines(["FAILED x\n"]) == []
 
 
 def test_import_base_of_an_absolute_import(helpers: Any, tmp_path: Path) -> None:

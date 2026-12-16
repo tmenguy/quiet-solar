@@ -1,0 +1,424 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "7339d12ce1a7c65d06abff936e685a6271663728",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "3639722944305e0426a003698f99006190773aba",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "scripts/quality_gate.py:1126",
+      "title": "A check that really failed exits 2 when another tool is missing",
+      "note": "Breaks the contract 'a test or a check that fails is always 1' (story, 'Its exit code'): _failure_code (line 220) looks only at which modules are missing, never at which check failed. Return 2 only when every failed check lacks its own tool; translations needs neither ruff nor mypy.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/quality_gate.py:1126",
+      "reproduces_when": "a venv with ruff but no mypy, and a changed Python file with a ruff violation (or an outdated translations/en.json): verify.sh check exits 2 instead of 1",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/quality_gate.py:1121-1125 (exit 1 as soon as a failed check needs no tool or has its tool; 2 only when every failed check lacks its own)"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "scripts/project/after_merge.sh:14",
+      "title": "after_merge.sh and release.sh exit 127, not 2, when there is no Python",
+      "note": "Breaks the contract '2 is for a missing tool', which holds for every brick; verify.sh:29-32 has the guard and these two do not. The effect is small: the finish only warns, and the release is refused with nothing committed.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/project/after_merge.sh:14",
+      "reproduces_when": "a main checkout with no venv/ and only python3 on PATH: the exec of `python` in after_merge.sh:14 or release.sh:12 exits 127",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/brick-python.sh:10-13 (exit 2 with no Python), sourced by scripts/project/after_merge.sh:10, scripts/project/release.sh:8 and scripts/project/verify.sh:26"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "scripts/quality_gate.py:936",
+      "title": "A missing pytest_cov makes --impacted exit 1 instead of 2",
+      "note": "Raised: the story's contract says 'Missing test tooling is exit 2 … for --impacted', and the probe leaves out pytest_cov, which the run needs. --test-all already probes it (line 2444).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/quality_gate.py:946",
+      "reproduces_when": "a venv with testmon and diff_cover but no pytest_cov, and a changed Python file: pytest rejects --cov (line 1395), and the run ends on 'FAIL (selected tests failed)', exit 1",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/quality_gate.py:937 (the probe of --impacted covers testmon, pytest_cov and diff_cover)"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/change_set.py:285",
+      "title": "The ten-minute memory of the fetch never applies when the origin URL holds a user",
+      "note": "The code strips only '/' and '.git', so the URLs differ if git drops the user part in FETCH_HEAD. It is known to do so, but nothing in the repo shows it: check it on a real SSH clone when fixing. The effect is a repeated fetch, never a wrong result. The comparison came unchanged from the gate, but D6 now makes every commit run depend on it.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/change_set.py:287",
+      "reproduces_when": "origin is git@github.com:owner/repo.git and verify.py --commit is run twice within ten minutes: the second run fetches again",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/change_set.py:289 (the user part is dropped), applied to both URLs compared at lines 309 and 319"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/change_set.py:391",
+      "title": "The parameter untracked of paths() has no production caller with True left",
+      "note": "Leftover: the value True of the parameter `untracked` of change_set.paths(). The two production callers left, lane_check.py:70 and verify.py:342, pass False; only SPHarness/tests/test_change_set.py passes True. The pre-commit run goes through fetched_changes(), so the docstring (lines 395-396) is out of date too. Drop the parameter and point those tests at fetched_changes() or _changes_since().",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/change_set.py:391",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/change_set.py:393 (paths() has no parameter left; callers lane_check.py:70 and verify.py:336)"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/verify.py:309",
+      "title": "Three private 'same directory' helpers in the harness",
+      "note": "Duplicates: verify.py:309 _same_file does exactly what project_settings.py:477 _same does (os.path.samefile, False on OSError). bricks.py:131 _same is a third copy, which differs only in its fallback on OSError. Make one public helper in project_settings.py; bricks.py keeps its fallback on top of it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/project_settings.py:477",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/project_settings.py:477 (one public same_file, used by verify.py:321 and 324 and bricks.py:129; the two other helpers are gone)"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/quality_gate.py:220",
+      "title": "_failure_code adds a fourth copy of the importable probe",
+      "note": "Duplicates: _failure_code's find_spec probe run by VENV_PYTHON (line 223) is the one of _has_xdist (236/251), _impacted_tooling_available (945-948) and _testmon_available (959-960). Extract _importable(*modules) -> bool and have all four call it; the fixes of C-1 and C-3 can use it.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/quality_gate.py:223",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/quality_gate.py:220 (_importable holds the only find_spec probe, called at lines 233, 249, 937 and 948)"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/bricks.py:69",
+      "title": "run() takes cwd and tree, which always hold the same directory",
+      "note": "Simpler: run(brick, *args, tree, variables=None, capture=False), with cwd=str(tree) and environment(tree) inside. The three production calls (verify.py:164, verify.py:267, release.py:119) pass the same directory twice, and the contract runs these bricks from the root of their tree. Only test_bricks.py:67 passes two different values.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/bricks.py:68",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/bricks.py:66-83 (run() takes tree only and uses it as cwd; callers verify.py:165 and 268, release.py:119)"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "scripts/quality_gate.py:2609",
+      "title": "A mistyped test path of --quick is reported as a failing test",
+      "note": "Raised: the contract keeps 2 for 'a missing tool or a wrong call', and a mistyped path is a wrong call in normal use. Choice: --quick refuses a path whose file part does not exist (parser.error, exit 2), next to the checks on empty and outside paths. Set aside: turning pytest's exit code 4 into 2, which would also catch an unknown node id but would report a conftest that cannot be imported, a real failure, as 'could not run'.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/quality_gate.py:2615",
+      "reproduces_when": "python SPHarness/scripts/verify.py --quick tests/nope_typo.py: the path is inside the repo, so lines 2585-2593 accept it, pytest finds nothing to run, and the exit code is 1 with 'rerun the failing tests'",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/quality_gate.py:2601-2602 (parser.error, exit 2, when the file part of a --quick path does not exist)"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory",
+  "followups": [
+    {
+      "keys": [
+        "D-1"
+      ],
+      "outcome": "dropped",
+      "reason": "not now (the user): no issue filed, the discovery stays in the story"
+    }
+  ]
+}

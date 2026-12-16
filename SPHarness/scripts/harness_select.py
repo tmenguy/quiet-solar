@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The harness tests a change set calls for: nothing, all of ``SPHarness/tests``, or some of its modules.
 
-``verify.py --harness-tests --changed`` runs what :func:`select` returns for
-the change set (``change_set.paths(untracked=True)``). The selection is
+``verify.py --commit`` runs what :func:`select` returns for its change set
+(``change_set.fetched_changes``). The selection is
 static: it reads the tree's ``SPHarness/scripts`` and ``SPHarness/tests`` with ``ast`` and
 runs nothing.
 

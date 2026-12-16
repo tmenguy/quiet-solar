@@ -204,16 +204,12 @@ def test_the_harness_tests_job_drops_its_credentials(harness: dict) -> None:
 
 
 # ---------------------------------------------------------------------------
-# The release's full run needs the harness's environment
+# The release checks the project, then the harness
 # ---------------------------------------------------------------------------
 
 
-def test_the_release_runs_the_full_run_of_the_contract() -> None:
-    job = _load("release.yml")["jobs"]["quality-gate"]
-    assert f"{_VERIFY} --full" in [run.strip() for run in _runs(job)]
-
-
-def test_the_release_builds_the_harness_environment_before_the_full_run() -> None:
-    """QS-589 AC-8: the full run's ``harness`` check calls ``verify.py --harness-tests``, on ``.sph/venv``."""
+def test_the_release_runs_the_bricks_then_the_harness_tests() -> None:
+    """QS-616 D14: the project's checks and tests by its brick; of the harness, its environment and its own tests."""
     runs = [run.strip() for run in _runs(_load("release.yml")["jobs"]["quality-gate"])]
-    assert runs.index(_SETUP) < runs.index(f"{_VERIFY} --full")
+    brick = "bash scripts/project/verify.sh"
+    assert runs[-4:] == [f"{brick} check", f"{brick} test-all", _SETUP, f"{_VERIFY} --harness-tests"]

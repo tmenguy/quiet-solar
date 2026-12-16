@@ -23,7 +23,7 @@ import pytest
 
 from SPHarness.tests._gitrepo import Repo, make_repo
 from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_IDENTITY, SAMPLE_NAMES, SAMPLE_PREFIX, SAMPLE_PRODUCT
-from SPHarness.tests.conftest import write_step
+from SPHarness.tests.conftest import write_brick
 
 BRANCH = SAMPLE_NAMES.branch(42)
 OTHER_BRANCH = SAMPLE_NAMES.branch(43)
@@ -525,23 +525,22 @@ def test_no_warning_on_a_branch_with_work_on_an_up_to_date_base(repo: Repo) -> N
 
 
 # --------------------------------------------------------------------------- #
-# QS-579 — the project's worktree step
+# QS-579, QS-616 AC-5 — the project's worktree brick
 # --------------------------------------------------------------------------- #
 
 
 def _recording_step(repo: Repo, status: int = 0, extra: str = "") -> tuple[Path, Path]:
-    """An executable step outside the clone: it appends to its log its directory, its arguments and the task
+    """The main checkout's brick ``worktree.sh``, neither tracked nor executable: it appends to its log its directory, its arguments and the task
     branches origin holds when it runs, runs ``extra``, prints a line on each stream, and exits ``status``."""
     log = repo.root / "step.log"
     body = (
-        "#!/bin/sh\n"
         f'printf "%s|%s|%s|%s\\n" "$PWD" "$1" "$2" "$(git ls-remote --heads origin | wc -l | tr -d " ")" >> "{log}"\n'
         f"{extra}\n"
         "echo 'the step says out'\n"
         "echo 'the step says err' >&2\n"
-        f"exit {status}\n"
+        f"exit {status}"
     )
-    return write_step(repo.root, f"steps/step-{status}.sh", body), log
+    return write_brick(repo.clone, "worktree.sh", body), log
 
 
 def _runs(log: Path) -> list[list[str]]:
@@ -551,8 +550,8 @@ def _runs(log: Path) -> list[list[str]]:
 def test_the_step_runs_once_in_the_worktree_before_the_push(repo: Repo) -> None:
     """AC-4: once, with the main checkout and the worktree, in the worktree, before the push; its output on the
     script's stderr."""
-    step, log = _recording_step(repo)
-    res = repo.setup(BRANCH, step=step)
+    _, log = _recording_step(repo)
+    res = repo.setup(BRANCH)
     assert res.returncode == 0, res.stdout + res.stderr
     wt = repo.worktrees / BRANCH
     main_dir = repo.git("worktree", "list", "--porcelain").stdout.splitlines()[0].removeprefix("worktree ")
@@ -569,9 +568,9 @@ def test_the_step_runs_once_in_the_worktree_before_the_push(repo: Repo) -> None:
 
 
 def test_the_step_does_not_run_on_a_worktree_already_set_up(repo: Repo) -> None:
-    step, log = _recording_step(repo)
-    assert repo.setup(BRANCH, step=step).returncode == 0
-    again = repo.setup(BRANCH, step=step)
+    _, log = _recording_step(repo)
+    assert repo.setup(BRANCH).returncode == 0
+    again = repo.setup(BRANCH)
     assert again.returncode == 0, again.stdout + again.stderr
     assert "already set up" in again.stdout
     assert len(_runs(log)) == 1
@@ -584,14 +583,14 @@ def test_a_failing_step_fails_the_setup_and_the_next_one_runs_it_again(repo: Rep
     ``origin/<branch>``, which the early return would otherwise keep; F-002: after a step that wrote a file git
     does not ignore, which the cleanliness check would otherwise refuse."""
     wt = repo.worktrees / BRANCH
-    passing, log = _recording_step(repo)
+    _, log = _recording_step(repo)
     if case == "tracked-branch":
-        assert repo.setup(BRANCH, step=passing).returncode == 0
+        assert repo.setup(BRANCH).returncode == 0
         shutil.rmtree(wt)
     extra = 'touch "$2/generated.txt"' if case == "unignored-file" else ""
     failing, _ = _recording_step(repo, status=3, extra=extra)
     tip = repo.git("rev-parse", BRANCH, check=False).stdout.strip()
-    res = repo.setup(BRANCH, step=failing)
+    res = repo.setup(BRANCH)
     assert res.returncode == 1, res.stdout + res.stderr
     assert f"Error: the project's worktree step failed (exit 3): {failing}" in res.stderr.splitlines()
     assert "the step says out" in res.stderr.splitlines()
@@ -602,7 +601,8 @@ def test_a_failing_step_fails_the_setup_and_the_next_one_runs_it_again(repo: Rep
         assert repo.git("rev-parse", BRANCH).stdout.strip() == tip
 
     runs = len(_runs(log))
-    again = repo.setup(BRANCH, step=passing)
+    _recording_step(repo)
+    again = repo.setup(BRANCH)
     assert again.returncode == 0, again.stdout + again.stderr
     assert "already set up" not in again.stdout
     assert len(_runs(log)) == runs + 1
@@ -615,30 +615,29 @@ def test_a_worktree_the_failed_step_cannot_remove_is_said(repo: Repo) -> None:
     """D4: when the worktree a failed step leaves cannot be removed (here a step that locks it), the script says so
     on stderr and still exits 1."""
     failing, _ = _recording_step(repo, status=3, extra='git -C "$2" worktree lock "$2"')
-    res = repo.setup(BRANCH, step=failing)
+    res = repo.setup(BRANCH)
     assert res.returncode == 1, res.stdout + res.stderr
     wt = repo.worktrees / BRANCH
     assert f"Warning: could not remove the worktree {wt}; remove it before the next setup:" in res.stderr
     assert f"Error: the project's worktree step failed (exit 3): {failing}" in res.stderr.splitlines()
 
 
-@pytest.mark.parametrize("case", ["relative", "missing", "not-executable", "a-directory", "empty"])
-def test_a_bad_step_is_a_usage_error(repo: Repo, case: str) -> None:
-    """AC-4: the fourth argument is an absolute path to an executable file; nothing is created otherwise."""
-    plain = write_step(repo.root, "plain.sh", mode=0o644)
-    step = {
-        "relative": "steps/step.sh",
-        "missing": str(repo.root / "missing.sh"),
-        "not-executable": str(plain),
-        "a-directory": str(repo.root),
-        "empty": "",
-    }[case]
-    res = repo.run(BRANCH, str(repo.worktrees), SAMPLE_BASE, step)
+def test_a_brick_that_is_no_file_fails_the_setup(repo: Repo) -> None:
+    """A dangling link is no "nothing to do": the project meant to have one."""
+    brick = repo.clone / "scripts" / "project" / "worktree.sh"
+    brick.parent.mkdir(parents=True)
+    brick.symlink_to(repo.root / "nowhere")
+    res = repo.setup(BRANCH)
     assert res.returncode == 1, res.stdout + res.stderr
-    assert res.stdout.startswith("Usage: "), res.stdout
-    assert "[<step>]" in res.stdout
+    assert f"step failed (exit 127): {brick}" in res.stderr
+
+
+def test_a_fourth_argument_is_a_usage_error(repo: Repo) -> None:
+    """QS-616: the script finds the brick by itself."""
+    res = repo.run(BRANCH, str(repo.worktrees), SAMPLE_BASE, "scripts/step.sh")
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert res.stdout.startswith("Usage: ") and res.stdout.rstrip().endswith("<branch> <worktrees_dir> <base>")
     assert not repo.worktrees.exists()
-    assert repo.git("worktree", "list", "--porcelain").stdout.count("worktree ") == 1
 
 
 # --------------------------------------------------------------------------- #
@@ -652,8 +651,8 @@ def test_the_harness_environment_is_linked_before_the_step(repo: Repo) -> None:
     venv = repo.clone / ".sph" / "venv"
     (venv / "bin").mkdir(parents=True)
     (venv / "bin" / "python").write_text("#!/bin/sh\nexit 0\n")
-    step, log = _recording_step(repo, extra='test -L "$2/.sph/venv" || exit 9')
-    res = repo.setup(BRANCH, step=step)
+    _, log = _recording_step(repo, extra='test -L "$2/.sph/venv" || exit 9')
+    res = repo.setup(BRANCH)
     assert res.returncode == 0, res.stdout + res.stderr
     link = repo.worktrees / BRANCH / ".sph" / "venv"
     assert link.is_symlink() and link.resolve() == venv.resolve()

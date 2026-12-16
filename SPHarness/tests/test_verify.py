@@ -1,52 +1,53 @@
-"""``verify.py``: the harness's one entry point to the project's verification (QS-580 AC-1, AC-2).
+"""``verify.py``: the harness's one entry point to verify a tree (QS-580, QS-616 AC-1 to AC-3).
 
-The project's commands are the setting ``verify`` of the tracked
-``.sph/settings.json`` of the tree ``verify.py`` checks. Here that tree is a
-directory of the test whose commands are a recorder: each records its argv,
-its working directory and its interpreter, and exits with the code its
-first argument names.
+The project's part is the brick ``scripts/project/verify.sh`` of the tree
+``verify.py`` checks. Here that tree is a directory of the test whose brick is
+a recorder: each call records its verb, its arguments, its directory and what
+it was handed, and exits with the code the test chose for the verb. The
+harness's tests are never started: their pytest is a fake, recorded in the
+same list, so that the list is the order of the run.
 """
 
 from __future__ import annotations
 
 import json
 import re
-import shlex
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
-from unittest.mock import patch
 
 import pytest
 
 from SPHarness.tests._paths import HARNESS_SCRIPTS
-from SPHarness.tests._sample import SAMPLE_NAMES, SAMPLE_SETTINGS, Sample
-from SPHarness.tests.conftest import harness_missing, write_harness_python, write_settings
+from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, Sample
+from SPHarness.tests.conftest import harness_missing, write_brick, write_harness_python
 
+# One JSON line per call; the changed paths are copied, since their file goes with the run.
 RECORDER = """\
-import json, os, pathlib, sys
-with open(pathlib.Path(__file__).parent / "calls.jsonl", "a", encoding="utf-8") as fh:
-    call = {"argv": sys.argv[1:], "cwd": os.getcwd(), "python": sys.executable}
-    fh.write(json.dumps(call) + "\\n")
-print("recorded " + " ".join(sys.argv[1:]))
-sys.exit(int(sys.argv[1]))
+{
+    printf '{"verb": "%s", "cwd": "%s", "base": "%s", "args": "' "$1" "$PWD" "${SPH_BASE-unset}"
+    shift
+    printf '%s|' "$@"
+    printf '", "listed": "%s"}\\n' "${SPH_CHANGED_FILES:+$(tr '\\n' '|' <"$SPH_CHANGED_FILES")}${SPH_CHANGED_FILES-unset}"
+} >>calls.jsonl
 """
 
 
 class Tree:
-    """The tree ``verify.py`` checks: its settings and the recorder its commands run."""
+    """The tree ``verify.py`` checks, its recording brick, and what ran."""
 
     def __init__(self, root: Path) -> None:
         self.root = root
-        (root / "record.py").write_text(RECORDER, encoding="utf-8")
 
-    def commands(self, **codes: int) -> dict[str, list[str]]:
-        """A ``verify`` value: each run named in ``codes`` records itself and exits with its code."""
-        return {key: ["python", "record.py", str(code), key] for key, code in codes.items()}
+    def brick(self, **codes: int) -> None:
+        """The brick ``verify.sh``; the verb ``<name>`` (``_`` for ``-``) exits with its code, 0 by default."""
+        cases = "".join(f"    {name.replace('_', '-')}) exit {code} ;;\n" for name, code in codes.items())
+        write_brick(self.root, "verify.sh", f'verb="$1"\n{RECORDER}case "$verb" in\n{cases}    *) exit 0 ;;\nesac')
 
-    def settings(self, verify: Any, **extra: Any) -> Path:
-        return write_settings(self.root, {**SAMPLE_SETTINGS, "verify": verify, **extra})
+    def record(self, **call: Any) -> None:
+        with open(self.root / "calls.jsonl", "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(call) + "\n")
 
     def calls(self) -> list[dict[str, Any]]:
         calls = self.root / "calls.jsonl"
@@ -54,22 +55,24 @@ class Tree:
             return []
         return [json.loads(line) for line in calls.read_text(encoding="utf-8").splitlines()]
 
-    def argvs(self) -> list[list[str]]:
-        return [call["argv"] for call in self.calls()]
+    def order(self) -> list[str]:
+        """The verbs, and ``harness`` for each run of the harness's tests."""
+        return [call["verb"] for call in self.calls()]
 
 
 @pytest.fixture
 def vf(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
-    """``verify``, checking the tree ``<tmp>/tree``, whose label cache is there, on no task branch."""
+    """``verify``, checking the tree ``<tmp>/tree``, whose label cache is there, on no task branch, with no base."""
     import change_set  # type: ignore[import-not-found]
     import verify  # type: ignore[import-not-found]
 
-    root = tmp_path / "tree"
+    root = tmp_path.resolve() / "tree"
     root.mkdir()
     monkeypatch.setattr(verify, "REPO_ROOT", root)
     monkeypatch.setattr(change_set, "REPO_ROOT", root)
     monkeypatch.setattr(change_set, "LABEL_CACHE_FILE", root / ".lane_check_cache")
     monkeypatch.setattr(change_set, "task_issue", lambda branch_override=None: None)
+    monkeypatch.setattr(change_set, "fetched_changes", lambda: None)
     monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
     return verify
 
@@ -77,93 +80,228 @@ def vf(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
 @pytest.fixture
 def tree(vf: Any) -> Tree:
     write_harness_python(vf.REPO_ROOT)  # QS-589: the tree's harness interpreter
-    return Tree(vf.REPO_ROOT)
+    tree = Tree(vf.REPO_ROOT)
+    tree.brick()
+    return tree
 
+
+class _Pytest:
+    """``subprocess.run`` with no real run of the harness's tests: their pytest is recorded and exits with ``code``,
+    the coverage report prints ``total`` and exits with ``total_code``; any other command runs."""
+
+    def __init__(self, tree: Tree, code: int = 0, total: str = "98.6000", total_code: int = 0) -> None:
+        self.tree = tree
+        self.code = code
+        self.total = total
+        self.total_code = total_code
+        self.calls: list[tuple[list[str], dict[str, Any]]] = []
+        self.real = subprocess.run
+
+    def __call__(self, cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[1:3] == ["-m", "coverage"]:
+            self.calls.append((cmd, kwargs))
+            return subprocess.CompletedProcess(cmd, self.total_code, stdout=self.total, stderr="no data")
+        if cmd[1:3] == ["-m", "pytest"]:
+            self.calls.append((cmd, kwargs))
+            self.tree.record(verb="harness")
+            return subprocess.CompletedProcess(cmd, self.code)
+        return self.real(cmd, **kwargs)
+
+    def cmds(self) -> list[list[str]]:
+        return [cmd for cmd, _ in self.calls]
+
+
+@pytest.fixture
+def fake_pytest(vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch) -> _Pytest:
+    """The harness's tests pass, with a figure in the band of the floor."""
+    _floor(tree)
+    run = _Pytest(tree)
+    monkeypatch.setattr(vf.subprocess, "run", run)
+    return run
+
+
+def _changes(vf: Any, monkeypatch: pytest.MonkeyPatch, *paths: str, base: str = "abc123") -> None:
+    """The change set of the pre-commit run."""
+    changes = vf.change_set.Changes(base, sorted(paths))
+    monkeypatch.setattr(vf.change_set, "fetched_changes", lambda: changes)
+
+
+def _last(capfd: pytest.CaptureFixture[str], count: int = 1) -> list[str]:
+    """The last ``count`` lines of stderr."""
+    return capfd.readouterr().err.splitlines()[-count:]
+
+
+RERUN = "[verify] rerun the failing tests: python SPHarness/scripts/verify.py --quick <paths>"
+# A change set that selects all of the harness's tests: they read a factory file that is not Python as text.
+ALL_HARNESS = "SPHarness/docs/x.md"
 
 # --------------------------------------------------------------------------- #
-# AC-1 — each mode runs its command
+# AC-1 — --quick
 # --------------------------------------------------------------------------- #
 
 
-@pytest.mark.parametrize("code", [0, 1, 3])
-def test_quick_runs_the_command_with_the_paths(vf: Any, tree: Tree, code: int) -> None:
-    tree.settings(tree.commands(quick=code))
-    assert vf.main(["--quick", "tests/a.py", "tests/b.py::t"]) == code
-    [call] = tree.calls()
-    assert call["argv"] == [str(code), "quick", "tests/a.py", "tests/b.py::t"]
-    assert Path(call["cwd"]) == tree.root
-    assert Path(call["python"]) == Path(sys.executable)
+def test_quick_runs_each_side_then_gives_the_verdict(
+    vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str]
+) -> None:
+    assert vf.main(["--quick", "SPHarness/tests/test_h.py", "tests/a b.py", "tests/b.py::t"]) == 0
+    assert tree.order() == ["test", "harness"]
+    call = tree.calls()[0]
+    assert (call["args"], call["cwd"]) == ("tests/a b.py|tests/b.py::t|", str(tree.root))
+    assert (call["base"], call["listed"]) == ("unset", "unset")
+    tests = ["SPHarness/tests/test_h.py", *SETTINGS, "--confcutdir=SPHarness/tests", "-n", "auto"]
+    assert fake_pytest.cmds() == [[_python(tree), "-m", "pytest", *tests]]  # not measured
+    assert _last(capfd) == ["[verify] PASS"]
 
 
-@pytest.mark.parametrize("code", [0, 2])
-def test_full_runs_the_command(vf: Any, tree: Tree, code: int) -> None:
-    tree.settings(tree.commands(full=code))
-    assert vf.main(["--full"]) == code
-    assert tree.argvs() == [[str(code), "full"]]
-
-
-def test_after_merge_runs_the_command_with_the_worktree(vf: Any, tree: Tree, tmp_path: Path) -> None:
-    tree.settings(tree.commands(after_merge=0))
-    assert vf.main(["--after-merge", str(tmp_path / "wt")]) == 0
-    assert tree.argvs() == [["0", "after_merge", str(tmp_path / "wt")]]
-
-
-def test_an_absent_after_merge_prints_nothing(vf: Any, tree: Tree, capfd: pytest.CaptureFixture[str]) -> None:
-    tree.settings(tree.commands(quick=0, commit=0, full=0))
-    assert vf.main(["--after-merge", "/somewhere"]) == 0
-    assert capfd.readouterr() == ("", "")
-    assert tree.calls() == []
-
-
-def test_a_command_that_is_not_python_runs_as_given(vf: Any, tree: Tree) -> None:
-    tree.settings({"full": [sys.executable, "record.py", "4", "as-given"]})
-    assert vf.main(["--full"]) == 4
-    assert tree.argvs() == [["4", "as-given"]]
-
-
-def test_a_missing_executable_is_exit_127(vf: Any, tree: Tree, capsys: pytest.CaptureFixture[str]) -> None:
-    tree.settings({"full": ["no-such-executable-anywhere", "x"]})
-    assert vf.main(["--full"]) == 127
-    assert "no-such-executable-anywhere" in capsys.readouterr().err
+@pytest.mark.parametrize(("path", "order"), [("tests/a.py", ["test"]), ("SPHarness/tests", ["harness"])])
+def test_quick_starts_nothing_for_a_side_with_no_path(
+    vf: Any, tree: Tree, fake_pytest: _Pytest, path: str, order: list[str]
+) -> None:
+    assert vf.main(["--quick", path]) == 0
+    assert tree.order() == order
 
 
 @pytest.mark.parametrize(
-    ("argv", "key"),
-    [(["--quick", "t"], "quick"), (["--commit"], "commit"), (["--full"], "full")],
+    ("project", "harness", "code", "what", "rerun"),
+    [
+        (1, 0, 1, "test", True),
+        (3, 0, 1, "test", True),
+        (2, 0, 2, "test could not run", False),
+        (0, 2, 1, "harness tests", False),
+        (2, 1, 1, "test could not run, harness tests", False),
+        (1, 5, 1, "test, harness tests", True),
+    ],
 )
-def test_an_absent_command_exits_2_naming_the_file_and_the_key(
-    vf: Any, tree: Tree, argv: list[str], key: str, capsys: pytest.CaptureFixture[str]
+def test_quick_says_what_failed(
+    vf: Any,
+    tree: Tree,
+    fake_pytest: _Pytest,
+    capfd: pytest.CaptureFixture[str],
+    project: int,
+    harness: int,
+    code: int,
+    what: str,
+    rerun: bool,
 ) -> None:
-    path = tree.settings({"after_merge": ["python", "record.py", "0"]})
-    with patch.object(vf.lane_check, "run", side_effect=AssertionError("no check before the settings are read")):
-        assert vf.main(argv) == 2
-    err = capsys.readouterr().err
-    assert str(path) in err and f"verify.{key}" in err
-    assert tree.calls() == []
+    """0, 1 and 2 are the brick's; any other code of it, and any red run of the harness's tests, is a failure. One
+    side never stops the other."""
+    tree.brick(test=project)
+    fake_pytest.code = harness
+    assert vf.main(["--quick", "tests/a.py", "SPHarness/tests/test_h.py"]) == code
+    assert tree.order() == ["test", "harness"]
+    assert _last(capfd, 2) == [*([RERUN] if rerun else []), f"[verify] FAIL ({what})"]
 
 
-def test_no_settings_file_exits_2_naming_the_file(vf: Any, tree: Tree, capsys: pytest.CaptureFixture[str]) -> None:
-    assert vf.main(["--full"]) == 2
-    err = capsys.readouterr().err
-    assert str(tree.root / ".sph" / "settings.json") in err and "verify.full" in err
-
-
-@pytest.mark.parametrize(("value", "key"), [("make", "verify"), ({"full": "make check"}, "verify.full")])
-def test_a_bad_value_exits_2_naming_the_file_and_the_key(
-    vf: Any, tree: Tree, value: Any, key: str, capsys: pytest.CaptureFixture[str]
+def test_quick_without_the_harness_environment_could_not_run(
+    vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str]
 ) -> None:
-    path = tree.settings(value)
-    assert vf.main(["--full"]) == 2
-    err = capsys.readouterr().err
-    assert str(path) in err and key in err
+    Path(_python(tree)).unlink()
+    assert vf.main(["--quick", "tests/a.py", "SPHarness/tests/test_h.py"]) == 2
+    assert tree.order() == ["test"]
+    assert _last(capfd, 2) == [harness_missing(tree.root), "[verify] FAIL (harness tests could not run)"]
 
 
-def test_verify_in_the_local_file_exits_2_naming_it(vf: Any, tree: Tree, capsys: pytest.CaptureFixture[str]) -> None:
-    tree.settings(tree.commands(full=0))
-    local = write_settings(tree.root, {"verify": tree.commands(full=0)}, name="settings.local.json")
-    assert vf.main(["--full"]) == 2
-    assert f"{local}: verify cannot be set here" in capsys.readouterr().err
-    assert tree.calls() == []
+# --------------------------------------------------------------------------- #
+# AC-1 — --full
+# --------------------------------------------------------------------------- #
+
+
+def test_full_runs_everything_in_order(
+    vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str]
+) -> None:
+    assert vf.main(["--full"]) == 0
+    assert tree.order() == ["check", "test-all", "harness"]
+    assert "--cov=SPHarness/scripts" in fake_pytest.cmds()[0]
+    assert _last(capfd) == ["[verify] PASS"]
+
+
+def test_full_hands_no_change_set(vf: Any, tree: Tree, fake_pytest: _Pytest, monkeypatch: pytest.MonkeyPatch) -> None:
+    """D9: nothing to choose the checks by, even when the caller has the variables."""
+    monkeypatch.setenv("SPH_BASE", "theirs")
+    monkeypatch.setenv("SPH_CHANGED_FILES", "/theirs")
+    monkeypatch.setattr(vf.change_set, "fetched_changes", lambda: pytest.fail("no change set in the full run"))
+    assert vf.main(["--full"]) == 0
+    assert {(call["base"], call["listed"]) for call in tree.calls() if call["verb"] != "harness"} == {
+        ("unset", "unset")
+    }
+
+
+def test_a_failed_test_run_does_not_stop_the_harness_tests(
+    vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str]
+) -> None:
+    tree.brick(test_all=1)
+    _floor(tree, "[run]\n")
+    assert vf.main(["--full"]) == 1
+    assert tree.order() == ["check", "test-all"]  # the floor is read before the harness's run
+    assert _last(capfd, 2) == [RERUN, "[verify] FAIL (test-all, harness tests could not run)"]
+
+
+@pytest.mark.parametrize("mode", ["--commit", "--full"])
+@pytest.mark.parametrize(("brick", "code", "what"), [(1, 1, "check"), (4, 1, "check"), (2, 2, "check could not run")])
+def test_a_failed_check_stops_before_any_test(
+    vf: Any,
+    tree: Tree,
+    fake_pytest: _Pytest,
+    capfd: pytest.CaptureFixture[str],
+    mode: str,
+    brick: int,
+    code: int,
+    what: str,
+) -> None:
+    tree.brick(check=brick)
+    assert vf.main([mode]) == code
+    assert tree.order() == ["check"]
+    assert _last(capfd) == [f"[verify] FAIL ({what}; no test was run)"]
+
+
+# --------------------------------------------------------------------------- #
+# AC-1 — no verify.sh, --after-merge, the usage
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize(
+    ("argv", "last"),
+    [
+        (["--quick", "tests/a.py"], "[verify] FAIL (test could not run)"),
+        (["--commit"], "[verify] FAIL (check could not run; no test was run)"),
+        (["--full"], "[verify] FAIL (check could not run; no test was run)"),
+    ],
+    ids=["quick", "commit", "full"],
+)
+def test_without_the_brick_the_error_names_it(
+    vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str], argv: list[str], last: str
+) -> None:
+    brick = tree.root / "scripts" / "project" / "verify.sh"
+    brick.unlink()
+    assert vf.main(argv) == 2
+    error, verdict = _last(capfd, 2)
+    assert error.startswith(f"error: {brick} does not exist")
+    assert verdict == last
+
+
+def test_a_shell_that_cannot_start_could_not_run(
+    vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    write_brick(tree.root, "after_merge.sh", "exit 0")
+    monkeypatch.setenv("PATH", str(tree.root))
+    assert vf.main(["--quick", "tests/a.py"]) == 2
+    assert "verify.sh could not be started" in capfd.readouterr().err
+    assert vf.main(["--after-merge", "/wt"]) == 2
+    assert "after_merge.sh could not be started" in capfd.readouterr().err
+
+
+@pytest.mark.parametrize("code", [0, 1, 7])
+def test_after_merge_runs_the_brick_with_the_worktree(
+    vf: Any, tree: Tree, tmp_path: Path, capfd: pytest.CaptureFixture[str], code: int
+) -> None:
+    write_brick(tree.root, "after_merge.sh", f'echo "$PWD $# $1"; exit {code}')
+    assert vf.main(["--after-merge", str(tmp_path / "w t")]) == code
+    assert capfd.readouterr() == (f"{tree.root} 1 {tmp_path / 'w t'}\n", "")
+
+
+def test_an_absent_after_merge_prints_nothing(vf: Any, tree: Tree, capfd: pytest.CaptureFixture[str]) -> None:
+    assert vf.main(["--after-merge", "/somewhere"]) == 0
+    assert capfd.readouterr() == ("", "")
 
 
 @pytest.mark.parametrize(
@@ -176,11 +314,16 @@ def test_verify_in_the_local_file_exits_2_naming_it(vf: Any, tree: Tree, capsys:
         ["--commit", "--branch", "x"],
         ["--after-merge"],
         ["--nope"],
+        ["--harness-tests", "SPHarness/tests/test_a.py"],
+        ["--harness-tests", "--changed"],
+        ["--harness-tests", "--branch", "x"],
+        ["--harness-tests", "--full"],
     ],
     ids=lambda argv: " ".join(argv) or "no-mode",
 )
-def test_usage_errors_exit_2(vf: Any, tree: Tree, argv: list[str], capsys: pytest.CaptureFixture[str]) -> None:
-    tree.settings(tree.commands(quick=0, commit=0, full=0))
+def test_usage_errors_exit_2(
+    vf: Any, tree: Tree, fake_pytest: _Pytest, argv: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
     with pytest.raises(SystemExit) as exc:
         vf.main(argv)
     assert exc.value.code == 2
@@ -190,21 +333,22 @@ def test_usage_errors_exit_2(vf: Any, tree: Tree, argv: list[str], capsys: pytes
 
 @pytest.mark.parametrize("path", ["", "/etc/passwd", "../outside"])
 def test_quick_refuses_a_path_outside_the_tree(vf: Any, tree: Tree, path: str) -> None:
-    tree.settings(tree.commands(quick=0))
     with pytest.raises(SystemExit) as exc:
         vf.main(["--quick", path])
     assert exc.value.code == 2
     assert tree.calls() == []
 
 
-def test_the_settings_are_the_checked_trees_own(vf: Any, sample: Sample, sample_worktree: Path) -> None:
-    """D6: a worktree's commands are its own tracked file's, not the main checkout's."""
-    Tree(sample.main).settings(Tree(sample.main).commands(full=1))
+def test_the_brick_is_the_checked_trees_own(
+    vf: Any, sample: Sample, sample_worktree: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """QS-580 D6: a worktree is checked by its own brick, not by the main checkout's."""
+    Tree(sample.main).brick(test=1)
     wt = Tree(sample_worktree)
-    wt.settings(wt.commands(full=0))
-    vf.REPO_ROOT = sample_worktree
-    assert vf.main(["--full"]) == 0
-    assert wt.argvs() == [["0", "full"]]
+    wt.brick(test=0)
+    monkeypatch.setattr(vf, "REPO_ROOT", sample_worktree)
+    assert vf.main(["--quick", "tests/a.py"]) == 0
+    assert wt.order() == ["test"]
     assert Tree(sample.main).calls() == []
 
 
@@ -221,7 +365,86 @@ def test_verify_loads_on_a_bare_interpreter() -> None:
 
 
 # --------------------------------------------------------------------------- #
-# AC-2 — the pre-commit run: the lane check, doc drift, then the project's command
+# AC-2 — which side a path of --quick goes to
+# --------------------------------------------------------------------------- #
+
+
+@pytest.fixture
+def sides(vf: Any, tree: Tree) -> Any:
+    """``_split``, on a tree that holds both sides' tests."""
+    for directory in ("tests", "SPHarness/tests", "SPHarness/scripts"):
+        (tree.root / directory).mkdir(parents=True, exist_ok=True)
+    return vf._split
+
+
+@pytest.mark.parametrize(
+    ("paths", "project", "harness"),
+    [
+        (["tests/test_a.py"], ["tests/test_a.py"], []),
+        (["SPHarness/tests/test_b.py"], [], ["SPHarness/tests/test_b.py"]),
+        (["SPHarness/tests/test_b.py::test_c[a/b]"], [], ["SPHarness/tests/test_b.py::test_c[a/b]"]),
+        (["tests/test_a.py::test_x[SPHarness/tests]"], ["tests/test_a.py::test_x[SPHarness/tests]"], []),
+        (["SPHarness/tests"], [], ["SPHarness/tests"]),
+        (["SPHarness/tests/"], [], ["SPHarness/tests/"]),
+        (["tests"], ["tests"], []),
+        (["."], ["."], ["SPHarness/tests"]),
+        (["SPHarness"], [], ["SPHarness/tests"]),
+        (["SPHarness/scripts"], ["SPHarness/scripts"], []),
+        (["SPHarness/testsuite.py"], ["SPHarness/testsuite.py"], []),
+        (["tests/../SPHarness/tests/test_b.py"], [], ["tests/../SPHarness/tests/test_b.py"]),
+        ([".", "SPHarness", "tests", "tests"], [".", "tests"], ["SPHarness/tests"]),
+        (
+            ["SPHarness/tests/test_b.py", "tests/test_a.py", "SPHarness/tests/test_a.py"],
+            ["tests/test_a.py"],
+            ["SPHarness/tests/test_b.py", "SPHarness/tests/test_a.py"],
+        ),
+    ],
+)
+def test_the_split(sides: Any, paths: list[str], project: list[str], harness: list[str]) -> None:
+    assert sides(paths) == (project, harness)
+
+
+def test_absolute_paths_split_alike(sides: Any, tree: Tree) -> None:
+    root, tests = str(tree.root), str(tree.root / "SPHarness" / "tests")
+    assert sides([root]) == ([root], [tests])
+    assert sides([f"{tests}/test_b.py::t"]) == ([], [f"{tests}/test_b.py::t"])
+
+
+@pytest.mark.parametrize(
+    ("target", "given", "project", "harness"),
+    [
+        ("SPHarness/tests", "link/test_b.py::t", [], ["SPHarness/tests/test_b.py::t"]),
+        ("SPHarness/tests", "link", [], ["SPHarness/tests"]),
+        ("SPHarness", "link", [], ["SPHarness/tests"]),
+        ("SPHarness", "link/tests/test_b.py", [], ["SPHarness/tests/test_b.py"]),
+        (".", "link", ["."], ["SPHarness/tests"]),
+        (".", "link/SPHarness/tests", [], ["SPHarness/tests"]),
+        ("tests", "link", ["link"], []),
+    ],
+)
+def test_a_link_goes_where_it_leads(
+    sides: Any, tree: Tree, target: str, given: str, project: list[str], harness: list[str]
+) -> None:
+    """QS-547 review F-006: pytest matches ``--ignore`` and its conftest cut-off by spelling, so the canonical path is
+    handed over, absolute."""
+    (tree.root / "link").symlink_to(tree.root / target)
+
+    def absolute(paths: list[str]) -> list[str]:
+        return [path if path == "link" else str(tree.root / path) for path in paths]
+
+    assert sides([given]) == (absolute(project), absolute(harness))
+
+
+def test_another_letter_case_is_the_same_path(sides: Any, tree: Tree) -> None:
+    if not (tree.root / "spharness").exists():
+        pytest.skip("a case-sensitive volume")
+    tests = str(tree.root / "SPHarness" / "tests")
+    assert sides(["spharness/TESTS/test_b.py"]) == ([], [f"{tests}/test_b.py"])
+    assert sides(["SPHARNESS"]) == ([], [tests])
+
+
+# --------------------------------------------------------------------------- #
+# AC-1 — --commit: the lane check, doc drift, check, test-impacted, the harness's tests
 # --------------------------------------------------------------------------- #
 
 DOC = "docs/agents/concepts/foo.md"
@@ -237,79 +460,138 @@ def _docs(tree: Tree) -> None:
     (tree.root / SOURCE).write_text("# source\n", encoding="utf-8")
 
 
-def test_commit_runs_the_checks_then_the_command(
-    vf: Any, tree: Tree, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+def test_commit_runs_everything_in_order_on_one_change_set(
+    vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    tree.settings(tree.commands(commit=5))
+    """D6: the base is fetched and the change set computed once, before the first check."""
     _docs(tree)
-    order: list[str] = []
     real_lane = vf.lane_check.run
 
     def lane(branch_override: Any = None) -> int:
-        order.append("lane")
+        tree.record(verb="lane")
         return real_lane(branch_override)
 
-    def changed(*, untracked: bool) -> list[str]:
-        order.append(f"paths untracked={untracked}")
-        return [SOURCE, DOC]
+    def changes() -> Any:
+        tree.record(verb="changes")
+        return vf.change_set.Changes("abc123", [ALL_HARNESS, DOC, SOURCE])
 
     monkeypatch.setattr(vf.lane_check, "run", lane)
-    monkeypatch.setattr(vf.change_set, "paths", changed)
-    assert vf.main(["--commit"]) == 5
-    assert order == ["lane", "paths untracked=True"]
-    assert tree.argvs() == [["5", "commit"]]
-    assert "[doc-drift] PASS" in capsys.readouterr().err
-
-
-def test_commit_hands_its_base_to_the_command(vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch) -> None:
-    """QS-580 review F-011: the command reads the base verify.py resolved, not the issue's labels a second time."""
-    (tree.root / "base.py").write_text(
-        "import os, pathlib\n"
-        f"pathlib.Path('base.txt').write_text(os.environ.get({vf.change_set.BASE_ENV!r}, 'none'))\n",
-        encoding="utf-8",
-    )
-    tree.settings({"commit": ["python", "base.py"]})
-    monkeypatch.setattr(vf.change_set, "paths", lambda **_k: [])
-    monkeypatch.setattr(vf.change_set, "gate_base", lambda: "integration")
+    monkeypatch.setattr(vf.change_set, "fetched_changes", changes)
     assert vf.main(["--commit"]) == 0
-    assert (tree.root / "base.txt").read_text(encoding="utf-8") == "integration"
+    assert tree.order() == ["changes", "lane", "check", "test-impacted", "harness"]
+    listed = f"{ALL_HARNESS}|{DOC}|{SOURCE}|"
+    for call in tree.calls()[2:4]:
+        assert (call["cwd"], call["args"], call["base"]) == (str(tree.root), "|", "abc123")
+        assert call["listed"].startswith(listed)
+        assert not Path(call["listed"].removeprefix(listed)).exists()  # gone with the run
+    out, err = capfd.readouterr()
+    assert f"[harness] running all of SPHarness/tests ({ALL_HARNESS} changed: the harness tests read it as text)" in out
+    assert "[doc-drift] PASS" in err
+    assert err.splitlines()[-1] == "[verify] PASS"
 
 
-def test_a_failed_lane_check_stops_before_the_command(
+def test_a_failed_lane_check_stops_before_the_checks(
     vf: Any, tree: Tree, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    tree.settings(tree.commands(commit=0))
     monkeypatch.setattr(vf.lane_check, "check", lambda branch_override=None: vf.lane_check.LaneCheckResult("NO-LANE"))
-    monkeypatch.setattr(vf.change_set, "paths", lambda **_k: pytest.fail("no doc drift after a failed lane check"))
     assert vf.main(["--commit"]) == 1
     assert tree.calls() == []
     err = capsys.readouterr().err
-    assert "NO-LANE" in err
-    assert err.splitlines()[-1] == "[verify] FAIL (lane check; the project's commit run was not started)"
+    assert "NO-LANE" in err and "[doc-drift]" not in err
+    assert err.splitlines()[-1] == "[verify] FAIL (lane check; no test was run)"
 
 
-def test_a_stale_doc_stops_before_the_command(
+def test_a_stale_doc_stops_before_the_checks(
     vf: Any, tree: Tree, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    tree.settings(tree.commands(commit=0))
     _docs(tree)
-    monkeypatch.setattr(vf.change_set, "paths", lambda **_k: [SOURCE])
+    _changes(vf, monkeypatch, SOURCE)
     assert vf.main(["--commit"]) == 1
     assert tree.calls() == []
     err = capsys.readouterr().err.splitlines()
     assert f"[doc-drift] stale: {DOC} (sources: {SOURCE}; last_verified=2026-12-01)" in err
     assert f"[doc-drift]     Doc-OK: {DOC} — <why the doc stays true>" in err
-    assert err[-2:] == ["[doc-drift] FAIL", "[verify] FAIL (doc drift; the project's commit run was not started)"]
+    assert err[-2:] == ["[doc-drift] FAIL", "[verify] FAIL (doc drift; no test was run)"]
 
 
-def test_an_unknown_change_set_skips_doc_drift_and_runs_the_command(
-    vf: Any, tree: Tree, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+def test_an_unknown_change_set_runs_everything(
+    vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str]
 ) -> None:
-    tree.settings(tree.commands(commit=0))
-    monkeypatch.setattr(vf.change_set, "paths", lambda **_k: None)
+    """No base: doc drift skips, the bricks are handed nothing, all of the harness's tests run."""
     assert vf.main(["--commit"]) == 0
-    assert tree.argvs() == [["0", "commit"]]
-    assert "[doc-drift] SKIP (the change set could not be computed)" in capsys.readouterr().err
+    assert tree.order() == ["check", "test-impacted", "harness"]
+    assert {call.get("listed") for call in tree.calls()} == {"unset", None}
+    out, err = capfd.readouterr()
+    assert "[doc-drift] SKIP (the change set could not be computed)" in err
+    assert "[harness] running all of SPHarness/tests (the change set could not be computed)" in out
+
+
+def test_a_change_set_the_harness_tests_do_not_read_runs_none(
+    vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _changes(vf, monkeypatch, "README.md", "tests/test_a.py")
+    assert vf.main(["--commit"]) == 0
+    assert tree.order() == ["check", "test-impacted"]
+    assert "[harness] SKIP (the change set touches nothing the harness tests read)" in capfd.readouterr().out
+
+
+def test_the_selected_harness_modules_run(
+    vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    select = vf.harness_select
+    modules = ["SPHarness/tests/test_a.py", "SPHarness/tests/test_b.py"]
+    _changes(vf, monkeypatch, "SPHarness/scripts/a.py")
+    monkeypatch.setattr(select, "select", lambda paths, root: select.Selection(select.MODULES, modules, str(paths)))
+    fake_pytest.code = 1
+    tree.brick(test_impacted=1)
+    assert vf.main(["--commit"]) == 1
+    assert fake_pytest.cmds() == [
+        [_python(tree), "-m", "pytest", *modules, *SETTINGS, "--confcutdir=SPHarness/tests", "-n", "auto"]
+    ]
+    out, err = capfd.readouterr()
+    assert f"[harness] running {' '.join(modules)} (['SPHarness/scripts/a.py'])" in out
+    assert out.splitlines()[-1] == PYTEST_RERUN
+    assert err.splitlines()[-2:] == [RERUN, "[verify] FAIL (test-impacted, harness tests)"]
+
+
+def test_the_bricks_get_the_merge_base_and_the_real_change_set(
+    sample: Sample, sample_worktree: Path, vf: Any, fake_pytest: _Pytest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AC-3, on a real repository: the base moved on; a commit, a deleted and an untracked file."""
+    import change_set  # type: ignore[import-not-found]
+
+    monkeypatch.undo()
+    fork = sample.git("rev-parse", "HEAD").stdout.strip()
+    (sample.main / "theirs.txt").write_text("x\n")
+    sample.git("add", "-A")
+    sample.git("commit", "-qm", "the base moves on")
+    sample.git("push", "-q")
+    for module in (vf, change_set):
+        monkeypatch.setattr(module, "REPO_ROOT", sample_worktree)
+    monkeypatch.setattr(change_set, "gate_base", lambda: SAMPLE_BASE)
+    monkeypatch.setattr(change_set, "task_issue", lambda branch_override=None: None)
+    tree = Tree(sample_worktree)
+    tree.brick(test_impacted=0)
+    write_harness_python(sample_worktree)
+    monkeypatch.setattr(vf.subprocess, "run", _Pytest(tree))
+    for key in list(sample.env):
+        if key.startswith("GIT_"):
+            monkeypatch.setenv(key, sample.env[key])
+    (sample_worktree / ".gitignore").write_text("calls.jsonl\n.sph/venv\n")
+    sample.git("add", ".gitignore", "scripts", cwd=sample_worktree)
+    sample.git("commit", "-qm", "one", cwd=sample_worktree)
+    (sample_worktree / "README.md").unlink()
+    (sample_worktree / "new é.txt").write_text("n\n", encoding="utf-8")
+    assert vf.main(["--commit"]) == 0
+    for call in tree.calls():
+        if call["verb"] != "harness":
+            assert call["base"] == fork
+            assert call["listed"].startswith(".gitignore|README.md|new é.txt|scripts/project/verify.sh|/")
+    # A path that holds a newline: neither variable (D8).
+    (tree.root / "calls.jsonl").unlink()
+    (sample_worktree / "two\nlines.txt").write_text("n\n")
+    assert vf.main(["--commit"]) == 0
+    assert {(call.get("base"), call.get("listed")) for call in tree.calls()} <= {("unset", "unset"), (None, None)}
 
 
 def test_the_checker_runs_on_the_trees_harness_interpreter(
@@ -318,28 +600,31 @@ def test_the_checker_runs_on_the_trees_harness_interpreter(
     """QS-589 AC-5: the checker needs PyYAML; the tree's harness environment has it, whatever ``venv`` holds."""
     (tree.root / "venv" / "bin").mkdir(parents=True)
     (tree.root / "venv" / "bin" / "python").write_text("")
-    run = _Pytest(0)
+    cmds: list[list[str]] = []
+
+    def run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        cmds.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0)
+
     monkeypatch.setattr(vf.subprocess, "run", run)
-    monkeypatch.setattr(vf.change_set, "paths", lambda **_k: ["a.py"])
+    monkeypatch.setattr(vf.change_set, "paths", lambda: ["a.py"])
     assert vf.main(["--doc-drift"]) == 0
-    [(cmd, _kwargs)] = run.calls
-    assert cmd[0] == str(tree.root / ".sph" / "venv" / "bin" / "python")
+    assert [cmd[0] for cmd in cmds] == [str(tree.root / ".sph" / "venv" / "bin" / "python")]
 
 
 def test_commit_fails_on_doc_drift_without_the_harness_environment(
     vf: Any, tree: Tree, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """QS-589 AC-5, D11: the doc-drift check fails with the message; the project's command does not start."""
-    tree.settings(tree.commands(commit=0))
-    (tree.root / ".sph" / "venv" / "bin" / "python").unlink()
-    monkeypatch.setattr(vf.change_set, "paths", lambda **_k: [SOURCE])
+    """QS-589 AC-5, D11: the doc-drift check fails with the message; the project's checks do not start."""
+    Path(_python(tree)).unlink()
+    _changes(vf, monkeypatch, SOURCE)
     assert vf.main(["--commit"]) == 1
     assert tree.calls() == []
     err = capsys.readouterr().err.splitlines()
     assert err[-3:] == [
         f"[doc-drift] {harness_missing(tree.root)}",
         "[doc-drift] FAIL",
-        "[verify] FAIL (doc drift; the project's commit run was not started)",
+        "[verify] FAIL (doc drift; no test was run)",
     ]
 
 
@@ -383,15 +668,8 @@ def test_doc_drift_checks_the_tracked_change_set_with_the_branch(
     vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
 ) -> None:
     _docs(tree)
-    asked: list[bool] = []
-
-    def changed(*, untracked: bool) -> list[str]:
-        asked.append(untracked)
-        return [SOURCE]
-
-    monkeypatch.setattr(vf.change_set, "paths", changed)
+    monkeypatch.setattr(vf.change_set, "paths", lambda: [SOURCE])
     assert vf.main(["--doc-drift", "--branch", "feature"]) == 1
-    assert asked == [False]
     out = capfd.readouterr().out
     assert "--branch feature --paths tests/foo.py" in out.splitlines()[0]
     assert f"stale: {DOC}" in out
@@ -402,7 +680,7 @@ def test_doc_drift_passes_a_clean_change_set(
     vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
 ) -> None:
     _docs(tree)
-    monkeypatch.setattr(vf.change_set, "paths", lambda **_k: [SOURCE, DOC])
+    monkeypatch.setattr(vf.change_set, "paths", lambda: [SOURCE, DOC])
     assert vf.main(["--doc-drift"]) == 0
     assert capfd.readouterr().out.splitlines()[-1] == "[doc-drift] PASS"
 
@@ -410,7 +688,7 @@ def test_doc_drift_passes_a_clean_change_set(
 def test_doc_drift_fails_closed_when_git_cannot_give_the_change_set(
     vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(vf.change_set, "paths", lambda **_k: None)
+    monkeypatch.setattr(vf.change_set, "paths", lambda: None)
     assert vf.main(["--doc-drift"]) == 1
     assert "[doc-drift] FAIL (the change set could not be computed: git failure)" in capsys.readouterr().out
 
@@ -420,24 +698,15 @@ def test_doc_drift_without_the_harness_environment_exits_2(
 ) -> None:
     """QS-589 AC-5, D11: the run cannot start: the message, exit 2."""
     (tree.root / ".sph" / "venv" / "bin" / "python").unlink()
-    monkeypatch.setattr(vf.change_set, "paths", lambda **_k: [SOURCE])
+    monkeypatch.setattr(vf.change_set, "paths", lambda: [SOURCE])
     assert vf.main(["--doc-drift"]) == 2
     out, err = capsys.readouterr()
     assert err == f"{harness_missing(tree.root)}\n"
     assert out == ""
 
 
-def test_the_checks_read_no_settings(vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch) -> None:
-    """CI's checks run whatever the project's commands are."""
-    tree.settings("not a command")
-    monkeypatch.setattr(vf.lane_check, "run", lambda branch_override=None: 0)
-    monkeypatch.setattr(vf.change_set, "paths", lambda **_k: [])
-    assert vf.main(["--lane-check"]) == 0
-    assert vf.main(["--doc-drift"]) == 0
-
-
 # --------------------------------------------------------------------------- #
-# QS-582 AC-1 — the harness tests, the harness's own command (CI's SPH Harness tests job)
+# QS-582 AC-1 — all of the harness's tests, measured (CI's SPH Harness tests job)
 # --------------------------------------------------------------------------- #
 
 
@@ -448,26 +717,6 @@ PYTEST_RERUN = (
     "[harness] rerun the failing ones: python SPHarness/scripts/verify.py --quick <their node ids>; "
     "debug one: .sph/venv/bin/python -m pytest <node id> --confcutdir=SPHarness/tests"
 )
-
-
-class _Pytest:
-    """``subprocess.run`` for ``--harness-tests``: records each call; pytest exits with ``code``, the coverage
-    report prints ``total`` and exits with ``total_code``."""
-
-    def __init__(self, code: int, total: str = "98.6000", total_code: int = 0) -> None:
-        self.code = code
-        self.total = total
-        self.total_code = total_code
-        self.calls: list[tuple[list[str], dict[str, Any]]] = []
-
-    def __call__(self, cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        self.calls.append((cmd, kwargs))
-        if cmd[1:3] == ["-m", "coverage"]:
-            return subprocess.CompletedProcess(cmd, self.total_code, stdout=self.total, stderr="no data")
-        return subprocess.CompletedProcess(cmd, self.code)
-
-    def cmds(self) -> list[list[str]]:
-        return [cmd for cmd, _ in self.calls]
 
 
 def _floor(tree: Tree, text: str = "[harness]\nfloor = 98.50\n") -> None:
@@ -484,9 +733,8 @@ def _python(tree: Tree) -> str:
 def test_a_red_measured_run_keeps_its_code_and_checks_no_floor(
     vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], code: int
 ) -> None:
-    tree.settings("not a command")  # it reads no setting
     _floor(tree)
-    run = _Pytest(code)
+    run = _Pytest(tree, code)
     monkeypatch.setattr(vf.subprocess, "run", run)
     assert vf.main(["--harness-tests"]) == code
     [(cmd, kwargs)] = run.calls
@@ -539,7 +787,7 @@ def test_a_green_measured_run_checks_the_floor(
 ) -> None:
     """AC-4: the total read at four decimals, rounded down to two, held in a band of 0.5 point above the floor."""
     _floor(tree, f"[run]\nsource = SPHarness/scripts\n\n[harness]\nfloor = {floor}\n")
-    run = _Pytest(0, total=f"{total}\n")
+    run = _Pytest(tree, total=f"{total}\n")
     monkeypatch.setattr(vf.subprocess, "run", run)
     assert vf.main(["--harness-tests"]) == code
     assert run.cmds()[1] == [
@@ -565,7 +813,7 @@ def test_an_unreadable_total_fails(
     total_code: int,
 ) -> None:
     _floor(tree)
-    monkeypatch.setattr(vf.subprocess, "run", _Pytest(0, total=total, total_code=total_code))
+    monkeypatch.setattr(vf.subprocess, "run", _Pytest(tree, total=total, total_code=total_code))
     assert vf.main(["--harness-tests"]) == 1
     last = capsys.readouterr().out.splitlines()[-1]
     assert last.startswith("[harness] FAIL (the coverage total of SPHarness/scripts could not be read: ")
@@ -592,7 +840,7 @@ def test_a_bad_floor_exits_2_before_any_run(
 ) -> None:
     if text is not None:
         _floor(tree, text)
-    run = _Pytest(0)
+    run = _Pytest(tree)
     monkeypatch.setattr(vf.subprocess, "run", run)
     assert vf.main(["--harness-tests"]) == 2
     assert run.calls == []
@@ -607,174 +855,9 @@ def test_harness_tests_without_the_harness_environment_exit_2(
     """QS-589 AC-5, D11: no fallback to the running interpreter."""
     (tree.root / ".sph" / "venv" / "bin" / "python").unlink()
     _floor(tree)
-    run = _Pytest(0)
+    run = _Pytest(tree)
     monkeypatch.setattr(vf.subprocess, "run", run)
     assert vf.main(["--harness-tests"]) == 2
-    assert vf.main(["--harness-tests", "SPHarness/tests/test_a.py"]) == 2
-    assert run.calls == []
-    assert capsys.readouterr().err == f"{harness_missing(tree.root)}\n" * 2
-
-
-# --------------------------------------------------------------------------- #
-# QS-590 AC-1 — the named paths
-# --------------------------------------------------------------------------- #
-
-
-@pytest.mark.parametrize("code", [0, 1])
-def test_named_paths_run_without_coverage(
-    vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], code: int
-) -> None:
-    run = _Pytest(code)
-    monkeypatch.setattr(vf.subprocess, "run", run)
-    paths = [
-        "SPHarness/tests/test_a.py::test_b",
-        "SPHarness/tests/sub",
-        str(tree.root / "SPHarness" / "tests" / "test_c.py"),
-        "SPHarness/tests",
-    ]
-    assert vf.main(["--harness-tests", *paths]) == code
-    [(cmd, kwargs)] = run.calls
-    assert cmd == [_python(tree), "-m", "pytest", *paths, *SETTINGS, "--confcutdir=SPHarness/tests", "-n", "auto"]
-    assert Path(kwargs["cwd"]) == tree.root
-    out = capsys.readouterr().out
-    assert out.splitlines()[0] == f"[harness] $ {shlex.join(cmd)}"
-    assert (out.splitlines()[-1] == PYTEST_RERUN) is (code != 0)
-
-
-@pytest.mark.parametrize(
-    "argv",
-    [
-        ["--harness-tests", "tests/test_a.py"],
-        ["--harness-tests", "SPHarness/tests/../test_a.py"],
-        ["--harness-tests", "/etc/passwd"],
-        ["--harness-tests", ""],
-        ["--harness-tests", "SPHarness/tests/test_a.py", "tests"],
-        ["--harness-tests", "SPHarness/testsx/test_a.py::test_b"],
-        ["--harness-tests", "SPHarness/tests/test_a.py", "--changed"],
-        ["--changed"],
-        ["--full", "--changed"],
-        ["--harness-tests", "--branch", "x"],
-        ["--harness-tests", "--full"],
-    ],
-    ids=lambda argv: " ".join(argv),
-)
-def test_harness_tests_usage_errors_exit_2(
-    vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, argv: list[str], capsys: pytest.CaptureFixture[str]
-) -> None:
-    run = _Pytest(0)
-    monkeypatch.setattr(vf.subprocess, "run", run)
-    with pytest.raises(SystemExit) as exc:
-        vf.main(argv)
-    assert exc.value.code == 2
-    assert run.calls == []
-    capsys.readouterr()
-
-
-def test_a_symlinked_spelling_of_the_tests_is_inside(
-    vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """A path is judged by its resolved location: a link to ``SPHarness/tests`` is inside it."""
-    (tree.root / "SPHarness" / "tests").mkdir(parents=True)
-    link = tmp_path / "link"
-    link.symlink_to(tree.root / "SPHarness" / "tests")
-    run = _Pytest(0)
-    monkeypatch.setattr(vf.subprocess, "run", run)
-    assert vf.main(["--harness-tests", str(link / "test_a.py")]) == 0
-    assert run.cmds()[0][3] == str(link / "test_a.py")
-
-
-# --------------------------------------------------------------------------- #
-# QS-590 AC-3 — the change set's run
-# --------------------------------------------------------------------------- #
-
-
-def _change_set(vf: Any, monkeypatch: pytest.MonkeyPatch, paths: list[str] | None) -> list[dict[str, Any]]:
-    asked: list[dict[str, Any]] = []
-
-    def fake(**kwargs: Any) -> list[str] | None:
-        asked.append(kwargs)
-        return paths
-
-    monkeypatch.setattr(vf.change_set, "paths", fake)
-    return asked
-
-
-def test_a_change_set_the_harness_does_not_read_is_skipped(
-    vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """No run, and no environment needed for it."""
-    (tree.root / ".sph" / "venv" / "bin" / "python").unlink()
-    asked = _change_set(vf, monkeypatch, ["README.md", "tests/test_a.py"])
-    run = _Pytest(1)
-    monkeypatch.setattr(vf.subprocess, "run", run)
-    assert vf.main(["--harness-tests", "--changed"]) == 0
-    assert asked == [{"untracked": True}]
-    assert run.calls == []
-    assert capsys.readouterr().out == "[harness] SKIP (the change set touches nothing the harness tests read)\n"
-
-
-@pytest.mark.parametrize("code", [0, 1])
-def test_an_unknown_change_set_runs_all_of_the_tests(
-    vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], code: int
-) -> None:
-    _change_set(vf, monkeypatch, None)
-    run = _Pytest(code)
-    monkeypatch.setattr(vf.subprocess, "run", run)
-    assert vf.main(["--harness-tests", "--changed"]) == code
-    assert run.cmds() == [
-        [_python(tree), "-m", "pytest", "SPHarness/tests", *SETTINGS, "--confcutdir=SPHarness/tests", "-n", "auto"]
-    ]
-    lines = capsys.readouterr().out.splitlines()
-    assert lines[0] == "[harness] running all of SPHarness/tests (the change set could not be computed)"
-    assert (lines[-1] == PYTEST_RERUN) is (code != 0)
-
-
-@pytest.mark.parametrize("code", [0, 1])
-def test_the_selected_modules_run(
-    vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], code: int
-) -> None:
-    import harness_select  # type: ignore[import-not-found]
-
-    _change_set(vf, monkeypatch, ["SPHarness/scripts/a.py"])
-    seen: list[tuple[list[str] | None, Path]] = []
-
-    def select(paths: list[str] | None, root: Path) -> Any:
-        seen.append((paths, root))
-        return harness_select.Selection(
-            harness_select.MODULES, ["SPHarness/tests/test_a.py", "SPHarness/tests/test_b.py"], "why"
-        )
-
-    monkeypatch.setattr(vf.harness_select, "select", select)
-    run = _Pytest(code)
-    monkeypatch.setattr(vf.subprocess, "run", run)
-    assert vf.main(["--harness-tests", "--changed"]) == code
-    assert seen == [(["SPHarness/scripts/a.py"], tree.root)]
-    assert run.cmds() == [
-        [
-            _python(tree),
-            "-m",
-            "pytest",
-            "SPHarness/tests/test_a.py",
-            "SPHarness/tests/test_b.py",
-            *SETTINGS,
-            "--confcutdir=SPHarness/tests",
-            "-n",
-            "auto",
-        ]
-    ]
-    lines = capsys.readouterr().out.splitlines()
-    assert lines[0] == "[harness] running SPHarness/tests/test_a.py SPHarness/tests/test_b.py (why)"
-    assert (lines[-1] == PYTEST_RERUN) is (code != 0)
-
-
-def test_the_change_set_run_needs_the_environment_to_run(
-    vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    (tree.root / ".sph" / "venv" / "bin" / "python").unlink()
-    _change_set(vf, monkeypatch, None)
-    run = _Pytest(0)
-    monkeypatch.setattr(vf.subprocess, "run", run)
-    assert vf.main(["--harness-tests", "--changed"]) == 2
     assert run.calls == []
     assert capsys.readouterr().err == f"{harness_missing(tree.root)}\n"
 
@@ -812,7 +895,7 @@ def test_harness_tests_are_in_the_manual() -> None:
 
 
 def test_the_harness_tests_path_and_flag_have_one_definition() -> None:
-    """QS-582 review F-001: verify.py takes them from gate_helpers, which the project's gate imports too."""
+    """QS-582 review F-001: verify.py takes them from gate_helpers."""
     import gate_helpers  # type: ignore[import-not-found]
     import verify  # type: ignore[import-not-found]
 

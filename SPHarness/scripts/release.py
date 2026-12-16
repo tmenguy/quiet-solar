@@ -6,11 +6,12 @@ Usage::
     python SPHarness/scripts/release.py --dry-run
     python SPHarness/scripts/release.py --tag <tag> --head <sha>
 
-Both runs first read, from the main checkout's ``.sph/settings.json``, the
-project's base (the setting ``base_branch``) and its release step (the
-setting ``release_step``, QS-579): settings that cannot give them stop the
-release (``bad project settings``, exit 2), and so does a project that
-names no release step (``no release step``, exit 1), before anything else.
+Both runs first read, from the main checkout, the project's base (the
+setting ``base_branch`` of ``.sph/settings.json``) and its release step, the
+brick ``scripts/project/release.sh`` (``bricks.py``): settings that cannot
+give the base stop the release (``bad project settings``, exit 2), and so
+does a project with no such brick (``no release step``, exit 1), before
+anything else.
 Then both refuse unless the checkout is on the base. They pull, re-render
 the main checkout's agents (the pull may have brought newer templates),
 and refuse a dirty tree or commits on the base that ``origin`` does not
@@ -19,7 +20,7 @@ have (the release would publish them).
 The dry run prints the tag and the ``HEAD`` it would release. The real
 run takes both back and releases only when the pull left them unchanged,
 so the user approves exactly what is published. It runs the release step,
-``<step> <version>`` from the main checkout, which leaves the project's
+``release.sh <version>`` from the main checkout, which leaves the project's
 version change in the working tree; stages everything the step changed
 (the tree was clean), commits it when there is something, pushes the base,
 tags and pushes the tag. After the push it checks that the remote tag
@@ -47,6 +48,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+import bricks  # type: ignore[import-not-found]
 import harness_env  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
@@ -93,29 +95,28 @@ def determine_next_tag() -> str:
 
 
 def read_project(main_dir: Path) -> tuple[str, Path]:
-    """The base and the release step the settings of the main checkout ``main_dir`` give.
+    """The base the settings of the main checkout ``main_dir`` give, and its release step, the brick.
 
     The base is read as every script reads it (``task_base.setting``: not
     shaped like one of the project's task branches, so the prefix is read
     too). Raises :class:`project_settings.SettingsError` when the tracked
-    file cannot give them, :class:`ReleaseError` when it names no release
-    step.
+    file cannot give it, :class:`ReleaseError` when there is no brick.
     """
     base = task_base.setting(main_dir, task_names.names(main=main_dir))
-    step = project_settings.release_step(main_dir)
+    step = bricks.find(main_dir, bricks.RELEASE)
     if step is None:
         raise ReleaseError(
             "no release step",
-            f"the project names no release_step in {project_settings.SETTINGS_FILES[0]}: set it to the path of the "
-            "executable file that bumps the project's version (SPHarness/docs/settings.md)",
+            f"{bricks.path(main_dir, bricks.RELEASE)} does not exist: the project's script that writes the version of "
+            "the release in its files (SPHarness/docs/project-scripts.md)",
         )
     return base, step
 
 
 def run_step(step: Path, version: str, main_dir: Path) -> None:
-    """Run the release step ``<step> <version>`` from ``main_dir``, its output captured; a failure raises."""
+    """Run the release step with ``version`` from ``main_dir``, its output captured; a failure raises."""
     try:
-        result = subprocess.run([str(step), version], cwd=str(main_dir), capture_output=True, text=True, check=False)
+        result = bricks.run(step, version, tree=main_dir, capture=True)
     except OSError as exc:
         raise ReleaseError("the release step failed", f"{step} could not run: {exc}") from None
     if result.returncode != 0:

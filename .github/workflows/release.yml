@@ -26,16 +26,20 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt -r requirements_test.txt
 
-      # The full run runs the harness's tests, on the harness's environment,
-      # .sph/venv (QS-589).
+      # Lint, type check, translations, then the whole suite at 100% coverage:
+      # the same checks as a PR.
+      - name: Quality gate - checks
+        run: bash scripts/project/verify.sh check
+
+      - name: Quality gate - tests
+        run: bash scripts/project/verify.sh test-all
+
+      # The harness's own tests, on its own environment, .sph/venv (QS-589).
       - name: Set up the harness's environment
         run: python SPHarness/scripts/harness_env.py --setup
 
-      # Lint, type check, translations and the whole suite at 100%
-      # coverage: the project's full run, through the harness's contract
-      # (the setting `verify`), the same checks as a PR.
-      - name: Quality gate
-        run: python SPHarness/scripts/verify.py --full
+      - name: The harness's tests
+        run: python SPHarness/scripts/verify.py --harness-tests
 
   hacs-validate:
     name: HACS Validation
