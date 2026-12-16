@@ -484,8 +484,12 @@ a breach of a principle).
   an optional `[discuss] `) always gets a verdict. `add` refuses a
   `CONFIRMED` one that is not `must-fix` with `needs_user: true`, a
   `PLAUSIBLE` one without `grave_if_true: true`, one with no verdict and
-  one marked `settled`: each of them would miss the user. It is merged
-  only with another finding about the same breach.
+  one marked `settled`: each of them would miss the user. It refuses a
+  breach related to a finding that is not about a principle, or repeating
+  one that the user never answered, for the same reason: such a breach is
+  `NEW`. The title is read from the consolidation, not from the verifier's
+  answer. A breach is merged only with another finding about the same
+  breach.
 - A `CONFIRMED` finding of the fit auditor is `should-fix`, with or
   without a scenario — `must-fix` only by the grid's `must-fix` row,
   and never lowered as "harmless". One that is `PLAUSIBLE` or `REFUTED`
@@ -579,7 +583,9 @@ is asked "fix" / "keep it: the principle is knowingly broken here", in
 every lane and with no "follow-up"; "keep it" is listed first when the
 user already kept this breach, and is recorded with
 `set --to rejected --by user`: the ledger is the record, the story is not
-edited. A pre-existing bug is
+edited. The question that stops the loop follows the same rule: for a
+breach still to fix it offers "keep it" in place of a follow-up, and
+`cap --decision finish` records it as the user's. A pre-existing bug is
 asked "follow-up" (listed first) / "fix here", an altitude finding
 "fix" / "follow-up" / "skip"; in a `bug-product` task these two are asked
 "follow-up" / "skip" only. "Follow-up" is recorded with

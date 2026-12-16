@@ -34,7 +34,9 @@ alone, no reviewer; and the round cap is extended only while a
 
 A breach of a principle of the project, told by its title (``Principle:``,
 after an optional ``[discuss] ``), is always the user's: ``add`` refuses a
-verified answer that would fix, skip or settle it without asking them.
+verified answer that would fix, skip or settle it without asking them, or
+hide it behind another finding. It has no follow-up: the answer that stops
+the loop (``cap --decision finish``) records one still to fix as kept.
 
 The lane: ``start-round`` records the task's lane in the ledger
 (``"lane"``) when it opens round 1 from the issue's labels. A factory
@@ -99,8 +101,9 @@ FACTORY_ROUNDS = 2
 # rule or the existing code, not a runtime input.
 SCENARIO_EXEMPT = frozenset({"sph-review-acceptance-auditor", "sph-review-regression-proof", "sph-review-fit-auditor"})
 # A breach of a principle of the project (``docs/product/principles.md``), told by the start of its title as a
-# pre-existing bug and an altitude finding are.
-_BREACH_RE = re.compile(r"(\[discuss\] )?Principle:")
+# pre-existing bug and an altitude finding are. The case and the spacing are free: a guard is not lost to a typo.
+_BREACH_RE = re.compile(r"\s*(\[discuss\]\s*)?principle\s*:", re.IGNORECASE)
+_KEEP_BREACH = "keep it: the principle is knowingly broken here"
 _TOP_KEYS = frozenset({"mode", "checks", "findings"})
 _TOP_OPTIONAL = frozenset({"dropped"})
 _CHECK_KEYS = frozenset({"ref", "status", "evidence"})
@@ -800,7 +803,7 @@ def _validate(obj: Any, snapshot: dict[str, dict[str, Any]], keys: list[str]) ->
         if f["verdict"] == "REFUTED" and needs_user:
             _fail(f"{where}: a REFUTED finding cannot need the user", key="needs_user")
         if mode == "verified":
-            _validate_graded(f, where, verified)
+            _validate_graded(f, where, verified, snapshot)
     if seen_keys != set(keys):
         _fail(
             "findings must cover every consolidated key exactly once",
@@ -815,8 +818,13 @@ def _is_breach(title: str) -> bool:
     return _BREACH_RE.match(title) is not None
 
 
-def _validate_breach(f: dict[str, Any], where: str) -> None:
-    """A breach of a principle is the user's decision: refuse an answer that would settle it without asking them."""
+def _validate_breach(f: dict[str, Any], where: str, snapshot: dict[str, dict[str, Any]]) -> None:
+    """A breach of a principle is the user's decision: refuse an answer that would settle it without asking them.
+
+    It relates only to a finding about the same breach: behind another one
+    it would be suppressed, or asked without the principle. Nor is it the
+    repeat of a breach that was rejected with no answer of the user.
+    """
     if f.get("settled"):
         _fail(f"{where}: a breach of a principle is never settled without the user", key="settled")
     if f["verdict"] is None:
@@ -827,13 +835,20 @@ def _validate_breach(f: dict[str, Any], where: str) -> None:
         _fail(f"{where}: a confirmed breach of a principle needs needs_user: true", key="needs_user")
     if f["verdict"] == "PLAUSIBLE" and not f.get("grave_if_true"):
         _fail(f"{where}: a plausible breach of a principle needs grave_if_true: true", key="grave_if_true")
+    kind, target = f["relation"]["kind"], snapshot.get(f["relation"]["ref"])
+    if f["verdict"] == "REFUTED" or kind == "NEW" or target is None:
+        return
+    if not _is_breach(target["title"]):
+        _fail(f"{where}: a breach of a principle is NEW: {target['id']} is not about a principle", key="relation")
+    if kind == "DUPLICATE" and target["state"] == "rejected" and not _rejected_by_the_user(target):
+        _fail(f"{where}: a breach of a principle is NEW: the user never answered {target['id']}", key="relation")
 
 
-def _validate_graded(f: dict[str, Any], where: str, verified: bool) -> None:
+def _validate_graded(f: dict[str, Any], where: str, verified: bool, snapshot: dict[str, dict[str, Any]]) -> None:
     """The severity-grid rules of a verified finding (the grid itself is the verifier's)."""
     breach = _is_breach(f["title"])
     if breach:
-        _validate_breach(f, where)
+        _validate_breach(f, where, snapshot)
     sev, graded = f["severity"], f["graded"]
     if not verified and (sev != "nice-to-have" or graded != "nice-to-have"):
         _fail(f"{where}: a must/should finding needs a verdict", key="verdict")
@@ -907,6 +922,9 @@ def _resolve(el: dict[str, Any], snapshot: dict[str, dict[str, Any]]) -> tuple[A
         if state == "open":
             return down("ref is open")
         if _SEV_RANK[_effective(el)] > _SEV_RANK[target["severity"]]:
+            if _is_breach(el["title"]) and _rejected_by_the_user(target):
+                # The breach the user kept, now proven: asked again as the same finding, their decision first.
+                return ("target", ref, "FLIP-FLOP")
             return down("severity escalated")
         return ("duplicate", ref)
     if state == "superseded":
@@ -1167,6 +1185,19 @@ def _fallback_object(consolidated: list[dict[str, Any]]) -> dict[str, Any]:
     return {"mode": "fallback", "checks": [], "findings": [{**f, **unverified} for f in consolidated]}
 
 
+def _restore_titles(obj: Any, consolidated: list[dict[str, Any]]) -> None:
+    """Give each finding of the verifier's answer its consolidated title back.
+
+    The title tells a breach of a principle: one the verifier retyped must
+    not turn its guard off. A missing or empty title is left for ``_validate``.
+    """
+    titles = {f["key"]: f["title"] for f in consolidated}
+    findings = obj.get("findings") if isinstance(obj, dict) else None
+    for f in findings if isinstance(findings, list) else []:
+        if isinstance(f, dict) and isinstance(f.get("key"), str) and isinstance(f.get("title"), str):
+            f["title"] = titles.get(f["key"], f["title"]) if f["title"].strip() else f["title"]
+
+
 def cmd_add(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     data = load(ctx.path)
     rnd = _require_started(ctx, data, added=False)
@@ -1174,6 +1205,7 @@ def cmd_add(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     if consolidated is None:
         _fail(f"round {rnd['n']} is not consolidated yet (run consolidate first)")
     obj = _fallback_object(consolidated) if args.fallback else _stdin_json()
+    _restore_titles(obj, consolidated)
     snapshot = copy.deepcopy({f["id"]: f for f in data["findings"]})
     try:
         _validate(obj, snapshot, [f["key"] for f in consolidated])
@@ -1514,16 +1546,35 @@ def _entries(data: dict[str, Any], ids: list[str], fields: tuple[str, ...]) -> l
     return [{key: by_id[fid][key] for key in fields} for fid in ids]
 
 
-def _question(ctx: _Ctx, nxt: dict[str, Any], factory: bool) -> dict[str, Any]:
+def _breaches_at_stop(data: dict[str, Any], nxt: dict[str, Any], factory: bool) -> list[dict[str, Any]]:
+    """The breaches of a principle that stopping the loop now would leave as a follow-up (see ``_left_behind``).
+
+    A breach has no follow-up: the user fixes it or knowingly keeps it.
+    """
+    left = [*nxt["fix"], *(nxt["unchecked"] if factory else [])]
+    return [f for f in data["findings"] if f["id"] in left and _is_breach(f["title"])]
+
+
+def _stop_label(nxt: dict[str, Any], factory: bool, kept: list[str]) -> str:
+    """The option that stops the loop: what happens to the findings still to fix, the breaches ``kept`` apart."""
+    if not kept:
+        return "leave as a follow-up" if factory else "finish"
+    if {f["id"] for f in nxt["findings"]} <= set(kept):
+        return _KEEP_BREACH
+    names = ", ".join(kept)
+    return f"finish: keep {names}, a principle knowingly broken; the others are a follow-up"
+
+
+def _question(ctx: _Ctx, nxt: dict[str, Any], factory: bool, kept: list[str]) -> dict[str, Any]:
     """The closed question of an ``ask-user``: its text and its options, the recommended one first.
 
     The text names each finding of ``nxt["findings"]`` with its title, ``F-003 (<title>)``.
-    A factory task is never offered another round.
+    A factory task is never offered another round. ``kept``: the breaches that stopping the loop keeps.
     """
     named = ", ".join(f"{f['id']} ({f['title']})" for f in nxt["findings"])
     cap = f"{_SCRIPT} cap --issue {ctx.issue} --decision"
     stop = {
-        "label": "leave as a follow-up" if factory else "finish",
+        "label": _stop_label(nxt, factory, kept),
         "then": f"run `{cap} finish --note '<the user's reason>'`",
     }
     if nxt["reason"] == "cap":
@@ -1551,7 +1602,9 @@ def cmd_next_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     elif nxt["action"] == "ask-user":
         named = nxt["fix"] if nxt["reason"] == "cap" else nxt["unchecked"]
         nxt["findings"] = _entries(data, named, _ASK_FIELDS)
-        nxt["question"] = _question(ctx, nxt, _factory(data))
+        factory = _factory(data)
+        kept = [f["id"] for f in _breaches_at_stop(data, nxt, factory)]
+        nxt["question"] = _question(ctx, nxt, factory, kept)
     elif nxt["action"] == "done":
         _require_clean_tree(ctx)
     return nxt
@@ -1587,8 +1640,14 @@ def cmd_cap(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         return {"decision": "fixed", "closed": data["closed"]}
     if args.decision == "finish":
         data["closed"] = {"round": n, "note": args.note}
+        live = {f["id"]: f for f in data["findings"]}
+        kept = _breaches_at_stop(data, nxt, factory)
+        for f in kept:
+            f["history"].append(_note(n, f["state"], "open", "the loop stopped on the user's decision"))
+            _decide(live, f, "rejected", "user", _KEEP_BREACH, n)
         save(ctx.path, data)
-        return {"decision": "finish", "closed": data["closed"]}
+        out = {"decision": "finish", "closed": data["closed"]}
+        return {**out, "kept": [f["id"] for f in kept]} if kept else out
     if factory:
         _fail(f"a factory task is never extended: round {FACTORY_ROUNDS} is its last review", reason=nxt["reason"])
     if nxt["reason"] != "cap":

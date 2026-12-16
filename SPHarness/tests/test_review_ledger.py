@@ -161,6 +161,18 @@ def _count_of(stdin: Any) -> int:
     return len({f["key"] for f in findings if isinstance(f, dict) and isinstance(f.get("key"), str)})
 
 
+def _merged_for(stdin: Any) -> list[dict[str, str]]:
+    """The reviewer findings an ``add`` object answers: as many, each with the title that its key carries there."""
+    merged = _merged(_count_of(stdin))
+    findings = stdin.get("findings") if isinstance(stdin, dict) else None
+    titles = {f["key"]: f.get("title") for f in findings or [] if isinstance(f, dict) and isinstance(f.get("key"), str)}
+    for i, item in enumerate(merged):
+        title = titles.get(f"C-{i + 1}")
+        if isinstance(title, str) and title.strip():
+            item["title"] = title
+    return merged
+
+
 class FakeGh:
     """Stands in for ``review_ledger._gh``: canned answers, and the calls it got."""
 
@@ -208,7 +220,7 @@ class Ledger:
     def __call__(self, cmd: str, *args: str, stdin: Any = None) -> tuple[int, Any]:
         if cmd == "add" and "--fallback" not in args and self.consolidates:
             # The round is consolidated first, as the agent does; a failure is left to ``add`` to report.
-            self("consolidate", stdin=_merged(_count_of(stdin)))
+            self("consolidate", stdin=_merged_for(stdin))
         if stdin is not None:
             text = stdin if isinstance(stdin, str) else json.dumps(stdin)
             self.monkeypatch.setattr(sys, "stdin", io.StringIO(text))
@@ -883,13 +895,139 @@ def test_a_breach_the_user_kept_is_asked_with_their_decision_first(
 
 @pytest.mark.parametrize("round_n", [2, 3])
 def test_a_breach_that_a_fix_brought_in_is_asked_with_fix_first(led: Ledger, round_n: int) -> None:
-    """QS-619: undoing an earlier fix is not "the user kept this breach": they never saw it."""
+    """QS-619: the user never saw this breach; it is a finding of its own."""
     _empty_rounds(led, round_n - 2)
     _accepted_round1(led)
     led.start()
-    led.add(_obj([_breach(kind="FLIP-FLOP", ref="F-001")], [_check("F-001")]))
+    led.add(_obj([_breach()], [_check("F-001")]))
     (asked,) = led.ok("triage")["user"]
     assert (asked["id"], asked["recommended"]) == ("F-002", "fix")
+
+
+def test_a_kept_breach_that_turns_out_worse_is_asked_as_the_same_one(led: Ledger) -> None:
+    """QS-619 review F-002: kept when plausible, confirmed later in the same lines: "keep it" comes first."""
+    led.round(_obj([_plausible_breach()]), {"F-001": ("rejected", "user")})
+    _commit(led.repo, "b.py", "two\n")
+    led.start()
+    assert led.add(_obj([_breach(kind="DUPLICATE", ref="F-001")]))["findings"]["C-1"] == {
+        "id": "F-001",
+        "effect": "challenged",
+    }
+    (asked,) = led.ok("triage")["user"]
+    assert (asked["id"], asked["severity"], asked["recommended"]) == ("F-001", "must-fix", "skip")
+
+
+def test_a_breach_the_user_kept_is_not_asked_twice_in_the_same_lines(led: Ledger) -> None:
+    """QS-619: a repeat of a breach that the user answered stays a duplicate."""
+    led.round(_obj([_breach()]), {"F-001": ("rejected", "user")})
+    _commit(led.repo, "b.py", "two\n")
+    led.start()
+    led.add(_obj([_breach(kind="DUPLICATE", ref="F-001")]))
+    assert led.ok("triage")["user"] == []
+
+
+@pytest.mark.parametrize("kind", ["DUPLICATE", "REOPENS", "FLIP-FLOP"])
+@pytest.mark.parametrize("decision", [("rejected", "user"), ("accepted", None)], ids=["skipped", "fixed"])
+@pytest.mark.parametrize("answer", [_breach, _plausible_breach], ids=["confirmed", "plausible"])
+def test_add_refuses_a_breach_related_to_another_finding(
+    led: Ledger, kind: str, decision: tuple[str, str | None], answer: Callable[..., dict[str, Any]]
+) -> None:
+    """QS-619 review F-001: the user never answered about the principle, so the breach is ``NEW``."""
+    led.round(_obj([_finding()]), {"F-001": decision})
+    _commit(led.repo, "a.py", "two\n")
+    led.start()
+    checks = [_check("F-001")] if decision[0] == "accepted" else []
+    assert led.fail("add", stdin=_obj([answer(kind=kind, ref="F-001")], checks))["key"] == "relation"
+    led.add(_obj([answer()], checks))
+    assert [f["id"] for f in led.ok("triage")["user"]] == ["F-002"]
+
+
+def test_add_refuses_a_repeat_of_a_breach_the_verifier_had_refuted(led: Ledger) -> None:
+    """QS-619 review F-001: the user never saw that one either. A refuted breach may still repeat anything."""
+    refuted = _breach(verdict="REFUTED", graded="should-fix", needs_user=False)
+    led.start()
+    led.add(_obj([refuted]))
+    led.ok("triage")
+    led.ok("close-round")
+    _commit(led.repo, "b.py", "two\n")
+    led.start()
+    repeat = {"kind": "DUPLICATE", "ref": "F-001"}
+    assert led.fail("add", stdin=_obj([_plausible_breach(**repeat)]))["key"] == "relation"
+    led.add(_obj([{**refuted, "relation": repeat}]))
+
+
+@pytest.mark.parametrize(
+    "title", ["[discuss]Principle: x", "[Discuss] Principle: x", " Principle: x", "principle: x", "x, retyped"]
+)
+def test_add_reads_the_title_that_was_consolidated(led: Ledger, title: str) -> None:
+    """QS-619 review F-003: a title that the verifier retypes neither turns the guard off nor reaches the ledger."""
+    led.start()
+    led.consolidates = False
+    led.ok("consolidate", stdin=[{**_merged(1)[0], "title": _BREACH_TITLES[1]}])
+    retyped = _breach(title=title, graded="should-fix", needs_user=False)
+    assert led.fail("add", stdin=_obj([retyped]))["key"] == "graded"
+    led.add(_obj([_breach(title=title)]))
+    assert led.finding("F-001")["title"] == _BREACH_TITLES[1]
+
+
+@pytest.mark.parametrize("title", ["[discuss]Principle: x", "[Discuss] Principle: x", " Principle: x", "principle: x"])
+def test_add_knows_a_breach_whatever_the_case_and_spacing(led: Ledger, title: str) -> None:
+    """QS-619 review F-003: the tag may be retyped by the consolidation too."""
+    led.start()
+    assert led.fail("add", stdin=_obj([_breach(title=title, needs_user=False)]))["key"] == "needs_user"
+
+
+_KEEP = "keep it: the principle is knowingly broken here"
+
+
+def _stop(led: Ledger) -> dict[str, Any]:
+    """The second option of the question that ``next-round`` asks, the one that stops the loop."""
+    question = led.next()["question"]
+    assert "cap --issue" in question["options"][1]["then"]
+    return question["options"][1]
+
+
+def _factory_lane(led: Ledger, mod: ModuleType) -> None:
+    axes = {"kind": "feature", "target": "factory", "lane": "feature-factory"}
+    led.monkeypatch.setattr(mod, "_task_axes", lambda issue: axes)
+
+
+def test_a_breach_still_there_at_the_end_is_kept_not_left_for_later(led: Ledger, mod: ModuleType) -> None:
+    """QS-619 review F-004: the last review of a factory task; the user's "keep it" is their rejection."""
+    _factory_lane(led, mod)
+    led.round(_obj([_breach()]), {"F-001": ("accepted", None)})
+    _commit(led.repo, "a.py", "two\n")
+    led.round(_obj([], [_check("F-001", "STILL-PRESENT")]), {"F-001": ("accepted", None)})
+    assert _stop(led)["label"] == _KEEP
+    assert led.ok("cap", "--decision", "finish")["kept"] == ["F-001"]
+    f = led.finding("F-001")
+    assert (f["state"], f["rejected_by"]) == ("rejected", "user")
+    assert f["history"][-1]["note"] == f"user: {_KEEP}"
+    assert led.ok("followups")["candidates"] == []
+    assert led.next()["action"] == "done"
+
+
+def test_the_end_of_a_product_loop_keeps_the_breach_and_leaves_the_others(led: Ledger) -> None:
+    """QS-619 review F-004: each finding still to fix gets its own end, named in the option."""
+    _empty_rounds(led, 3)
+    led.round(_obj([_breach(), _finding("C-2")]), {"F-001": ("accepted", None), "F-002": ("accepted", None)})
+    assert _stop(led)["label"] == "finish: keep F-001, a principle knowingly broken; the others are a follow-up"
+    assert led.ok("cap", "--decision", "finish")["kept"] == ["F-001"]
+    assert [c["key"] for c in led.ok("followups")["candidates"]] == ["F-002"]
+
+
+def test_an_unchecked_fix_of_a_breach_at_the_end_of_a_factory_loop(led: Ledger, mod: ModuleType) -> None:
+    """QS-619 review F-004: with no verifier in round 2, the option that stops the loop files no issue either."""
+    _factory_lane(led, mod)
+    led.round(_obj([_breach()]), {"F-001": ("accepted", None)})
+    _commit(led.repo, "a.py", "two\n")
+    led.start()
+    led.ok("consolidate", stdin=[])
+    led.ok("add", "--fallback")
+    led.ok("close-round")
+    assert _stop(led)["label"] == _KEEP
+    led.ok("cap", "--decision", "finish")
+    assert led.ok("followups")["candidates"] == []
 
 
 def test_add_settled_follows_a_reopening(led: Ledger) -> None:

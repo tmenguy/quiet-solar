@@ -241,7 +241,9 @@ the worktree.
    - a `REFUTED` finding relates only `NEW` or `DUPLICATE`: refuting a
      claim cannot reopen or flip a ledger finding;
    - a breach of a principle relates only to a ledger finding about the
-     same breach, its title starting with `Principle:` too; else `NEW`;
+     same breach, its title starting with `Principle:` too; else `NEW`.
+     Unless you refute it again, it is `NEW` too when that finding was
+     rejected by `verifier` or `default-skip` and never by the user;
    - several matches → the most recent non-`superseded` F-x.
 6. **Dropped findings.** Compare each reviewer's raw output with the
    consolidated findings, and list in `dropped` every reviewer finding

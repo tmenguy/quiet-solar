@@ -866,6 +866,8 @@ _EVERY_LANE_LABELS = [
 ]
 
 
+# The agents that settle, report or judge a breach of a principle, in every lane; ``principles_readers`` adds the
+# reviewer of a factory plan.
 _PRINCIPLES_READERS = {
     "sph-create-plan",
     "sph-diagnose-task",
@@ -879,15 +881,19 @@ _PRINCIPLES_READERS = {
 }
 
 
+def principles_readers(labels: list[str] | None) -> set[str]:
+    """The agents that read the principles with these labels; ``None`` is a render with no task bound."""
+    factory = labels is not None and "target:factory" in labels
+    return _PRINCIPLES_READERS | ({"sph-plan-concrete-planner"} if factory else set())
+
+
 @pytest.mark.parametrize("labels", [None, *_EVERY_LANE_LABELS], ids=str)
 def test_the_agents_that_read_the_principles(tmp_path: Path, labels: list[str] | None) -> None:
     """QS-619 AC-3: in every lane and unbound, those that settle, report or judge a breach, and no other; the factory's
     implementer reads the project's context too."""
     agents = _render_real(tmp_path, bound=labels is not None, labels=labels) / ".claude" / "agents"
     texts = {path.stem: path.read_text(encoding="utf-8") for path in agents.glob("*.md")}
-    factory = labels is not None and "target:factory" in labels
-    expected = _PRINCIPLES_READERS | ({"sph-plan-concrete-planner"} if factory else set())
-    assert {stem for stem, text in texts.items() if "docs/product/principles.md" in text} == expected
+    assert {stem for stem, text in texts.items() if "docs/product/principles.md" in text} == principles_readers(labels)
     implementer = " ".join(texts["sph-implement-setup-task"].split())
     assert (
         "Read `SPHarness/docs/rules.md`, `docs/project/rules.md`, `docs/project/context.md` and "
