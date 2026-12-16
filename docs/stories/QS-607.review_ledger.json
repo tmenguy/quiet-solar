@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "8dd6fe5afce014bbdeeff6f78d72a57cd7f7614e",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "custom_components/quiet_solar/home_model/solver.py:127",
+      "title": "Hypothetical: an inverter limit of 0 removes all the solar",
+      "note": "Hypothetical: only a user who types 0 W as the inverter's maximum output gets there; a field left empty means no limit (solar.py:97, home.py:3058-3060), and the surplus was already limited to 0 before this PR.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "bug-product"
+}
