@@ -419,10 +419,9 @@ def _alone(python: str, floor: Decimal) -> int:
     """:func:`_measured` in a temporary directory that holds a copy of the tree's ``SPHarness/`` and nothing else. It
     is removed when the run passed; else it is kept, and the last line says how to rerun a test there."""
     directory = Path(tempfile.mkdtemp(prefix="sph-harness-alone-")).resolve()
-    name = Path(HARNESS_TESTS).parts[0]
-    skip = shutil.ignore_patterns("__pycache__", ".pytest_cache", ".git")
-    shutil.copytree(REPO_ROOT / name, directory / name, ignore=skip)
-    print(f"[harness] in {directory}, a copy of {name}/ alone:", flush=True)
+    harness = (REPO_ROOT / HARNESS_TESTS).parent
+    gate_helpers.copy_harness(harness, directory)
+    print(f"[harness] in {directory}, a copy of {harness.name}/ alone:", flush=True)
     rc = _measured(python, directory, floor)
     if rc:
         print(f"[harness] {gate_helpers.copy_rerun_hint(str(directory), python)}", flush=True)

@@ -190,6 +190,7 @@ def test_terms_are_counted_independently(tmp_path: Path, capsys: pytest.CaptureF
 def test_the_pipeline_files_are_the_five_parts(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
     read = [
         "SPHarness/scripts/a.py",
+        "SPHarness/scripts/a\\b.py",
         "SPHarness/scripts/sub/deep/b.py",
         "SPHarness/scripts/agent_templates/t.md.j2",
         "SPHarness/scripts/worktree-setup.sh",
@@ -229,7 +230,7 @@ def test_the_pipeline_files_are_the_five_parts(tree: Path, capsys: pytest.Captur
     code, data = run_json(tree, capsys)
     assert sorted(item["path"] for item in data["files"]) == sorted(read)
     assert {label: part["files"] for label, part in data["parts"].items()} == {
-        "SPHarness/**/*.py": 4,
+        "SPHarness/**/*.py": 5,
         "SPHarness/**/*.j2": 2,
         "SPHarness/**/*.sh": 2,
         "SPHarness/**/*.md": 3,

@@ -763,7 +763,8 @@ def test_the_first_run_is_in_a_copy_of_the_harness_alone(
     vf: Any, tree: Tree, fake_pytest: _Pytest, tmp_path: Path
 ) -> None:
     """QS-621 AC-2: the copy of the checked tree's ``SPHarness/``, without what is not the harness's; the directory goes
-    once the run passed. The tree is as it was."""
+    once the run passed. The tree is as it was. A link is copied as it is: one that leads nowhere, such as an editor's
+    lock file, stops no run (review F-001)."""
     for name in (
         "SPHarness/tests/test_a.py",
         "SPHarness/tests/__pycache__/test_a.pyc",
@@ -774,12 +775,14 @@ def test_the_first_run_is_in_a_copy_of_the_harness_alone(
         path = tree.root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(name, encoding="utf-8")
+    (tree.root / "SPHarness" / "tests" / ".#test_a.py").symlink_to("user@host.1234")
     assert vf.main(["--harness-tests"]) == 0
     assert fake_pytest.held[0] == [
         "SPHarness",
         "SPHarness/scripts",
         "SPHarness/scripts/coverage.ini",
         "SPHarness/tests",
+        "SPHarness/tests/.#test_a.py",
         "SPHarness/tests/test_a.py",
     ]
     first, second = _runs(fake_pytest)

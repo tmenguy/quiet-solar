@@ -628,12 +628,12 @@ def test_the_terms_in_the_local_file_name_it(main: Path, value: Any) -> None:
 
 
 def test_read_object_reads_a_json_object(tmp_path: Path) -> None:
-    """Review F-004: the one reader of a JSON-object file."""
+    """Review F-004: the one reader of a JSON-object file; a missing file holds nothing."""
     ps = _ps()
     path = tmp_path / "x.json"
-    assert ps.read_object(path) is None
+    assert ps._read_object(path) == {}
     path.write_bytes(b"\xef\xbb\xbf" + b'{"a": 1}')
-    assert ps.read_object(path) == {"a": 1}
+    assert ps._read_object(path) == {"a": 1}
 
 
 # --------------------------------------------------------------------------- #

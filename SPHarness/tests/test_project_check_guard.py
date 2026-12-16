@@ -39,7 +39,8 @@ route (QS-557). Every test runs in a fresh empty directory from
 ``tmp_path_factory``, in no git repository, so a test with no explicit ``cwd``
 (a subprocess, ``git`` without ``-C``) reads no checkout. The fixture has
 function scope: module code, collection, and fixtures of a wider scope run in
-the invocation's working directory, the real repository in every gate run.
+the invocation's working directory: the root of the tree, or the copy of
+``SPHarness/`` alone in the first run of ``verify.py --harness-tests``.
 
 What it does not cover, and is written down in ``SPHarness/docs/quality-gate.md``:
 

@@ -24,7 +24,6 @@ from __future__ import annotations
 import copy
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -176,9 +175,10 @@ def _no_harness_build(
 def harness_alone(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """A temporary directory that holds a copy of ``SPHarness/`` and nothing else: the root for a test of the harness's
     own files that needs one. Shared by the tests of a run: read it, never write to it."""
+    import gate_helpers  # type: ignore[import-not-found]  # _sample.py put SPHarness/scripts on sys.path
+
     root = tmp_path_factory.mktemp("harness-alone")
-    skip = shutil.ignore_patterns("__pycache__", ".pytest_cache", ".git")
-    shutil.copytree(HARNESS_DIR, root / HARNESS_DIR.name, ignore=skip)
+    gate_helpers.copy_harness(HARNESS_DIR, root)
     return root
 
 

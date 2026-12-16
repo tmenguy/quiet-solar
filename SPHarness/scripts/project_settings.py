@@ -317,19 +317,13 @@ def _read(path: Path) -> dict[str, Any]:
 
 
 def _read_object(path: Path) -> dict[str, Any]:
-    """The JSON object of ``path``; ``{}`` when it does not exist; :class:`SettingsError` when it is no JSON object."""
-    found = read_object(path)
-    return {} if found is None else found
-
-
-def read_object(path: Path) -> dict[str, Any] | None:
-    """The JSON object of the file ``path``, read as UTF-8 (a byte order mark accepted); ``None`` when it does not
+    """The JSON object of the file ``path``, read as UTF-8 (a byte order mark accepted); ``{}`` when it does not
     exist. :class:`SettingsError`, whose message starts with the path, when it cannot be read or decoded, is not
     JSON, or is no JSON object."""
     try:
         text = path.read_bytes().decode("utf-8-sig")
     except FileNotFoundError:
-        return None
+        return {}
     except OSError as exc:
         raise SettingsError(f"{path}: cannot be read ({exc})") from None
     except ValueError as exc:

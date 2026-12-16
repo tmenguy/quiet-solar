@@ -328,7 +328,9 @@ reads no checkout: a test whose code finds its repository from the
 process's working directory moves into a sample first. The fixture has
 function scope: module code, collection, and fixtures of session,
 package, module or class scope run before it, in the invocation's
-working directory, which is the real repository in every gate run.
+working directory: the root of the tree in `--quick`, in `--commit` and
+in the second run of `--harness-tests` and `--full`, but the copy of
+`SPHarness/` alone, in no git repository, in their first run.
 
 Its limits:
 

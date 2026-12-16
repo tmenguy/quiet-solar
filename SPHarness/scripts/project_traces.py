@@ -66,20 +66,9 @@ class Part(NamedTuple):
     name: str
     deep: bool = False
 
-    def holds(self, path: str) -> bool:
-        """``path``, relative and POSIX, is one of this part's files, whether it exists or not."""
-        if "\\" in path:
-            return False
-        fixed = self.directory.split("/")
-        segments = path.split("/")
-        below = segments[len(fixed) :]
-        return (
-            segments[: len(fixed)] == fixed
-            and bool(below)
-            and (self.deep or len(below) == 1)
-            and all(segment and not segment.startswith(".") for segment in below)
-            and fnmatch.fnmatchcase(below[-1], self.name)
-        )
+    def holds(self, name: str) -> bool:
+        """A file called ``name``, in a directory of this part, is one of its files."""
+        return not name.startswith(".") and fnmatch.fnmatchcase(name, self.name)
 
 
 PARTS = (
@@ -98,11 +87,6 @@ class FileTraces(NamedTuple):
     traces: list[tuple[int, int]]
     references: int
     lines: list[str]
-
-
-def part_of(path: str) -> Part | None:
-    """The part ``path`` belongs to, ``None`` when it is no pipeline file."""
-    return next((part for part in PARTS if part.holds(path)), None)
 
 
 def _raise(error: OSError) -> None:
@@ -130,9 +114,8 @@ def pipeline_files(root: Path) -> list[tuple[str, Part]]:
             if not part.deep:
                 subdirectories[:] = []
             for name in files:
-                path = (Path(directory) / name).relative_to(root).as_posix()
-                if part.holds(path):
-                    found.setdefault(path, part)
+                if part.holds(name):
+                    found.setdefault((Path(directory) / name).relative_to(root).as_posix(), part)
     return sorted(found.items())
 
 
