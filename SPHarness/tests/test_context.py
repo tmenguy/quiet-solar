@@ -795,16 +795,15 @@ def test_unreadable_links_fall_back_to_issue_view(
     answer: str | None,
 ) -> None:
     """One recent GitHub field changing must not empty every session's lane:
-    the title and the labels still come, and the links are unknown — an old
-    text copy of them in the body is not followed."""
+    the title and the labels still come, and the links are unknown — the
+    issues that the body names are not followed."""
     import utils  # type: ignore[import-not-found]
 
-    old_copy = "<!-- qs-links:start -->\n- Born from: #467\n- Blocked by: #471\n<!-- qs-links:end -->"
     fake_run, recorder = _make_fake_run(
         branch="SMP_42",
         repo_root=tmp_path,
         title="Real title",
-        body=f"Real body\n\n{old_copy}",
+        body="Real body\n\n- Born from: #467\n- Blocked by: #471",
         labels=["kind:feature", "target:factory"],
         gh_rc=gh_rc,
         graphql_answer=answer,

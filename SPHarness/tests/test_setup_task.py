@@ -644,11 +644,11 @@ def test_despite_blockers_goes_on(
 def test_closed_blockers_go_on(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
 ) -> None:
-    """Only GitHub's links count: an old text copy in the body, naming an
-    open issue, is neither followed nor rewritten."""
+    """Only GitHub's links count: an open issue that the body names is not
+    followed, and the body is not rewritten."""
     github.add(41, state="CLOSED")
     github.add(43)
-    body = "intro\n\n<!-- qs-links:start -->\n- Blocked by: #41, #43\n<!-- qs-links:end -->"
+    body = "intro\n\n- Blocked by: #41, #43"
     github.add(42, blocked_by=[41], body=body)
 
     git_seen = _run_setup(monkeypatch, tmp_path, github, [], git_ok=True)
