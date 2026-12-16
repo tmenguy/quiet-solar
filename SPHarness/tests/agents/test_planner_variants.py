@@ -110,7 +110,7 @@ def test_a_doc_criterion_is_a_manual_check_in_a_product_story(tmp_path: Path, la
     assert "manual check" in collapsed(section(text, "**Docs to maintain.**", "**Status line.**"))
 
 
-_KEEP = {"sph-create-plan": "Keep discussing", "sph-diagnose-task": "Keep diagnosing"}
+_KEEP = {"sph-create-plan": "keep discussing", "sph-diagnose-task": "keep diagnosing"}
 _CONTRACT = {
     "sph-create-plan": "a `Contracts` entry",
     "sph-diagnose-task": "the `Root cause`, the `Fix plan` or an `Acceptance` entry",
@@ -127,39 +127,82 @@ def _in_order(text: str, fragments: list[str]) -> None:
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
-def test_planners_ask_the_next_step_with_a_recommendation(tmp_path: Path, labels: list[str]) -> None:
-    """QS-523 AC-1, AC-2, AC-4, QS-572 AC-5: the next step is one question whose recommendation follows three rules."""
+def test_no_next_step_question_is_left(tmp_path: Path, labels: list[str]) -> None:
+    """QS-614 AC-1: the question, its options and its "once per version" bookkeeping are gone."""
     for stem, text in _render(tmp_path, labels).items():
-        assert text.index("**Status line.**") < text.index("**Next-step question.**"), stem
-        step = collapsed(section(text, "**Next-step question.**", "## REVIEW"))
-        for label in ("Finalize", "Review", _KEEP[stem]):
-            assert f"`{label}`" in step, (stem, label)
-        other = next(keep for name, keep in _KEEP.items() if name != stem)
-        assert f"`{other}`" not in step, stem
-        _in_order(
-            step,
-            [
-                "1. a `critical` finding is still `open`",
-                "a `discuss` finding is still `open`",
-                "2. no round has run yet → `Review`",
-                "3. otherwise → `Finalize`",
-                "A plan review is one round",
-            ],
-        )
-        assert "4. " not in step and "3 rounds" not in step and "by itself" not in step, stem
-        assert "the story changed since its last review" not in step, stem
-        assert "as the status line counts it" not in step, stem
-        assert "(recommended)" in step, stem
-        status = collapsed(section(text, "**Status line.**", "**Next-step question.**"))
-        assert "next-step question" in status, stem
-        assert "only its first line" in status, stem
-        assert "offer a review" not in status, stem
+        flat = collapsed(text)
+        assert "next-step question" not in flat.lower(), stem
+        for gone in ("`Finalize`", "`Review`", f"`{_KEEP[stem].capitalize()}`", "once per version", "story vN", "`vN`"):
+            assert gone not in flat, (stem, gone)
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
-def test_triage_ends_with_the_next_step_question(tmp_path: Path, labels: list[str]) -> None:
-    """QS-523 AC-3, QS-572 AC-5: a round's `discuss` questions, then the check, then the question; no automatic
-    round 2."""
+def test_the_planner_goes_on_by_itself(tmp_path: Path, labels: list[str]) -> None:
+    """QS-614 AC-1: a stable story is reviewed, a clean round opens the alignment check, both without asking."""
+    for stem, text in _render(tmp_path, labels).items():
+        opening = collapsed(text[: text.index("## Start")])
+        assert "It goes on by itself where nothing is left to decide" in opening, stem
+        assert f'("{_KEEP[stem]}", "review", "finalize", "show' in opening, stem
+        assert text.index("**Status line.**") < text.index("**The automatic steps.**"), stem
+        steps = collapsed(section(text, "**The automatic steps.**", "## REVIEW"))
+        _in_order(
+            steps,
+            [
+                "in the same turn, without asking",
+                f"1. *In {_MODE[stem].removeprefix('## ')}, the story looks stable and no round has run*",
+                "no question to the user is waiting for its answer",
+                "what the story holds, with a link to it, and start REVIEW",
+                "2. *A round is over*",
+                "its `discuss` answers integrated",
+                "its check (TRIAGE) run when it is due",
+                "no `critical` (deferred ones included) or `discuss` finding is `open` in the review record",
+                "give the round's summary and start FINALIZE, at the alignment check",
+                "goes back to FINALIZE where it stopped",
+                "asks only about what the round changed",
+            ],
+        )
+
+
+@pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
+def test_what_stops_the_automatic_steps(tmp_path: Path, labels: list[str]) -> None:
+    """QS-614 AC-1, D3, D4: an open `critical` or `discuss` finding, a discussion in progress; a change the user sends
+    while a review runs is taken in before the alignment check."""
+    for stem, text in _render(tmp_path, labels).items():
+        steps = collapsed(section(text, "**The automatic steps.**", "## REVIEW"))
+        _in_order(
+            steps,
+            [
+                "an open `critical` or `discuss` finding",
+                "step 2 does not start: ask about that point, or say what is missing",
+                "a discussion in progress",
+                "asked a question, objected or put forward an idea that is not settled, asked to wait",
+                "the issue says that the subject must be discussed",
+                "Neither step starts before the user says so, in any words",
+                "An answer to your question, or an instruction you carried out, is not a discussion",
+                "a disagreement inside the alignment check is settled there",
+                "**A change the user sends while a review runs**",
+                "once the round is triaged, before step 2",
+                "It counts as a change made after the triage",
+                f"the check is due when it touches {_CONTRACT[stem]}",
+            ],
+        )
+
+
+@pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
+def test_the_status_line_keeps_its_state(tmp_path: Path, labels: list[str]) -> None:
+    """QS-614 D12: the version label goes, the rest of the block stays."""
+    for stem, text in _render(tmp_path, labels).items():
+        status = collapsed(section(text, "**Status line.**", "**The automatic steps.**"))
+        assert (
+            "] story · changed since last review: yes · last review: round 1 · open criticals: 1 "
+            f'next: {_KEEP[stem]} · "review" · "show '
+        ) in status, stem
+
+
+@pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
+def test_triage_ends_on_the_second_step(tmp_path: Path, labels: list[str]) -> None:
+    """QS-523 AC-3, QS-572 AC-5, QS-614 AC-2: a round's `discuss` questions, then the check, then step 2; no
+    automatic round 2."""
     for stem, text in _render(tmp_path, labels).items():
         triage = collapsed(section(text, "## TRIAGE", "## FINALIZE"))
         _in_order(
@@ -167,30 +210,30 @@ def test_triage_ends_with_the_next_step_question(tmp_path: Path, labels: list[st
             [
                 "After the round, ask its `discuss` questions",
                 "run the check when it is due",
+                "go on to step 2 of the automatic steps",
                 "No round follows by itself",
-                "next-step question",
             ],
         )
         assert "run round 2 right after" not in triage, stem
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
-def test_finalize_from_the_question_skips_the_advisory_repeat(tmp_path: Path, labels: list[str]) -> None:
-    """QS-523 AC-7, QS-572 AC-5: the advisory review question is asked only when no round has run, and is skipped
-    after a `Finalize` picked from the next-step question; a contract changed at the alignment check runs the check."""
+def test_the_advisory_questions_stand_alone(tmp_path: Path, labels: list[str]) -> None:
+    """QS-523 AC-7, QS-572 AC-5, QS-614 AC-2: the advisory review question is asked only when no round has run, with
+    no skip left; a contract changed at the alignment check runs the check."""
     for stem, text in _render(tmp_path, labels).items():
         advisory = collapsed(section(text, "### Advisory questions", "### Commit and hand off"))
         _in_order(
             advisory,
             [
                 f"{_CONTRACT[stem]} changed at the alignment check after a round, run the check",
-                "picked `Finalize` from the next-step question",
-                "on the current story version",
                 "When no round has run",
                 "run a review before shipping?",
+                "`critical` findings are still `open`",
             ],
         )
-        assert "the cap" not in advisory, stem
+        assert "skip the next two questions" not in advisory, stem
+        assert "story version" not in advisory, stem
         assert "The story changed since its last review" not in advisory, stem
 
 
@@ -217,12 +260,9 @@ def test_a_failed_commit_or_push_stops_before_the_launch(tmp_path: Path, labels:
 def test_a_session_that_did_not_run_the_last_review_counts_the_story_as_changed(
     tmp_path: Path, labels: list[str]
 ) -> None:
-    """QS-523 review F-013: a resumed session cannot tell a change from the status line.
-
-    QS-560 AC-1: the next-step rules no longer read the status line.
-    """
+    """QS-523 review F-013: a resumed session cannot tell a change from the status line."""
     for text in _render(tmp_path, labels).values():
-        status = collapsed(section(text, "**Status line.**", "**Next-step question.**"))
+        status = collapsed(section(text, "**Status line.**", "**The automatic steps.**"))
         _in_order(status, ["A story never reviewed counts as changed", "did not run the last review"])
 
 
@@ -310,8 +350,8 @@ def test_the_planner_judges_a_reviewers_discuss(tmp_path: Path, labels: list[str
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_the_check_is_announced_and_finalize_goes_on(tmp_path: Path, labels: list[str]) -> None:
     """QS-560 review F-002, F-003: the delta auditor's prompt announces the check, and a check run from FINALIZE
-    goes on to the advisory questions instead of asking the next-step question again. QS-572 D5: the check follows
-    any round, not only the third."""
+    goes on to the advisory questions instead of going back to step 2. QS-572 D5: the check follows any round, not
+    only the third. QS-614 AC-2: it runs at the same moments, said without the next-step question."""
     for stem, text in _render(tmp_path, labels).items():
         check = collapsed(section(text, "**The check.**", "## FINALIZE"))
         _in_order(check, ["It is due, once a round has run", "when the last round accepted a `critical` or `redesign`"])
@@ -319,7 +359,12 @@ def test_the_check_is_announced_and_finalize_goes_on(tmp_path: Path, labels: lis
         _in_order(check, ["its prompt announcing the check", "`## Check after round <n>`", "the unified diff"])
         _in_order(
             check,
-            ["then ask the next-step question", "for a check run from FINALIZE, go on to the advisory questions"],
+            [
+                "right after the round's correction",
+                'before the alignment check starts, whether by step 2 or by "finalize"',
+                "in FINALIZE, before the advisory questions",
+                "then go on to step 2 — or, for a check run from FINALIZE, to the advisory questions",
+            ],
         )
 
 

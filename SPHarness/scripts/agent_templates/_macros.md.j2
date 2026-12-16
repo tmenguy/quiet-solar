@@ -20,7 +20,7 @@ user. [[ "This phase can go on without them." if tail == "readonly" else "The qu
 [%- endmacro -%]
 {#- The hand-off of a planner to an implement phase (QS-466). Call it as
     `[% call m.handoff("<next_cmd>") %]` with the banner lines as the body.
-    No question (QS-523): the user's request to finalize is the go, so
+    No question (QS-523, QS-614): the alignment check is the user's go, so
     the command carries `--launch`; an opt-out drops it. The command is
     written once (the tests count it). -#}
 [% macro handoff(next_cmd) %]
@@ -33,13 +33,12 @@ Print:
 ```
 
 [% endif %]
-Then run the command below, without asking: the user's request to
-finalize is the go. `--launch` starts the next phase's session in the
+Then run the command below, without asking: the alignment check is the
+user's go. `--launch` starts the next phase's session in the
 background, in the worktree, as the phase's agent, with Remote Control
-on, and that session starts working at once. When the user has said not
-to start the session yet — in their request to finalize or during
-FINALIZE — run it without `--launch`: it renders the agents and pins the
-phase, and starts nothing. Give it a timeout of 300000 ms.
+on, and that session starts working at once. When the user has said, at
+any moment, not to start the session yet, run it without `--launch`: it
+renders the agents and pins the phase, and starts nothing. Give it a timeout of 300000 ms.
 
 ```bash
 python SPHarness/scripts/next_step.py \
@@ -95,13 +94,9 @@ Act on the `status` of that JSON:
   session's next Bash command, whatever it is, then moves its shell to
   the home directory: right after printing `message`, before any other
   tool call, run `true` once, expect that refusal, and say nothing
-  about it. When `close_session` is not `null`, ask
-  **"Close this session?"**, options `Close it` · `Keep it open`; on
-  `Close it`, run `close_session`. On `Keep it open`, print one line: when `done` has `Worktree removed: …`,
-  "It stays listed until the next setup, hand-off or finish of any task,
-  which removes it."; when it has `Worktree kept, …`, "It stays listed
-  until you remove it: claude rm <id>.", `<id>` being the one in
-  `close_session`.
+  about it. Then, when `close_session` is `null`, stop. When the user
+  wrote to this session while the finish ran, answer them, and stop: the
+  session stays open. Otherwise run `close_session`, without asking.
 - **`blocked`** — nothing was merged or removed. Say what blocks, from
   the sub-agent's answer, and fix it in this session[[ ": as a review fix is fixed, a failing test first when code changes, the gate, a commit, a push" if kind == "merge" else "" ]].
   Then ask "Finish the task?" again.
@@ -143,9 +138,8 @@ A question a script writes is asked as written.
 — text, never an option: in the question tool, at the end of each
 question; in text, once, after the last question. The routine questions,
 which only move the session on, carry no line, and they are these only:
-the next-step question, "Finish the task?", "Close this session?", "run
-a review before shipping?" and the "apply every recommended option" /
-"decide one by one" opener. A free answer that is a doubt, in any words
+"Finish the task?", "run a review before shipping?" and the "apply every
+recommended option" / "decide one by one" opener. A free answer that is a doubt, in any words
 or language, about one question or several — a routine one too — is a
 request to explain: read `SPHarness/docs/explaining.md` and apply it.
 

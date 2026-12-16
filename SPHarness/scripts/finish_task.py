@@ -75,14 +75,16 @@ repository (QS-498): every background session whose worktree is gone is
 removed — this task's sessions started by hand included — and each is a
 line of ``done``. After the removal nothing runs in the worktree or
 reads the prefix again. ``close_session`` is the command that removes
-the session this run is in (``claude rm <id>``), for the user's "Close
-this session?"; else ``null``. A removal that fails is a warning in
-``done``. The guard states of the record's sessions are deleted, that
-one's included. When the worktree cannot be removed, the run ends
-``error`` with the record kept, holding only the sessions not removed:
-the rerun removes no session twice and still answers ``close_session``.
-After "Keep it open", the session prints :data:`KEPT_OPEN` for the
-worktree removed, or kept.
+the session this run is in (``claude rm <id>``), for that session to run
+without asking (QS-614): the run is ``done``, the worktree is removed
+and the report holds nothing to act on (:func:`_close_command`); else
+``null``, and the session stays open. When the worktree is kept,
+``message`` ends with the command that removes the session. A removal
+that fails is a warning in ``done``. The guard states of the record's
+sessions are deleted, that one's included. When the worktree cannot be
+removed, the run ends ``error`` with the record kept, holding only the
+sessions not removed: the rerun removes no session twice and still finds
+its own.
 
 Project settings that cannot give the prefix or the base (QS-521, QS-540),
 read from the main checkout before the issue is read from the branch, end
@@ -130,15 +132,8 @@ WAIT_S = 180
 ASK_AFTER_S = 1800
 EXIT_CODES = {"done": 0, "blocked": 1, "error": 2, "question": 3, "waiting": 4}
 
-# QS-498 C10: what the session says after the answer "Keep it open" to
-# "Close this session?" — by whether the finish removed the worktree.
-KEPT_OPEN = {
-    "removed": "It stays listed until the next setup, hand-off or finish of any task, which removes it.",
-    "kept": "It stays listed until you remove it: claude rm <id>.",
-}
-
-# QS-536: the prompts that ask "Close this session?" carry this sentence word
-# for word, before that question;
+# QS-536: the prompts that act on a ``done`` finish carry this sentence word
+# for word, before they run ``close_session``;
 # SPHarness/tests/agents/test_prompts_match_code_project.py checks it. This module
 # does not use it.
 SHELL_RESET = (
@@ -524,8 +519,8 @@ def _remove_sessions(task: Task, done: list[str]) -> tuple[Path | None, str | No
 
     Called before the worktree is removed (QS-521 D15). The session this
     run is in (``launchers.claude.is_current_session``: its job directory,
-    or ``CLAUDE_CODE_SESSION_ID``) is kept, for the user's "Close this
-    session?". Each removal, or why it failed, is a line of ``done``. The
+    or ``CLAUDE_CODE_SESSION_ID``) is kept: it prints the report, and
+    ``close_session`` removes it. Each removal, or why it failed, is a line of ``done``. The
     guard state of every session of the record is deleted, the own one's
     included (QS-498 C9). The record then keeps only the sessions not
     removed, so that a rerun after a failed worktree removal removes no
@@ -582,8 +577,19 @@ def _delete_record(path: Path | None, done: list[str]) -> None:
         done.append(f"Warning: the session record {path} could not be deleted ({exc}).")
 
 
-def _close_command(own: str | None) -> str | None:
-    return f"claude rm {own}" if own else None
+def _remove_command(session: str) -> str:
+    return f"claude rm {session}"
+
+
+def _close_command(own: str | None, done: Sequence[str]) -> str | None:
+    """The command that closes ``own``, the session of a run that removed the worktree; ``None`` to leave it open.
+
+    It stays open when there is no such session, or when the report holds something to act on (QS-614 D6, D8): a
+    warning, or the notice of an archived session with the command that starts its phase again, shown only once.
+    """
+    if own is None or any(line.startswith("Warning:") or claude_launcher.RESTART_HINT in line for line in done):
+        return None
+    return _remove_command(own)
 
 
 # --------------------------------------------------------------------------- #
@@ -630,7 +636,7 @@ def abandon(task: Task, args: argparse.Namespace, pr: dict[str, Any] | None) -> 
         "\n".join([facts[0], *done, f"The local branch {task.branch} is kept."]),
         pr=pr,
         done=done,
-        close_session=_close_command(own),
+        close_session=_close_command(own, done),
     )
 
 
@@ -678,7 +684,10 @@ def after_merge(
             "Production code was merged: run /sph-release from the main checkout "
             "(or claude --agent sph-release there) when you want to ship it."
         )
-    return _result("done", "\n\n".join(parts), pr=pr, done=done, close_session=_close_command(own))
+    if args.keep_worktree and own is not None:
+        parts.append(f"This session stays listed until you remove it: {_remove_command(own)}.")
+    close = None if args.keep_worktree else _close_command(own, done)
+    return _result("done", "\n\n".join(parts), pr=pr, done=done, close_session=close)
 
 
 def _wait_state_file(task: Task) -> Path | None:

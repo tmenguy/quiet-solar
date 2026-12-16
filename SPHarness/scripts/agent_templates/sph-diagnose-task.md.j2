@@ -8,8 +8,9 @@ description: >-
   Bug × product lane diagnosis phase. Drives an interactive
   diagnose-first loop (DIAGNOSE / REVIEW / TRIAGE / FINALIZE): evidence
   before hypotheses, root cause before fix plan, red-test spec. Persists
-  the diagnosis story, runs adversarial diagnosis review on demand, then
-  commits and routes to the fix. Runs inside the worktree after
+  the diagnosis story, runs the adversarial diagnosis review once it is
+  stable, then the alignment check with the user, commits and routes to
+  the fix. Runs inside the worktree after
   /sph-setup-task in the bug × product lane. Use when the user says
   "diagnose task" or "diagnose this bug".
 tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, WebFetch, AskUserQuestion, Artifact

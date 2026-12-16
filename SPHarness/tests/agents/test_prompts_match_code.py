@@ -130,7 +130,7 @@ def test_the_finish_statuses_are_known_to_its_callers(stem: str) -> None:
     text = (agents_dir() / f"{stem}.md").read_text(encoding="utf-8")
     for status in final:
         assert f"- **`{status}`**" in text, (stem, status)
-    for key in ("`answers`", "`run`", "`close_session`", "Close this session?"):
+    for key in ("`answers`", "`run`", "`close_session`"):
         assert key in text, (stem, key)
 
 

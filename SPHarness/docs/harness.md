@@ -29,14 +29,17 @@ buttons (QS-466):
    open: the phone reaches running sessions, it cannot browse to a
    directory.
 2. At the end of the plan (or of a diagnosis that leads to a fix): no
-   button — finalizing starts the implem session (QS-523).
+   button — the plan reviews itself, then asks the alignment check, and
+   its answers start the implem session (QS-523, QS-614).
 3. At the end of the implementation: "Finish the task? It merges the PR
    as soon as CI is green." The finish runs inside the implement session,
    as an `sph-finish-task` sub-agent ("The finish" below).
-4. After the finish: "Close this session?".
+4. After the finish: no button — the session closes itself, unless its
+   report holds something to act on ("The record, and the sessions' end"
+   below).
 
 A launched session starts its phase at once: the yes — or, for the
-implem session, the request to finalize — is the go, there is no message
+implem session, the alignment check — is the go, there is no message
 to send from the phone. No answer, "Not now", or a request not to start
 the implem session yet starts nothing; "start the next phase" (or
 "finish the task") asked later does it then.
@@ -128,16 +131,22 @@ a warning in the report, with its `claude rm <id>`; a record that cannot
 be read is kept, and the report says that no session was removed. When
 the worktree cannot be removed, the run ends `error` with the other
 sessions already removed and the record kept, holding only the sessions
-not removed: the rerun removes no session twice and still offers to
-close the one it runs in. Its JSON then carries
-`close_session`, the command that removes that last session; the
-session asks "Close this session?" after printing the report. Kept open
-(the answer "Keep it open", or no answer), it stays listed until the
-next setup, hand-off or finish of any task, whose sweep removes it —
-the session says so; when the finish kept the worktree
-(`--keep-worktree`), until `claude rm <id>`. A session started by hand
-with the manual line is not recorded: the sweep removes it once its
-worktree is gone, and the archive guard does not cover it.
+not removed: the rerun removes no session twice and still finds the one
+it runs in. The JSON of a `done` run carries `close_session`, the
+command that removes that last session, which runs it after printing the
+report: the session closes itself, without asking (QS-614).
+`close_session` is `null`, and the session stays open, with no question,
+when the report holds a warning, or the notice of an archived session
+with the command that starts its phase again, which is shown only once:
+the next setup, hand-off or finish of any task sweeps it. It also stays
+open when the user wrote to it while the finish ran: it answers them,
+and goes with the same sweep. And when the finish kept the worktree
+(`--keep-worktree`), the report ends with the `claude rm <id>` that
+removes it. The release and the
+unblocked issues are no reason to stay: `/sph-release` and
+`/sph-what-next` give them. A session started by hand with the manual
+line is not recorded: the sweep removes it once its worktree is gone,
+and the archive guard does not cover it.
 
 **The sweep.** At every setup (after the fetch, before the worktree),
 every hand-off (`next_step.py`, with or without `--launch`) and every
@@ -234,10 +243,10 @@ The finish is not a session of its own. On the yes to "Finish the
 task?", the implement session spawns `sph-finish-task` with the `Agent`
 tool: the sub-agent runs `finish_task.py` until it answers `done`,
 `question`, `blocked` or `error`, and returns that JSON object. The
-session that spawned it prints the report, fixes what blocks in its own
-context, asks the question, or stops. A diagnosis that leaves a bug
-without a fix offers the finish the same way. `/sph-finish-task` typed by
-hand runs the same sub-agent.
+session that spawned it prints the report and closes itself, fixes what
+blocks in its own context, asks the question, or stops. A diagnosis that
+leaves a bug without a fix offers the finish the same way.
+`/sph-finish-task` typed by hand runs the same sub-agent.
 
 ## Ways to start a phase
 

@@ -659,6 +659,9 @@ def build_payload(
 SWEEP_TIMEOUT_S = 15
 # At most this many ``claude rm`` at once: a sweep may find dozens of ghosts (F-003).
 REMOVE_WORKERS = 6
+# What introduces, in the notice of an archived session, the command that starts its phase again. The finish
+# reads it: a report that holds one keeps its session open (QS-614 D8).
+RESTART_HINT = "To start that phase again: "
 
 
 def background_sessions(timeout: int = CLAUDE_TIMEOUT_S) -> tuple[list[dict[str, Any]] | None, str | None]:
@@ -837,7 +840,7 @@ def _notice_line(main_dir: str | Path, notice: dict[str, Any]) -> str:
         "python", "SPHarness/scripts/next_step.py", "--next-cmd", notice["phase"], "--work-dir", notice["worktree"],
         "--issue", str(notice["issue"]), "--title", notice["short_name"] or notice["title"], "--launch",
     ]  # fmt: skip
-    return f"{line} To start that phase again: {shlex.join(command)}"
+    return f"{line} {RESTART_HINT}{shlex.join(command)}"
 
 
 def _notice_lines(main_dir: str | Path, notices: list[dict[str, Any]]) -> list[str]:

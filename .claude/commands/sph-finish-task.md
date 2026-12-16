@@ -13,19 +13,24 @@ The implement session offers the finish itself ("Finish the task?") and
 runs it the same way: this command is for a finish asked for by hand.
 
 Use the **sph-finish-task** subagent to handle this. Pass the user's full
-request verbatim as the task description, and print its final message as
-it is. When `done` has `Worktree removed: …`, Claude Code refuses this
-session's next Bash command, whatever it is, then moves its shell to the
-home directory: right after printing `message`, before any other tool
-call, run `true` once, expect that refusal, and say nothing about it.
-When the JSON at the end of that message carries a `close_session` that
-is not `null`, ask the user "Close this session?" (`Close it` ·
-`Keep it open`); on `Close it`, run `close_session`. On
-`Keep it open`, print one line: when `done` has `Worktree removed: …`,
-"It stays listed until the next setup, hand-off or finish of any task,
-which removes it."; when it has `Worktree kept, …`, "It stays listed
-until you remove it: claude rm <id>.", `<id>` being the one in
-`close_session`.
+request verbatim as the task description. Its answer ends with a JSON
+object: never print the JSON itself, act on its `status`.
+
+- `done`: print `message` as it is, outside any code fence. When `done`
+  has `Worktree removed: …`, Claude Code refuses this session's next Bash
+  command, whatever it is, then moves its shell to the home directory:
+  right after printing `message`, before any other tool call, run `true`
+  once, expect that refusal, and say nothing about it. Then, when
+  `close_session` is `null`, stop. When the user wrote to this session
+  while the finish ran, answer them, and stop: the session stays open.
+  Otherwise run `close_session`, without asking.
+- `question`: print `question`, with the `run` command of each of the
+  `answers`, and stop.
+- `blocked`: print what the sub-agent said above the block, then
+  `message`, and stop.
+- `error`: print `message`, and stop.
+
+An answer with no JSON block: print it as it is, and stop.
 
 User request:
 $ARGUMENTS

@@ -15,7 +15,7 @@ asked you something. For an interactive session, run
 The phase diagnoses the bug (bug × product lane) into the story
 `docs/stories/<prefix>-<N>.story.md` — the root cause in one sentence
 with its file and function, the fix plan, the red-test spec — has the
-diagnosis reviewers attack it when asked, and at finalize commits and
+diagnosis reviewers attack it once it is stable, and at finalize commits and
 pushes it. For the fix it starts the `implement-task` session;
 when the bug is superseded or is no defect, it offers the finish
 instead, run as an `sph-finish-task` sub-agent.
