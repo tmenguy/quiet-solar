@@ -1681,42 +1681,8 @@ def test_constraints_delta_uses_battery_commands_for_floor_guard():
     originating from that path (vs the pre/post-surplus battery
     refreshes which also invoke the sim).
     """
-    start = datetime(2024, 6, 1, 0, 0, tzinfo=pytz.UTC)
-    end = start + timedelta(hours=24)
-
-    pv = []
-    for h in range(24):
-        hour = start + timedelta(hours=h)
-        if 6 <= h < 18:
-            pv.append((hour, 8000.0))
-        else:
-            pv.append((hour, 0.0))
-    ua = _flat_forecast(start, 24, 500.0)
-
-    bat = Battery(
-        name="b",
-        device_efficiency=100.0,
-        **{CONF_BATTERY_MIN_CHARGE_PERCENT: 10.0, CONF_BATTERY_MAX_CHARGE_PERCENT: 90.0},
-    )
-    bat.capacity = 10_000
-    bat._current_charge_value = 8_000
-
-    car = TestLoad(name="car")
-    car_steps = [copy_command(CMD_AUTO_FROM_CONSIGN, power_consign=a * 3 * 230) for a in range(7, 17)]
-    car.push_live_constraint(
-        start,
-        MultiStepsPowerLoadConstraint(
-            time=start,
-            load=car,
-            type=CONSTRAINT_TYPE_MANDATORY_END_TIME,
-            end_of_constraint=start + timedelta(hours=4),
-            initial_value=2000.0,
-            target_value=7000.0,
-            power_steps=car_steps,
-            support_auto=True,
-        ),
-    )
-    s = _make_solver(start=start, end=end, pv=pv, ua=ua, battery=bat, loads=[car])
+    # enough power to supply the car, or the surplus block places nothing (QS-602)
+    s, _ = _big_sun_surplus_scenario(max_discharge_w=12_000.0, car_target_wh=3_380.0)
 
     # Track when we're inside a surplus-block-originating
     # `_constraints_delta` call (distinguished by battery_min_wh > 0
@@ -1724,6 +1690,7 @@ def test_constraints_delta_uses_battery_commands_for_floor_guard():
     # sim call WITHIN that scope passes existing_battery_commands.
     surplus_block_active = [False]
     sim_calls_in_surplus_block: list[object] = []
+    sims_per_surplus_call: list[int] = []
 
     real_sim = s._battery_get_charging_power
 
@@ -1743,17 +1710,21 @@ def test_constraints_delta_uses_battery_commands_for_floor_guard():
         is_surplus = kwargs.get("battery_min_wh", 0.0) > 0
         if is_surplus:
             surplus_block_active[0] = True
+        sims_before = len(sim_calls_in_surplus_block)
         try:
             return real_constraints_delta(*args, **kwargs)
         finally:
             if is_surplus:
                 surplus_block_active[0] = False
+                sims_per_surplus_call.append(len(sim_calls_in_surplus_block) - sims_before)
 
     with patch.object(s, "_battery_get_charging_power", side_effect=_spy_get_power):
         with patch.object(s, "_constraints_delta", side_effect=_wrap_constraints_delta):
             s.solve(with_self_test=False)
 
-    assert len(sim_calls_in_surplus_block) >= 1, (
+    # one sim is the entry seed alone; a second one in the same call is the
+    # reseed that follows a placement
+    assert max(sims_per_surplus_call, default=0) >= 2, (
         "Surplus block must invoke _battery_get_charging_power internally "
         "(both entry-seed and per-placement reseed)."
     )
