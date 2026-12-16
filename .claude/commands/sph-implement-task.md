@@ -6,7 +6,7 @@ Use the **sph-implement-task** subagent to handle this. It finds the task
 from the branch name.
 
 It implements the story, every change proven by tests, in the product's
-paths (`project-rules.md` "Lanes"), passes
+paths (`docs/project/rules.md` "Lanes"), passes
 `python SPHarness/scripts/verify.py --commit`, commits, opens the PR,
 runs the adversarial review loop on that PR, and offers the finish
 (`Finish the task?`), which it runs as an `sph-finish-task` sub-agent.

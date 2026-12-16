@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from SPHarness.tests._paths import AGENT_TEMPLATES
+from SPHarness.tests._sample import write_sample_pages
 from SPHarness.tests.agents._rendered import collapsed, section
 
 import render_agents  # type: ignore[import-not-found]  # isort: skip
@@ -30,6 +31,7 @@ _NEXT_CMD_RE = re.compile(r'--next-cmd\s+"?([^"\s]+)')
 
 
 def _render(tmp_path: Path, labels: list[str]) -> dict[str, str]:
+    write_sample_pages(tmp_path)
     context = render_agents.build_render_context(
         tmp_path, bound=True, issue=42, title="A title", labels=labels, fetch=False
     )
@@ -79,11 +81,11 @@ def test_a_durable_decision_goes_to_the_owner_of_its_doc(tmp_path: Path, labels:
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_the_durable_route_names_both_rule_files(tmp_path: Path, labels: list[str]) -> None:
-    """QS-546 AC-6: a rule of the method goes to ``rules.md``, a rule of this project to ``project-rules.md``."""
+    """QS-546 AC-6: a rule of the method goes to ``rules.md``, a rule of this project to ``docs/project/rules.md``."""
     for stem, text in _render(tmp_path, labels).items():
         durable = _durable(text)
         assert "`SPHarness/docs/rules.md` (a rule of the method)" in durable, stem
-        assert "`docs/workflow/project-rules.md` (a rule of this project)" in durable, stem
+        assert "`docs/project/rules.md` (a rule of this project)" in durable, stem
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")

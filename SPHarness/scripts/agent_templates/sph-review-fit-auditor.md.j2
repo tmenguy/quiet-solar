@@ -36,8 +36,8 @@ Run the brief's diff command, then read:
   which choices are deliberate. A choice that the story's `Decisions` or
   `Contracts` state is not a finding;
 - the rule sources: `CLAUDE.md` and `SPHarness/docs/method.md`,
-  `SPHarness/docs/rules.md`, `docs/workflow/project-rules.md` and
-  `docs/workflow/project-context.md`. Read them as they are on the
+  `SPHarness/docs/rules.md`, `docs/project/rules.md` and
+  `docs/project/context.md`. Read them as they are on the
   branch: a rule that the PR itself changes is applied as changed;
 - the repo around the change.
 
@@ -55,10 +55,10 @@ Six checks, on what the diff adds or touches.
 1. **Written rules** — a `Rule:` line. Report a breach only when you can
    quote the exact sentence of a rule source and point at the exact line
    that breaks it: no "spirit of the doc". In:
-   - the layer boundaries that `docs/workflow/project-rules.md` and
-     `docs/workflow/project-context.md` state;
+   - the layer boundaries that `docs/project/rules.md` and
+     `docs/project/context.md` state;
    - a bypassed single source of truth: one that
-     `docs/workflow/project-rules.md` names for the product, the review
+     `docs/project/rules.md` names for the product, the review
      ledger written by hand, a model id outside `SPHarness/scripts/models.py`;
    - the async rules;
    - the error rules: exception types, `try` scope, a bare
@@ -96,7 +96,7 @@ Six checks, on what the diff adds or touches.
    a test helper is a leftover when no test uses it. Code that the
    framework or a convention calls has a user, though no `Grep` finds a
    caller: the hooks the framework calls, as
-   `docs/workflow/project-context.md` lists them, dunder methods,
+   `docs/project/context.md` lists them, dunder methods,
    callbacks registered by name, pytest fixtures (injected by parameter
    name), script entry points.
 4. **Simplification** — a `Simpler:` line. Needless complexity that the
@@ -110,7 +110,7 @@ Six checks, on what the diff adds or touches.
    or an I/O repeated where one would do, independent operations run one
    after the other, heavy or blocking work added to start-up or to a hot
    path — in product code, the hot paths that
-   `docs/workflow/project-context.md` names — and a long-lived object
+   `docs/project/context.md` names — and a long-lived object
    built from a closure that keeps a large scope alive. Name the cheaper
    alternative.
 6. **Altitude** — a `Deeper fix:` line, always reported with its text
@@ -161,7 +161,7 @@ these six evidence lines:
 
 | Line | For |
 |---|---|
-| `Rule: <doc path> — "<the sentence that states the rule>"` | a breach of a rule of `CLAUDE.md`, `SPHarness/docs/method.md`, `SPHarness/docs/rules.md`, `docs/workflow/project-rules.md` or `docs/workflow/project-context.md` |
+| `Rule: <doc path> — "<the sentence that states the rule>"` | a breach of a rule of `CLAUDE.md`, `SPHarness/docs/method.md`, `SPHarness/docs/rules.md`, `docs/project/rules.md` or `docs/project/context.md` |
 | `Duplicates: <path>:<line> — <what that code already does>` | new code that re-implements a mechanism of the repo or re-types a value another module owns, or a second copy inside the diff |
 | `Leftover: <what stopped using it>` | code that the diff leaves without any user |
 | `Simpler: <the simpler form that does the same job>` | needless complexity the diff adds: redundant or derivable state, deep nesting |

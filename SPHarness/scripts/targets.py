@@ -31,14 +31,31 @@ TARGETS = ("product", "factory")
 # though their path prefix says otherwise (review CR-1).
 _FACTORY_CARVE_OUTS = frozenset({"tests/test_quality_gate.py"})
 
+# --- the places of the docs (QS-617) ----------------------------------------
+
+# The same in every project. ``docs/product/`` says what the product is and
+# how it works: product. A page there with a ``covers:`` list in its
+# frontmatter is a code doc, tied to the source it describes, which
+# ``check_doc_drift.py`` keeps in step with it.
+CODE_DOCS_ROOT = "docs/product/"
+# ``docs/project/`` says how work is done here: factory.
+PROJECT_DOCS_ROOT = "docs/project/"
+# The pages the harness names. A render stops without the required ones; an
+# agent is told of an optional one only when it exists (``render_agents.py``).
+REQUIRED_PAGES = (f"{PROJECT_DOCS_ROOT}context.md", f"{PROJECT_DOCS_ROOT}rules.md")
+OPTIONAL_PAGES = (
+    f"{CODE_DOCS_ROOT}index.md",
+    f"{CODE_DOCS_ROOT}architecture.md",
+    f"{PROJECT_DOCS_ROOT}quality-gate.md",
+)
+
 _FACTORY_PREFIXES = (
     "SPHarness/",
     ".sph/",
     "scripts/",
     ".claude/",
     ".github/",
-    # The project's pages.
-    "docs/workflow/",
+    PROJECT_DOCS_ROOT,
 )
 
 # Repo-root files that configure the development environment, not the
@@ -62,15 +79,9 @@ _FACTORY_BASENAMES = frozenset(
 _SHIPPED_PREFIXES = ("custom_components/",)
 _SHIPPED_BASENAMES = frozenset({"hacs.json"})
 
-# The root of the product's code docs: short docs tied by a ``covers:``
-# frontmatter list to the source they describe, which ``check_doc_drift.py``
-# keeps in step with it. Product: they describe the product.
-CODE_DOCS_ROOT = "docs/agents/"
-
 _PRODUCT_PREFIXES = (
     *_SHIPPED_PREFIXES,
     CODE_DOCS_ROOT,
-    "docs/product/",
     "tests/",
 )
 

@@ -4,7 +4,7 @@ Every task is born in exactly one of **four lanes** — {bug, feature} ×
 {product, factory} — declared by exactly one `kind:*` and exactly one
 `target:*` label. The rules are in
 [rules.md](rules.md) "Lanes" (the paths in
-[project-rules.md](../../docs/workflow/project-rules.md) "Lanes"), and the one
+[docs/project/rules.md](../../docs/project/rules.md) "Lanes"), and the one
 machine-readable definition is `SPHarness/scripts/targets.py`. This page holds
 the reasons behind them.
 
@@ -53,8 +53,9 @@ Purpose settles the cases a flat path list gets wrong:
 
 - `tests/` is product — its job is to guarantee the product; `SPHarness/tests/`
   is factory.
-- `docs/agents/` is product: it describes the product, and the drift
-  checker ties it to product source.
+- `docs/product/` is product: it describes the product, and the drift
+  checker ties its pages to product source. `docs/project/` is factory:
+  it says how work is done.
 - A path that keeps warning wrongly earns a `targets.py` carve-out.
 - A product prefix added to `targets.py` also joins the edit scope and
   the staging line of the product implement agent: a test fails until

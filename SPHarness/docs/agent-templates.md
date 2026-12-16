@@ -49,6 +49,7 @@ for each agent (its `model` replaces the context's override). A
 | `base_branch` | the task's base branch (QS-540): the bound task's `base:<branch>` label, else the project's setting `base_branch` (`main` here); the setting when the render is unbound or the labels could not be read. A template never writes `main` itself ([settings.md](settings.md)) |
 | `base_ref` | `origin/<base_branch>`, for the diffs and the reads of the base |
 | `product_paths` | the product's path prefixes, each ending in `/` (QS-581): the list `_PRODUCT_PREFIXES` of `SPHarness/scripts/targets.py`, in its order, read at the render. The product implement agent's edit scope and `git add` line are built from it |
+| `optional_pages` | the optional pages of the project that exist in the worktree (QS-617): the paths of `OPTIONAL_PAGES` of `SPHarness/scripts/targets.py` that are files, in its order. A template names one only under a test on it, `[% if "docs/product/index.md" in optional_pages %]`; the required pages need none, a render stops without them |
 | `model` | per agent, the model id the policy resolves (or the caller's override) |
 | `effort` | per agent, the thinking effort of its model class, or `None` |
 | `stem`, `template` | the agent's name (`sph-<name>`) and its template's file name |
@@ -68,8 +69,8 @@ Nor does a template write the project itself (QS-581). No product
 path: it uses `product_paths`. No domain knowledge of the project —
 its framework, its layers, its diagnostics, its hot paths, its
 examples: it names the page that states it,
-[project-context.md](../../docs/workflow/project-context.md) (what the product is and how
-it runs) or [project-rules.md](../../docs/workflow/project-rules.md) (the project's part
+[docs/project/context.md](../../docs/project/context.md) (what the product is and how
+it runs) or [docs/project/rules.md](../../docs/project/rules.md) (the project's part
 of the rules), and the agent reads that page. A neutral example (a
 `parser.py`, a `tests/test_parser.py`) stands in for one of the
 project's files. The ratchet counts what a template still writes of

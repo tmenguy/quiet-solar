@@ -447,7 +447,7 @@ def test_another_letter_case_is_the_same_path(sides: Any, tree: Tree) -> None:
 # AC-1 — --commit: the lane check, doc drift, check, test-impacted, the harness's tests
 # --------------------------------------------------------------------------- #
 
-DOC = "docs/agents/concepts/foo.md"
+DOC = "docs/product/concepts/foo.md"
 SOURCE = "tests/foo.py"
 
 

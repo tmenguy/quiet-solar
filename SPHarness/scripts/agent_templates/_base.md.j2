@@ -43,9 +43,9 @@ Read on demand, when the case comes up:
 
 - `SPHarness/docs/rules.md` — the method's rules, and the pages read on
   demand.
-- `docs/workflow/project-rules.md` — the project's part of each rule: the
+- `docs/project/rules.md` — the project's part of each rule: the
   prefix's value, the targets' paths, the gate's commands, test and product rules.
-- `docs/workflow/project-context.md` — what the project is, and its code
+- `docs/project/context.md` — what the project is, and its code
   rules.
 - `SPHarness/docs/phase-protocols.md` — another phase's contract.
 - `SPHarness/docs/lanes/bug-product.md` — the lane is `bug-product`.
@@ -56,11 +56,13 @@ Read on demand, when the case comes up:
 - `SPHarness/docs/issue-links.md` — you file an issue, record a discovery
   or need to know what blocks an issue.
 - `SPHarness/docs/quality-gate.md` — a gate run fails in a way its output
-  does not explain (the project's gate: `project-rules.md` links it).
+  does not explain (the project's gate: `docs/project/rules.md` links it).
 - `SPHarness/docs/agent-templates.md` — you change an agent, its model or
   the renderer.
 - `SPHarness/docs/harness.md` — the launch surfaces (CLI, GUI) and the
   model policy.
-- `docs/agents/index.md` — the docs of the product's code, by source file.
+[% if "docs/product/index.md" in optional_pages %]
+- `docs/product/index.md` — the docs of the product's code, by source file.
+[% endif %]
 - `docs/stories/` — past stories, for precedent.
 [% endif %]

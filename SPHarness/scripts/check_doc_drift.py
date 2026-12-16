@@ -2,8 +2,10 @@
 """Check that the product's code docs stay in sync with their ``covers:`` source.
 
 A code doc, under the code-docs root ``targets.CODE_DOCS_ROOT``
-(``docs/agents/``), declares a ``covers:`` list in its YAML frontmatter —
-the source files it summarizes. This script:
+(``docs/product/``), declares a ``covers:`` list in its YAML frontmatter —
+the source files it summarizes. A page there whose first line is not
+``---`` has no frontmatter: it is tied to no source, and skipped. This
+script:
 
 1. Walks every ``*.md`` under the code-docs root, parses the frontmatter,
    and builds the inverse index ``source -> [docs]`` of the tracked
@@ -54,16 +56,16 @@ machine-readable schema:
 
     {
       "stale_docs": [
-        {"doc": "docs/agents/concepts/X.md",
+        {"doc": "docs/product/concepts/X.md",
          "stale_sources": ["src/pkg/X.py"],
          "last_verified": "YYYY-MM-DD"}
       ],
       "doc_ok": [
-        {"doc": "docs/agents/concepts/V.md", "reason": "..."}
+        {"doc": "docs/product/concepts/V.md", "reason": "..."}
       ],
       "story": "docs/stories/<prefix>-123.story.md",
-      "missing_covers": ["docs/agents/concepts/Y.md::src/pkg/Z.py"],
-      "malformed_frontmatter": ["docs/agents/concepts/W.md"]
+      "missing_covers": ["docs/product/concepts/Y.md::src/pkg/Z.py"],
+      "malformed_frontmatter": ["docs/product/concepts/W.md"]
     }
 
 ``story`` is the story that was read: empty when none was found, and when
@@ -114,8 +116,8 @@ DOC_OK_RE = re.compile(r"^\s*(?:[-*]\s+)?Doc-OK:\s*`?(?P<doc>[^\s`]+)`?\s+(?:—
 # Frontmatter parsing
 
 
-def _parse_frontmatter(path: Path) -> dict[str, Any]:
-    """Return the YAML frontmatter of ``path`` as a dict.
+def _parse_frontmatter(path: Path) -> dict[str, Any] | None:
+    """Return the YAML frontmatter of ``path`` as a dict, or ``None`` when its first line is not ``---``.
 
     Raises ``ValueError`` (or ``yaml.YAMLError``) if the frontmatter
     can't be parsed — main()'s scan loop turns those into the
@@ -134,9 +136,9 @@ def _parse_frontmatter(path: Path) -> dict[str, Any]:
     # bare CR so we don't double-replace the LF.
     text = text.replace("\r\n", "\n").replace("\r", "\n")
 
-    if not text.startswith("---\n"):
-        raise ValueError(f"{path}: missing opening '---' delimiter")
-    rest = text[len("---\n") :]
+    first, _, rest = text.partition("\n")
+    if first.rstrip() != "---":
+        return None
 
     end = rest.find("\n---\n")
     if end == -1:
@@ -245,6 +247,9 @@ def _scan_docs(
         except (ValueError, yaml.YAMLError) as exc:
             print(f"warning: {doc_path}: {exc}", file=sys.stderr)
             malformed.append(doc_path)
+            continue
+
+        if fm is None:
             continue
 
         last_verified[doc_path] = _stringify_last_verified(fm.get("last_verified"))

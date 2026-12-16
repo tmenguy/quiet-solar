@@ -16,7 +16,7 @@ pytestmark = pytest.mark.project_check
 
 WORKFLOW = PROJECT_ROOT / "SPHarness" / "docs"
 RULES = WORKFLOW / "rules.md"
-PROJECT_RULES = PROJECT_ROOT / "docs" / "workflow" / "project-rules.md"
+PROJECT_RULES = PROJECT_ROOT / "docs" / "project" / "rules.md"
 METHOD_HEADINGS = [
     "Sources of truth",
     "Lanes",
@@ -36,7 +36,7 @@ def test_the_method_rules_have_their_headings_and_open_on_the_project_part() -> 
     text = RULES.read_text(encoding="utf-8")
     assert _headings(RULES) == METHOD_HEADINGS
     opening = text.split("\n## ", 1)[0]
-    assert "[project-rules.md](../../docs/workflow/project-rules.md)" in opening
+    assert "[docs/project/rules.md](../../docs/project/rules.md)" in opening
     assert "| [overview.md](overview.md) |" in opening  # the on-demand table
 
 

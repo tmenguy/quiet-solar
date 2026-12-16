@@ -6,8 +6,8 @@ Quiet Solar's gate, `scripts/quality_gate.py`, is behind the bricks of
 own CI workflow, `.github/workflows/pr-quality.yml`, calls its `--ci`
 jobs. It imports and starts nothing of the harness's. This is a page of
 the project's: the ratchet skips it
-([quality-gate.md](../../SPHarness/docs/quality-gate.md), "The ratchet
-on the project's traces"). The rules are in [project-rules.md](project-rules.md) "The
+([SPHarness/docs/quality-gate.md](../../SPHarness/docs/quality-gate.md), "The ratchet
+on the project's traces"). The rules are in [rules.md](rules.md) "The
 quality gate"; the gate's `--help` and its module docstring are the
 reference.
 
@@ -121,7 +121,7 @@ names a harness script (QS-582):
 
 The harness's checks run in its own workflow:
 `SPH Lane Check` and `SPH Harness tests` in `sph-harness.yml`
-([quality-gate.md](../../SPHarness/docs/quality-gate.md), "CI"); they are
+([SPHarness/docs/quality-gate.md](../../SPHarness/docs/quality-gate.md), "CI"); they are
 not required by branch protection and block through the
 finish (QS-582 D3).
 

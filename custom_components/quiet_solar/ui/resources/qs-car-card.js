@@ -10,7 +10,7 @@
   bolts during charging, degraded-state CSS desaturate, continuous
   RAF, and QS-217 carve covers extended to three inside-disc buttons
   — is documented in
-  `docs/agents/concepts/dashboard-and-cards.md` (search for
+  `docs/product/concepts/dashboard-and-cards.md` (search for
   "QS-232 — Car-card electron-soup animation"). Tuning constants
   (sparkle power-scaling range, lightning spawn interval, life
   curves, palette colours) live in the constants block immediately

@@ -31,7 +31,7 @@ Your prompt names a folder and carries every reviewer's raw output,
 verbatim, labelled with the reviewer's agent name. Read every file of
 the folder, but `deleted.patch`:
 
-Read `docs/workflow/project-context.md` too: what the product is, and
+Read `docs/project/context.md` too: what the product is, and
 the hooks its framework calls (the `Leftover:` row below).
 
 - `round.json` — the round: its `mode` (`full`, `delta` or `check`), its
@@ -90,7 +90,7 @@ the worktree.
      |---|---|---|
      | `Rule:` | the doc states the rule and the changed code breaks it | the doc does not say that, or the code does not do it — or the line is a routine suppression: a `# type: ignore[<code>]` or `# noqa: <code>` the repo already carries, with the same code, on the same kind of statement |
      | `Duplicates:` | the cited code does the job the new code re-implements, and could be called, extended or imported in its place | the new code needs a behaviour the cited one lacks |
-     | `Leftover:` | no user is left in the repo, its own tests aside | a user is left — code that the framework or a convention calls counts: the hooks the framework calls, as `docs/workflow/project-context.md` lists them, dunder methods, callbacks registered by name, pytest fixtures, script entry points |
+     | `Leftover:` | no user is left in the repo, its own tests aside | a user is left — code that the framework or a convention calls counts: the hooks the framework calls, as `docs/project/context.md` lists them, dunder methods, callbacks registered by name, pytest fixtures, script entry points |
      | `Simpler:` | the named form does the same job, and what the finding calls needless is | it changes a behaviour, or the complexity is needed |
      | `Cheaper:` | the work is repeated or run in series as the finding says, and the alternative gives the same result; heavy work sits on the named start-up or hot path and the alternative moves it off without changing the result; a closure holds the named object for the lifetime of the long-lived one | the work is not repeated, or the alternative changes the result — or operations to run in parallel share state, an order or their error handling, or reach the same device or API |
      | `Deeper fix:` | the cause, or the shared mechanism, is where the finding says | it is not there, or the story states the cause or the fix plan |

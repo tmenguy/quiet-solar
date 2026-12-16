@@ -210,7 +210,7 @@ class AbstractDevice:
         self._running_command_generation: int = 0
         # QS-307: the per-EPISODE latch, as against `unresponsive_since`'s
         # per-command clock. Gates the shout, never the clock. See
-        # `_clear_unresponsive` and `docs/agents/concepts/load-base.md`.
+        # `_clear_unresponsive` and `docs/product/concepts/load-base.md`.
         self._unresponsive_needs_ack: bool = False
 
         self.constraint_reset_and_reset_commands_if_needed(keep_commands=False)

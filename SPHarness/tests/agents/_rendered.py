@@ -17,6 +17,7 @@ import tempfile
 from pathlib import Path
 
 from SPHarness.tests._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS
+from SPHarness.tests._sample import write_sample_pages
 
 # ``render_agents`` is a top-level module under ``SPHarness/scripts/`` — put it on
 # ``sys.path`` here (idempotent with the autouse fixture) so this module can
@@ -34,6 +35,7 @@ def rendered_root() -> Path:
     if not _cache:
         tmp = Path(tempfile.mkdtemp(prefix="sph_rendered_"))
         atexit.register(shutil.rmtree, tmp, ignore_errors=True)
+        write_sample_pages(tmp)
         ctx = _r.build_render_context(tmp, bound=False, fetch=False)
         _r.render_all(tmp, context=ctx, out_root=tmp, templates_dir=AGENT_TEMPLATES)
         _cache.append(tmp)

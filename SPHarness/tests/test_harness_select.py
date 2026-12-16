@@ -209,7 +209,7 @@ def _tree(root: Path, modules: int) -> Path:
         [".claude/settings.json"],
         [".sph/settings.json"],
         [".sph/traces-baseline.json"],
-        ["docs/workflow/project-rules.md"],
+        ["docs/project/rules.md"],
         ["CLAUDE.md"],
         ["pyproject.toml"],
     ],
@@ -221,7 +221,7 @@ def test_a_file_read_as_text_selects_all(hs: Any, tmp_path: Path, paths: list[st
     assert paths[-1] in selection.reason
 
 
-CODE_DOC = "docs/agents/concepts/x.md"
+CODE_DOC = "docs/product/concepts/x.md"
 
 
 def _code_doc_tree(hs: Any, root: Path) -> Path:

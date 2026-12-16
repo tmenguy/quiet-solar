@@ -23,7 +23,7 @@ The method's rule:
 - `target:product` is `custom_components/quiet_solar/` and the tests and
   docs that guarantee or describe it.
 - `target:factory` is `SPHarness/`, `.sph/`, `scripts/`, `.claude/`,
-  `docs/workflow/`, `.github/`, `tests/test_quality_gate.py` and the
+  `docs/project/`, `.github/`, `tests/test_quality_gate.py` and the
   top-level config.
 
 ## Tests
@@ -93,7 +93,7 @@ pytest tests/test_solver.py::test_name -v                         # one test, to
 When `--commit` fails, its output names the failing check and the
 command that reproduces it. `could not run` on its last line means a tool
 is missing: `pip install -r requirements_test.txt`. Details:
-[project-quality-gate.md](project-quality-gate.md), the gate's page; the
+[quality-gate.md](quality-gate.md), the gate's page; the
 contract and the harness's checks:
 [SPHarness/docs/quality-gate.md](../../SPHarness/docs/quality-gate.md).
 
@@ -102,7 +102,7 @@ contract and the harness's checks:
 The method's rule:
 [SPHarness/docs/rules.md](../../SPHarness/docs/rules.md) "Doc maintenance".
 
-Quiet Solar's code docs are `docs/agents/`. Their `covers:` entries on
+Quiet Solar's code docs are `docs/product/`. Their `covers:` entries on
 the product's tests (`tests/conftest.py`, `tests/factories.py`, …) are
 tracked like those on its code: a change to such a file updates its doc
 or adds a `Doc-OK` line.
@@ -110,7 +110,7 @@ or adds a `Doc-OK` line.
 ## Product rules
 
 The architecture and code rules of Quiet Solar are in
-[project-context.md](project-context.md). The ones agents break most:
+[context.md](context.md). The ones agents break most:
 `home_model/` never imports `homeassistant.*`; every config key is a
 constant in `const.py`; never block the event loop; never edit
 `translations/en.json` — edit `strings.json` and run

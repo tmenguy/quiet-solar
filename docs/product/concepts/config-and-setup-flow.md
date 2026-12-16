@@ -274,7 +274,7 @@ device.attach_ha_state_to_probe(...) for each tracked entity
 - [dashboard-and-cards.md](dashboard-and-cards.md) — step 0 of
   the device-type checklist (the `LOAD_TYPE_DASHBOARD_DEFAULT_SECTION`
   mapping) decides whether the new device appears on the dashboard.
-- [../../workflow/project-rules.md](../../workflow/project-rules.md)
+- [docs/project/rules.md](../../project/rules.md)
   — the `const.py` and translations rules.
 - `async_step_water_boiler` (in `config_flow.py`) — the latest
   per-type step, added in QS-194. Mirrors `async_step_on_off_duration`

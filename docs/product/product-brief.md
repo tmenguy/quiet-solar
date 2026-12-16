@@ -42,7 +42,7 @@ Quiet Solar follows an **observe-predict-optimize** approach. It continuously ob
 ## Target Users
 
 The full persona descriptions live in
-[docs/agents/personas/](../agents/personas/) as individual files —
+[docs/product/personas/](personas/) as individual files —
 `the-admin.md`, `the-dev.md`, and `magali.md` — so agents can pull
 them addressably without reading the whole product brief. Summary:
 

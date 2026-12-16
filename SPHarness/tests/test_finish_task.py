@@ -480,7 +480,7 @@ def test_ci_that_finishes_during_the_wait_is_merged_in_the_same_run(env: Env, ca
 
 def test_the_work_dir_may_be_a_subdirectory_or_the_current_directory(env: Env, capsys, monkeypatch) -> None:
     sub = env.world.work / "docs"
-    sub.mkdir()
+    assert sub.is_dir()
     monkeypatch.chdir(sub)
     rc = env.module.main([])
     out = json.loads(capsys.readouterr().out)
@@ -608,10 +608,10 @@ def release_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
     [
         ([f"{SAMPLE_PRODUCT}/home_model/load.py", "SPHarness/scripts/x.py"], True),
         ([f"{SAMPLE_PRODUCT}/home_model/load.py"], True),
-        (["tests/test_load.py", "docs/agents/glossary.md", f"{SAMPLE_PRODUCT}/home_model/load.py"], True),
+        (["tests/test_load.py", "docs/product/glossary.md", f"{SAMPLE_PRODUCT}/home_model/load.py"], True),
         # QS-612: the product's tests and docs ship in no release.
         (["tests/test_load.py"], False),
-        (["docs/agents/glossary.md", "docs/product/roadmap.md"], False),
+        (["docs/product/glossary.md"], False),
         (["SPHarness/scripts/x.py", "SPHarness/docs/rules.md"], False),
         ([], False),
     ],

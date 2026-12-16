@@ -414,13 +414,13 @@ def test_the_code_doc_rule_names_a_module_left_out(tmp_path: Path) -> None:
     root = _tree(
         tmp_path,
         {
-            "docs/test_links.py": _MARKED + "ROOTS = ('docs/agents',)\n",
+            "docs/test_links.py": _MARKED + "ROOTS = ('docs/product',)\n",
             "docs/test_pages.py": _MARKED + "from SPHarness.tests.docs.test_links import ROOTS\n",
-            "test_page.py": _MARKED + "PAGE = 'docs/agents/index.md'\n",
+            "test_page.py": _MARKED + "PAGE = 'docs/product/index.md'\n",
             # Not readers: an unmarked module, a docstring, another directory.
-            "test_sample.py": "DOC = 'docs/agents/x.md'\n",
-            "test_docstring.py": '"""Reads docs/agents."""\n' + _MARKED,
-            "test_other.py": _MARKED + "ROOT = 'docs/product'\n",
+            "test_sample.py": "DOC = 'docs/product/x.md'\n",
+            "test_docstring.py": '"""Reads docs/product."""\n' + _MARKED,
+            "test_other.py": _MARKED + "ROOT = 'docs/project'\n",
         },
     )
     readers = [f"SPHarness/tests/{name}" for name in ("docs/test_links.py", "docs/test_pages.py", "test_page.py")]

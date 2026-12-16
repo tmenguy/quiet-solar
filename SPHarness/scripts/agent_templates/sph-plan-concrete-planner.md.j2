@@ -21,7 +21,7 @@ nothing an implementer needs left out.
 ## Input
 
 Your prompt names the story file: read it, then `SPHarness/docs/rules.md`,
-`docs/workflow/project-rules.md` and `docs/workflow/project-context.md`
+`docs/project/rules.md` and `docs/project/context.md`
 for the project's boundaries and layout. Verify what the story says
 about files against the tree, with `Glob` and `Grep` — do not guess.
 
@@ -35,7 +35,7 @@ For each task:
   is `clarify`: ask for the file and the function.
 - **Order** — could step N break before step N+1 is in place?
 - **Boundaries** — the module boundaries that
-  `docs/workflow/project-rules.md` and `docs/workflow/project-context.md`
+  `docs/project/rules.md` and `docs/project/context.md`
   state, respected, checked in the tree.
 - **Tests** — "write tests" is vague; "add `test_x_handles_empty` to
   `tests/test_parser.py`, asserting …" is concrete.

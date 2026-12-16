@@ -192,7 +192,7 @@ to grep the entire tree to figure out what an `ack` is.
 
 ## See also
 
-- [index.md](index.md) — entry point to the whole `docs/agents/`
+- [index.md](index.md) — entry point to the whole `docs/product/`
   hierarchy.
-- [../workflow/project-context.md](../workflow/project-context.md)
+- [docs/project/context.md](../project/context.md)
   — the 42-rule code-style reference.

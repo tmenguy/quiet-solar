@@ -5,7 +5,7 @@ status: 'complete'
 completedAt: '2026-03-18'
 inputDocuments:
   - product-brief-quiet-solar-2026-03-17.md
-  - project-context.md
+  - docs/project/context.md
 workflowType: 'architecture'
 project_name: 'quiet-solar'
 user_name: 'Thomas'
@@ -14,11 +14,11 @@ date: '2026-03-18'
 
 # Architecture Decision Document
 
-> **See also**: [docs/agents/index.md](../agents/index.md) — the
+> **See also**: [docs/product/index.md](index.md) — the
 > addressable documentation hierarchy for plan / implement / review
-> agents. Per-concept files live under `docs/agents/concepts/`,
-> `docs/agents/principles/`, `docs/agents/use-cases/`, and
-> `docs/agents/personas/`. This architecture document keeps the
+> agents. Per-concept files live under `docs/product/concepts/`,
+> `docs/product/principles/`, `docs/product/use-cases/`, and
+> `docs/product/personas/`. This architecture document keeps the
 > **decisions log**, **CI/CD strategy**, **validation tables**, and
 > **architectural boundaries** — everything *not* covered by the
 > per-concept docs.
@@ -67,58 +67,58 @@ _This document builds collaboratively through step-by-step discovery. Sections a
 ### Conceptual Component Model
 
 The per-concept descriptions live under
-[docs/agents/concepts/](../agents/concepts/). Use the
-[docs/agents/index.md](../agents/index.md) "Lookup by source file"
+[docs/product/concepts/](concepts/). Use the
+[docs/product/index.md](index.md) "Lookup by source file"
 table to find the right doc.
 
 - Domain layer (`home_model/`) — see
-  [commands.md](../agents/concepts/commands.md),
-  [constraints.md](../agents/concepts/constraints.md),
-  [solver.md](../agents/concepts/solver.md),
-  [load-base.md](../agents/concepts/load-base.md),
-  [home-model-battery.md](../agents/concepts/home-model-battery.md).
+  [commands.md](concepts/commands.md),
+  [constraints.md](concepts/constraints.md),
+  [solver.md](concepts/solver.md),
+  [load-base.md](concepts/load-base.md),
+  [home-model-battery.md](concepts/home-model-battery.md).
 - HA integration layer (`ha_model/`) — see
-  [ha-device-mixin.md](../agents/concepts/ha-device-mixin.md),
-  [qs-home-orchestrator.md](../agents/concepts/qs-home-orchestrator.md),
-  [charger-budgeting.md](../agents/concepts/charger-budgeting.md),
-  [dynamic-group-tree.md](../agents/concepts/dynamic-group-tree.md),
-  [ha-battery.md](../agents/concepts/ha-battery.md),
-  [solar-providers.md](../agents/concepts/solar-providers.md),
-  [person-trip-prediction.md](../agents/concepts/person-trip-prediction.md),
-  [bistate-duration-devices.md](../agents/concepts/bistate-duration-devices.md),
-  [piloted-device-and-heat-pump.md](../agents/concepts/piloted-device-and-heat-pump.md),
-  [off-grid-mode.md](../agents/concepts/off-grid-mode.md),
-  [external-control-detection.md](../agents/concepts/external-control-detection.md),
-  [notification-routing.md](../agents/concepts/notification-routing.md),
-  [user-override.md](../agents/concepts/user-override.md).
+  [ha-device-mixin.md](concepts/ha-device-mixin.md),
+  [qs-home-orchestrator.md](concepts/qs-home-orchestrator.md),
+  [charger-budgeting.md](concepts/charger-budgeting.md),
+  [dynamic-group-tree.md](concepts/dynamic-group-tree.md),
+  [ha-battery.md](concepts/ha-battery.md),
+  [solar-providers.md](concepts/solar-providers.md),
+  [person-trip-prediction.md](concepts/person-trip-prediction.md),
+  [bistate-duration-devices.md](concepts/bistate-duration-devices.md),
+  [piloted-device-and-heat-pump.md](concepts/piloted-device-and-heat-pump.md),
+  [off-grid-mode.md](concepts/off-grid-mode.md),
+  [external-control-detection.md](concepts/external-control-detection.md),
+  [notification-routing.md](concepts/notification-routing.md),
+  [user-override.md](concepts/user-override.md).
 - UI & configuration layer — see
-  [config-and-setup-flow.md](../agents/concepts/config-and-setup-flow.md)
-  and [dashboard-and-cards.md](../agents/concepts/dashboard-and-cards.md).
+  [config-and-setup-flow.md](concepts/config-and-setup-flow.md)
+  and [dashboard-and-cards.md](concepts/dashboard-and-cards.md).
 - Testing layers — see
-  [testing-layers.md](../agents/concepts/testing-layers.md).
+  [testing-layers.md](concepts/testing-layers.md).
 
 ### Hierarchical Control Architecture
 
 The strategic (PeriodSolver) vs tactical (charger dynamic budgeting)
 split is the central control architecture. Full description in
-[docs/agents/principles/strategic-tactical-control.md](../agents/principles/strategic-tactical-control.md).
+[docs/product/principles/strategic-tactical-control.md](principles/strategic-tactical-control.md).
 Charger-budgeting detail (algorithm, phase switching, staged
 transitions, adaptation windows) lives in
-[docs/agents/concepts/charger-budgeting.md](../agents/concepts/charger-budgeting.md);
+[docs/product/concepts/charger-budgeting.md](concepts/charger-budgeting.md);
 the tree topology in
-[docs/agents/concepts/dynamic-group-tree.md](../agents/concepts/dynamic-group-tree.md).
+[docs/product/concepts/dynamic-group-tree.md](concepts/dynamic-group-tree.md).
 
 ### Key Architectural Patterns
 
 The reusable architectural patterns are now formalised as
 **principles** under
-[docs/agents/principles/](../agents/principles/):
+[docs/product/principles/](principles/):
 
-- [observe-predict-optimize.md](../agents/principles/observe-predict-optimize.md)
-- [two-layer-boundary.md](../agents/principles/two-layer-boundary.md)
-- [hysteresis-and-switching-cost.md](../agents/principles/hysteresis-and-switching-cost.md)
-- [strategic-tactical-control.md](../agents/principles/strategic-tactical-control.md)
-- [event-driven-with-fallback.md](../agents/principles/event-driven-with-fallback.md)
+- [observe-predict-optimize.md](principles/observe-predict-optimize.md)
+- [two-layer-boundary.md](principles/two-layer-boundary.md)
+- [hysteresis-and-switching-cost.md](principles/hysteresis-and-switching-cost.md)
+- [strategic-tactical-control.md](principles/strategic-tactical-control.md)
+- [event-driven-with-fallback.md](principles/event-driven-with-fallback.md)
 
 ### Key Data Flows
 
@@ -160,9 +160,9 @@ HA UI -> config_flow.py step -> ConfigEntry created
 ### User Interaction Architecture
 
 Persona-by-persona interaction paths are extracted to
-[docs/agents/personas/](../agents/personas/) (TheAdmin, TheDev,
+[docs/product/personas/](personas/) (TheAdmin, TheDev,
 Magali). The canonical end-to-end magic-moment scenario lives in
-[docs/agents/use-cases/magali-plugs-in-car.md](../agents/use-cases/magali-plugs-in-car.md).
+[docs/product/use-cases/magali-plugs-in-car.md](use-cases/magali-plugs-in-car.md).
 
 **Architectural implication**: An agent implementing a notification
 or override story must trace through the full path: person
@@ -185,26 +185,26 @@ risk-weighted CI strategy.
 ### Cross-Cutting Concerns
 
 Most cross-cutting concerns are now expressed as **principles**
-under [docs/agents/principles/](../agents/principles/). The
+under [docs/product/principles/](principles/). The
 remaining architecture-specific concerns:
 
 - **State consistency**: Three async cycles (4s/7s/30s) share device
   state via asyncio.Lock guards. See
-  [qs-home-orchestrator.md](../agents/concepts/qs-home-orchestrator.md).
+  [qs-home-orchestrator.md](concepts/qs-home-orchestrator.md).
 - **Device lifecycle management**: Adding a new device type touches
   6+ files. See pattern reference below + the 7-file checklist in
-  [docs/agents/concepts/config-and-setup-flow.md](../agents/concepts/config-and-setup-flow.md).
+  [docs/product/concepts/config-and-setup-flow.md](concepts/config-and-setup-flow.md).
 - **Async discipline**: Event loop safety across all layers — see
   the relevant code-level rules in
-  [docs/workflow/project-context.md](../workflow/project-context.md).
+  [docs/project/context.md](../project/context.md).
 - **Testing infrastructure**: Domain factories for real objects (not
   mocks), FakeHass for HA layer — see
-  [testing-layers.md](../agents/concepts/testing-layers.md).
+  [testing-layers.md](concepts/testing-layers.md).
 
 ### Decision Map for AI Agents
 
 The full Decision Map is now hosted in the
-[docs/agents/index.md](../agents/index.md) "Lookup by source file"
+[docs/product/index.md](index.md) "Lookup by source file"
 table. Use it as the entry point.
 
 ### Architectural Gaps (Prioritized by Risk)
@@ -243,7 +243,7 @@ CI must validate the full chain, not just quiet-solar in isolation. Pin to HA's 
 - pytest-homeassistant, same version as Home Assistant (real HA fixtures)
 - Factory-based test doubles (not mocks) for domain objects
 - **Dual test infrastructure**: see
-  [testing-layers.md](../agents/concepts/testing-layers.md) for the
+  [testing-layers.md](concepts/testing-layers.md) for the
   full FakeHass vs real-HA layer rules.
 
 **Code Quality:**
@@ -476,19 +476,19 @@ See the Risk-Weighted CI Strategy table above.
 - Solver optimization touches: solver.py, constraints.py only (stable interface protects other components)
 - Both testing and resilience decisions feed into the CI/CD risk-weighted strategy from step 3
 
-**Documentation note**: This architecture document partially satisfies product brief success criterion #5 ("documentation started"). Combined with the project-context.md and the new `docs/agents/` hierarchy, the foundational documentation is in place.
+**Documentation note**: This architecture document partially satisfies product brief success criterion #5 ("documentation started"). Combined with `docs/project/context.md` and the new `docs/product/` hierarchy, the foundational documentation is in place.
 
 ## Implementation Patterns & Consistency Rules
 
-### Relationship to project-context.md and docs/agents/
+### Relationship to docs/project/context.md and the per-concept docs
 
-[docs/workflow/project-context.md](../workflow/project-context.md)
+[docs/project/context.md](../project/context.md)
 contains 42 rules covering code-level conventions (naming, async,
 logging, error handling, testing anti-patterns).
-[docs/agents/principles/](../agents/principles/) covers the
+[docs/product/principles/](principles/) covers the
 **architectural-level patterns** — how to extend and modify the
 system without breaking its design. AI agents MUST read both
-project-context and the relevant concept/principle docs before
+`docs/project/context.md` and the relevant concept/principle docs before
 implementing any code.
 
 The 9 extension patterns previously described here have been moved
@@ -496,40 +496,40 @@ to the addressable docs:
 
 | Pattern | New home |
 |---|---|
-| Pattern 1 — Adding a New Device Type | [config-and-setup-flow.md](../agents/concepts/config-and-setup-flow.md) (6-file checklist) + [load-base.md](../agents/concepts/load-base.md) (`AbstractLoad` contract) |
-| Pattern 2 — Creating and Managing Constraints | [constraints.md](../agents/concepts/constraints.md) |
-| Pattern 3 — Command Execution & Verification | [commands.md](../agents/concepts/commands.md) + [ha-device-mixin.md](../agents/concepts/ha-device-mixin.md) |
-| Pattern 4 — State Tracking via HADeviceMixin | [ha-device-mixin.md](../agents/concepts/ha-device-mixin.md) |
-| Pattern 5 — Charger Budgeting Interaction | [charger-budgeting.md](../agents/concepts/charger-budgeting.md) + [dynamic-group-tree.md](../agents/concepts/dynamic-group-tree.md) |
-| Pattern 6 — Solver Extension | [solver.md](../agents/concepts/solver.md) + [strategic-tactical-control.md](../agents/principles/strategic-tactical-control.md) |
-| Pattern 7 — Notification Triggers | [notification-routing.md](../agents/concepts/notification-routing.md) |
-| Pattern 8 — Config Entry Persistence | [config-and-setup-flow.md](../agents/concepts/config-and-setup-flow.md) |
-| Pattern 9 — Test Layer Selection | [testing-layers.md](../agents/concepts/testing-layers.md) |
+| Pattern 1 — Adding a New Device Type | [config-and-setup-flow.md](concepts/config-and-setup-flow.md) (6-file checklist) + [load-base.md](concepts/load-base.md) (`AbstractLoad` contract) |
+| Pattern 2 — Creating and Managing Constraints | [constraints.md](concepts/constraints.md) |
+| Pattern 3 — Command Execution & Verification | [commands.md](concepts/commands.md) + [ha-device-mixin.md](concepts/ha-device-mixin.md) |
+| Pattern 4 — State Tracking via HADeviceMixin | [ha-device-mixin.md](concepts/ha-device-mixin.md) |
+| Pattern 5 — Charger Budgeting Interaction | [charger-budgeting.md](concepts/charger-budgeting.md) + [dynamic-group-tree.md](concepts/dynamic-group-tree.md) |
+| Pattern 6 — Solver Extension | [solver.md](concepts/solver.md) + [strategic-tactical-control.md](principles/strategic-tactical-control.md) |
+| Pattern 7 — Notification Triggers | [notification-routing.md](concepts/notification-routing.md) |
+| Pattern 8 — Config Entry Persistence | [config-and-setup-flow.md](concepts/config-and-setup-flow.md) |
+| Pattern 9 — Test Layer Selection | [testing-layers.md](concepts/testing-layers.md) |
 
 ### Enforcement Guidelines
 
 **All AI Agents MUST:**
-1. Read [docs/workflow/project-context.md](../workflow/project-context.md) (code-level rules) AND the relevant `docs/agents/` files (architectural patterns) before implementing
-2. Use the [docs/agents/index.md](../agents/index.md) "Lookup by source file" table to identify which concept docs apply to your change
+1. Read [docs/project/context.md](../project/context.md) (code-level rules) AND the relevant `docs/product/` files (architectural patterns) before implementing
+2. Use the [docs/product/index.md](index.md) "Lookup by source file" table to identify which concept docs apply to your change
 3. Check the Risk-Weighted CI table (step 3) to understand the blast radius of their changes
 4. Use the correct extension pattern for the type of change (device, constraint, command, state, notification)
 5. Never bypass budget validation, rate limiting, or the domain/HA boundary
-6. Choose the correct test layer ([testing-layers.md](../agents/concepts/testing-layers.md)) before writing any tests
-7. Use `save_entry_data_no_reload()` for runtime persistence, never `async_update_entry()` (see [config-and-setup-flow.md](../agents/concepts/config-and-setup-flow.md))
+6. Choose the correct test layer ([testing-layers.md](concepts/testing-layers.md)) before writing any tests
+7. Use `save_entry_data_no_reload()` for runtime persistence, never `async_update_entry()` (see [config-and-setup-flow.md](concepts/config-and-setup-flow.md))
 
 **Pattern Violations:**
 - Ruff and MyPy catch code-level violations automatically
 - Architectural violations (wrong layer, missing load_info, bypassed budget validation) must be caught in code review
 - CI risk assessment comment (auto-review workflow) flags changes to trust-critical components
 - The drift checker (`SPHarness/scripts/check_doc_drift.py`) catches docs falling out of sync — see
-  [docs/workflow/project-rules.md](../workflow/project-rules.md) "Doc maintenance".
+  [docs/project/rules.md](../project/rules.md) "Doc maintenance".
 
 ## Project Structure & Boundaries
 
 ### Quick Navigation for AI Agents
 
 The Quick Navigation table has moved to
-[docs/agents/index.md](../agents/index.md). Use it to find concept
+[docs/product/index.md](index.md). Use it to find concept
 docs by source file; come back here for the architectural
 boundaries and the directory tree.
 
@@ -614,7 +614,7 @@ quiet-solar/
 
 **[FUTURE] — Provider abstractions**: When dynamic tariff support (deferred decision) or additional forecast providers are implemented, provider abstractions would live in `home_model/providers/` (domain interface) + `ha_model/providers/` (HA-specific bridges). Do not create these directories until needed.
 
-**CLAUDE.md role**: CLAUDE.md is the Claude Code bootstrap file (auto-loaded at conversation start). It should contain only operational essentials (venv, commands) and point to `docs/workflow/project-context.md`, this document, and `docs/agents/index.md` for the full rules. Do not duplicate content between CLAUDE.md and the project context files.
+**CLAUDE.md role**: CLAUDE.md is the Claude Code bootstrap file (auto-loaded at conversation start). It should contain only operational essentials (venv, commands) and point to `docs/project/context.md`, this document, and `docs/product/index.md` for the full rules. Do not duplicate content between CLAUDE.md and the project context files.
 
 #### Runtime Data
 
@@ -629,15 +629,15 @@ Runtime data at `{HA config dir}/quiet_solar/` is distinct from the component so
 
 ```
 quiet-solar/
-├── CLAUDE.md                          # AI agent bootstrap (points to project context + docs/agents/)
+├── CLAUDE.md                          # AI agent bootstrap (points to project context + docs/product/)
 ├── requirements_test.txt              # Test dependencies
 ├── pytest.ini                         # Pytest configuration (asyncio_mode=auto, pythonpath=., markers)
 ├── setenv.sh                          # Development environment setup (venv + pip install)
 │
 ├── docs/                              # Documentation hierarchy
-│   ├── product/                       # product-brief.md, this document
-│   ├── workflow/                      # process / pipeline rules
-│   └── agents/                        # AI-agent addressable concept hierarchy (QS-185)
+│   ├── product/                       # what the product is: product-brief.md, this document, the addressable concept hierarchy (QS-185)
+│   ├── project/                       # how work is done here: context, rules, quality gate
+│   └── stories/                       # one story per task, with its reviews
 │
 ├── .github/                           # [PLANNED — CI/CD story]
 │
@@ -667,7 +667,7 @@ quiet-solar/
 | Domain purity | Domain layer receives all HA data as parameters | Code review |
 | Constant centralization | All config keys in `const.py`, never hardcoded | Ruff linting |
 
-See [two-layer-boundary.md](../agents/principles/two-layer-boundary.md)
+See [two-layer-boundary.md](principles/two-layer-boundary.md)
 for the full rule and rationale.
 
 **Strategic/Tactical boundary:**
@@ -677,7 +677,7 @@ for the full rule and rationale.
 | Strategic | PeriodSolver | 15-min windows, all loads | Plans optimal allocation |
 | Tactical | Charger dynamic budgeting | Real-time, chargers only | Can override strategic layer when amp budget constrains |
 
-See [strategic-tactical-control.md](../agents/principles/strategic-tactical-control.md).
+See [strategic-tactical-control.md](principles/strategic-tactical-control.md).
 
 **Component Communication Boundaries:**
 
@@ -718,7 +718,7 @@ See [strategic-tactical-control.md](../agents/principles/strategic-tactical-cont
 
 **File selection rule for agents**: When adding tests, extend existing files by test type rather than creating new files. If a file exceeds ~500 tests, split by sub-concern. Do not create `test_*_additional_coverage.py` or `test_*_deep.py` files.
 
-**Root `tests/` naming clarification**: Files prefixed `test_ha_*` in `tests/` root use **FakeHass infrastructure** (lightweight, fast). Files in `tests/ha_tests/` use **real HA fixtures**. When determining which infrastructure a test uses, **check the imports**, not the file name. See [testing-layers.md](../agents/concepts/testing-layers.md).
+**Root `tests/` naming clarification**: Files prefixed `test_ha_*` in `tests/` root use **FakeHass infrastructure** (lightweight, fast). Files in `tests/ha_tests/` use **real HA fixtures**. When determining which infrastructure a test uses, **check the imports**, not the file name. See [testing-layers.md](concepts/testing-layers.md).
 
 **Shared test utilities**: Before writing test helper functions, check `tests/utils/` for existing utilities. `energy_validation.py` provides energy conservation assertion helpers. `scenario_builders.py` provides scenario construction helpers for multi-device tests.
 
@@ -748,13 +748,13 @@ All decisions work together without conflicts:
 - No contradictory decisions found
 
 **Pattern Consistency:**
-- The 9 extension patterns have been relocated to the per-concept docs under [docs/agents/](../agents/) (table above). The patterns themselves remain consistent in their new locations.
+- The 9 extension patterns have been relocated to the per-concept docs under [docs/product/](./) (table above). The patterns themselves remain consistent in their new locations.
 - Naming conventions are consistent: `CONF_*` for config keys, `CONF_TYPE_NAME_QS*` for device types, `*_SENSOR` suffixes
 - Anti-patterns are documented alongside their patterns in each concept doc
 
 **Structure Alignment:**
 - Directory structure supports all 3 architectural layers with clear separation
-- Architectural boundaries (this document) + the per-source-file lookup ([docs/agents/index.md](../agents/index.md)) provide both "why" and "where"
+- Architectural boundaries (this document) + the per-source-file lookup ([docs/product/index.md](index.md)) provide both "why" and "where"
 - Structural notes explain anomalies (data_handler.py location, thin wrapper devices) so agents don't try to "fix" what isn't broken
 - `[PLANNED]` vs `[FUTURE]` markers distinguish committed work from speculative preparation
 
@@ -764,16 +764,16 @@ All decisions work together without conflicts:
 
 | Product brief requirement | Architectural support | Covered in |
 |---|---|---|
-| Whole-house energy orchestration | PeriodSolver + constraint system + 8+ device types | [solver.md](../agents/concepts/solver.md), [constraints.md](../agents/concepts/constraints.md) |
-| Constraint-based solver (4 priority tiers) | PeriodSolver, LoadConstraint hierarchy | [solver.md](../agents/concepts/solver.md), [constraints.md](../agents/concepts/constraints.md) |
-| People-aware automation | Person model, trip prediction, person-car allocation | [person-trip-prediction.md](../agents/concepts/person-trip-prediction.md) |
-| Smart device handling (external control) | `external_user_initiated_state` detection | [external-control-detection.md](../agents/concepts/external-control-detection.md) |
-| Off-grid resilience | Grid outage row in resilience table | Decision 1 + [off-grid-mode.md](../agents/concepts/off-grid-mode.md) |
-| Tariff-aware scheduling | Solver accepts tariff tuples; dynamic tariffs deferred | Decision 3 + [cheap-grid-charging.md](../agents/use-cases/cheap-grid-charging.md) |
-| UI dashboards | Jinja2 + 4 custom JS cards + programmatic HA API | [dashboard-and-cards.md](../agents/concepts/dashboard-and-cards.md) |
-| Notification & override flows | `on_device_state_change()`, per-person routing, dedup | [notification-routing.md](../agents/concepts/notification-routing.md), [user-override.md](../agents/concepts/user-override.md) |
-| Multi-protocol charger support | OCPP/Wallbox/Generic variants | [charger-budgeting.md](../agents/concepts/charger-budgeting.md) |
-| Real-time charger budgeting | Tactical layer, QSDynamicGroup tree, staged transitions | [strategic-tactical-control.md](../agents/principles/strategic-tactical-control.md) |
+| Whole-house energy orchestration | PeriodSolver + constraint system + 8+ device types | [solver.md](concepts/solver.md), [constraints.md](concepts/constraints.md) |
+| Constraint-based solver (4 priority tiers) | PeriodSolver, LoadConstraint hierarchy | [solver.md](concepts/solver.md), [constraints.md](concepts/constraints.md) |
+| People-aware automation | Person model, trip prediction, person-car allocation | [person-trip-prediction.md](concepts/person-trip-prediction.md) |
+| Smart device handling (external control) | `external_user_initiated_state` detection | [external-control-detection.md](concepts/external-control-detection.md) |
+| Off-grid resilience | Grid outage row in resilience table | Decision 1 + [off-grid-mode.md](concepts/off-grid-mode.md) |
+| Tariff-aware scheduling | Solver accepts tariff tuples; dynamic tariffs deferred | Decision 3 + [cheap-grid-charging.md](use-cases/cheap-grid-charging.md) |
+| UI dashboards | Jinja2 + 4 custom JS cards + programmatic HA API | [dashboard-and-cards.md](concepts/dashboard-and-cards.md) |
+| Notification & override flows | `on_device_state_change()`, per-person routing, dedup | [notification-routing.md](concepts/notification-routing.md), [user-override.md](concepts/user-override.md) |
+| Multi-protocol charger support | OCPP/Wallbox/Generic variants | [charger-budgeting.md](concepts/charger-budgeting.md) |
+| Real-time charger budgeting | Tactical layer, QSDynamicGroup tree, staged transitions | [strategic-tactical-control.md](principles/strategic-tactical-control.md) |
 | 100% test coverage | CI pipeline threshold = 100%, mandatory | CI/CD Pipeline Architecture |
 | HACS distribution | manifest.json, hacs.json, HACS validation in CI | Technology Stack + CI |
 
@@ -785,7 +785,7 @@ All decisions work together without conflicts:
 | Development workflow validated | Bug fix as first story through pipeline | ✅ Sequenced as step 2 |
 | Solver improved | Stable interface boundary (Decision 3) | ✅ Boundary defined |
 | 100% coverage maintained | CI enforces, risk-weighted strategy prioritizes | ✅ Pipeline designed |
-| Documentation started | Architecture doc + project-context.md + docs/agents/ hierarchy | ✅ This document + QS-185 |
+| Documentation started | Architecture doc + docs/project/context.md + docs/product/ hierarchy | ✅ This document + QS-185 |
 | Ready for structured feature work | Patterns relocated to concept docs + structure mapping + drift checker | ✅ Complete |
 
 **Non-Functional Requirements:**
@@ -795,7 +795,7 @@ All decisions work together without conflicts:
 | Performance (solver timing, charger adaptation) | Documented: ~7s re-evaluation, 45s adaptation windows, 15-min solver steps |
 | Security | Delegated to HA platform (noted "Already Decided") |
 | Reliability | Resilience strategy with 7-row failure table (Decision 1) |
-| Async discipline | project-context.md rules + architecture boundary enforcement |
+| Async discipline | docs/project/context.md rules + architecture boundary enforcement |
 | Genericity | Device-agnostic solver, pattern-based extension, config flow abstraction |
 
 ### Implementation Readiness Validation ✅
@@ -814,17 +814,17 @@ All decisions work together without conflicts:
 - Protected infrastructure files identified ✅
 
 **Pattern Completeness:**
-- 9 patterns relocated to [docs/agents/](../agents/) with cross-references in this document ✅
+- 9 patterns relocated to [docs/product/](./) with cross-references in this document ✅
 - Every pattern has an anti-pattern in its new home ✅
-- Lookup-by-source-file table provides component-level guidance ([docs/agents/index.md](../agents/index.md)) ✅
+- Lookup-by-source-file table provides component-level guidance ([docs/product/index.md](index.md)) ✅
 - Enforcement guidelines preserved ✅
 
 **Agent Navigation Test** — can an agent find what it needs?
-- "I need to add a new device" → [docs/agents/index.md](../agents/index.md) → concept docs for relevant device-base patterns + [config-and-setup-flow.md](../agents/concepts/config-and-setup-flow.md) ✅
-- "I need to fix a charger bug" → [docs/agents/index.md](../agents/index.md) → [charger-budgeting.md](../agents/concepts/charger-budgeting.md) + risk table in this doc (CRITICAL, physical) ✅
+- "I need to add a new device" → [docs/product/index.md](index.md) → concept docs for relevant device-base patterns + [config-and-setup-flow.md](concepts/config-and-setup-flow.md) ✅
+- "I need to fix a charger bug" → [docs/product/index.md](index.md) → [charger-budgeting.md](concepts/charger-budgeting.md) + risk table in this doc (CRITICAL, physical) ✅
 - "I need to set up CI/CD" → CI/CD Pipeline Architecture (this doc) → risk-weighted strategy → Near-Term Work mapping ✅
-- "I need to understand why the solver made this decision" → [solver.md](../agents/concepts/solver.md) → Data Flows (this doc) ✅
-- "I need to add a notification for a new event" → [notification-routing.md](../agents/concepts/notification-routing.md) + [magali-plugs-in-car.md](../agents/use-cases/magali-plugs-in-car.md) ✅
+- "I need to understand why the solver made this decision" → [solver.md](concepts/solver.md) → Data Flows (this doc) ✅
+- "I need to add a notification for a new event" → [notification-routing.md](concepts/notification-routing.md) + [magali-plugs-in-car.md](use-cases/magali-plugs-in-car.md) ✅
 
 ### Gap Analysis Results
 
@@ -855,12 +855,12 @@ All decisions work together without conflicts:
 - [x] Project context analyzed with codebase deep dive
 - [x] Scale and complexity assessed (8+ device types, 2 optimization engines)
 - [x] Technical constraints identified (HA platform, physical circuits, async discipline)
-- [x] Cross-cutting concerns mapped (now expressed as principles under [docs/agents/principles/](../agents/principles/))
-- [x] Decision Map relocated to [docs/agents/index.md](../agents/index.md)
+- [x] Cross-cutting concerns mapped (now expressed as principles under [docs/product/principles/](principles/))
+- [x] Decision Map relocated to [docs/product/index.md](index.md)
 
 **✅ Technology Stack & CI/CD (Step 3)**
 - [x] Technology stack fully specified with version pinning concerns
-- [x] Dual test infrastructure documented (pointer to [testing-layers.md](../agents/concepts/testing-layers.md))
+- [x] Dual test infrastructure documented (pointer to [testing-layers.md](concepts/testing-layers.md))
 - [x] Risk-weighted CI strategy mapping change areas to blast radius
 - [x] 3-tier CI/CD pipeline architecture with 3 automation workflows
 - [x] Test suite inventory with gap analysis
@@ -873,7 +873,7 @@ All decisions work together without conflicts:
 - [x] Cross-component dependency analysis
 
 **✅ Implementation Patterns (Step 5)**
-- [x] 9 patterns covering all extension types (relocated to [docs/agents/](../agents/))
+- [x] 9 patterns covering all extension types (relocated to [docs/product/](./))
 - [x] Anti-patterns documented in each concept doc
 - [x] Enforcement guidelines preserved here
 
@@ -884,7 +884,7 @@ All decisions work together without conflicts:
 - [x] External integration points with failure modes
 - [x] Near-term work → structure mapping
 - [x] Test file organization with protected files
-- [x] Quick Navigation moved to [docs/agents/index.md](../agents/index.md)
+- [x] Quick Navigation moved to [docs/product/index.md](index.md)
 
 **✅ Architecture Validation (Step 7)**
 - [x] Coherence validation passed
@@ -898,10 +898,10 @@ All decisions work together without conflicts:
 
 **Confidence Level: HIGH**
 
-The architecture document covers a mature, production brownfield codebase with established patterns. Most decisions were "already decided" by the existing code — this document makes them explicit and navigable for AI agents. As of QS-185, per-concept documentation lives in [docs/agents/](../agents/); this document is the decisions / CI / structure layer above it.
+The architecture document covers a mature, production brownfield codebase with established patterns. Most decisions were "already decided" by the existing code — this document makes them explicit and navigable for AI agents. As of QS-185, per-concept documentation lives in [docs/product/](./); this document is the decisions / CI / structure layer above it.
 
 **Key Strengths:**
-- Two-level hierarchy ([docs/agents/index.md](../agents/index.md) Decision Map + Quick Navigation) provides both understanding and file-level navigation
+- Two-level hierarchy ([docs/product/index.md](index.md) Decision Map + Quick Navigation) provides both understanding and file-level navigation
 - Risk-weighted CI strategy connects code changes to their real-world impact
 - Trust-critical components (charger budgeting, constraint interactions) are explicitly flagged with testing commitments
 - 9 implementation patterns relocated to per-concept docs — agents pull just the pattern they need
@@ -918,13 +918,13 @@ The architecture document covers a mature, production brownfield codebase with e
 ### Implementation Handoff
 
 **AI Agent Guidelines:**
-1. Read [docs/workflow/project-context.md](../workflow/project-context.md) (42 code-level rules), the relevant `docs/agents/concepts/` files for the components you're touching, and this architecture document for decisions / CI / structure context
-2. Use [docs/agents/index.md](../agents/index.md) "Lookup by source file" to find concept docs from a source path
+1. Read [docs/project/context.md](../project/context.md) (42 code-level rules), the relevant `docs/product/concepts/` files for the components you're touching, and this architecture document for decisions / CI / structure context
+2. Use [docs/product/index.md](index.md) "Lookup by source file" to find concept docs from a source path
 3. Check the Risk-Weighted CI table (Technology Stack section) to understand your blast radius
 4. Follow the correct extension pattern via the "Pattern N → new home" table in the Implementation Patterns section
-5. Choose the correct test layer ([testing-layers.md](../agents/concepts/testing-layers.md)) before writing tests
+5. Choose the correct test layer ([testing-layers.md](concepts/testing-layers.md)) before writing tests
 6. Never bypass budget validation, rate limiting, or the domain/HA boundary
-7. Run `python SPHarness/scripts/check_doc_drift.py` before staging — see [docs/workflow/project-rules.md](../workflow/project-rules.md) "Doc maintenance"
+7. Run `python SPHarness/scripts/check_doc_drift.py` before staging — see [docs/project/rules.md](../project/rules.md) "Doc maintenance"
 
 **First Implementation Priority:**
 CI/CD pipeline (`.github/` directory) — enables all subsequent work through the structured workflow. After CI/CD, the first *code* story is the person-car assignment bug fix — see implementation sequence in the Decision Impact Analysis section.

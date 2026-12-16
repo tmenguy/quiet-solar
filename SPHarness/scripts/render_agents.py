@@ -32,7 +32,9 @@ prefix: it uses ``[[ project_prefix ]]`` and the ``*_form`` placeholders.
 Nor does it write the base branch (QS-540): ``[[ base_branch ]]`` is the
 task's base — its issue's ``base:`` label, else the project's setting —
 and ``[[ base_ref ]]`` its ``origin/<base>``. Nor does it write a product
-path (QS-581): ``[[ product_paths ]]`` is ``targets.py``'s product list.
+path (QS-581): ``[[ product_paths ]]`` is ``targets.py``'s product list. It
+names an optional page of the project only under a test on
+``optional_pages``, the ones that exist (QS-617).
 The variables are listed in ``SPHarness/docs/agent-templates.md``.
 
 The CLI exits 0 on success, 1 on a render error (``error: …`` on
@@ -73,8 +75,8 @@ import jinja2  # noqa: E402 - after the re-run above, which must come first
 class RenderError(RuntimeError):
     """Raised by :func:`render_all` when rendering cannot proceed.
 
-    It wraps :class:`jinja2.TemplateError` and output ``OSError``. A
-    missing ``jinja2``
+    It wraps :class:`jinja2.TemplateError` and output ``OSError``, and says
+    which required page of the project is missing. A missing ``jinja2``
     surfaces as ``ImportError`` at import time — which is why the hooks
     import this module function-locally.
     """
@@ -282,6 +284,8 @@ def build_render_context(
         "base_ref": f"origin/{base}",
         # QS-581: the product's path prefixes, read at the render (a test that patches the list renders its own).
         "product_paths": list(targets._PRODUCT_PREFIXES),
+        # QS-617: the optional pages of the project that exist in the worktree.
+        "optional_pages": [page for page in targets.OPTIONAL_PAGES if (Path(work_dir) / page).is_file()],
         "model": model,
         "facts_state": facts_state,
         # QS-466: the word of a phase in session titles and setup's question.
@@ -347,13 +351,17 @@ def render_all(
     Writes nothing to stdout.
 
     Raises:
-        RenderError: on any Jinja error, output failure, or when a
-            template has no model policy row (raised before any file is
+        RenderError: on any Jinja error, output failure, or when a required
+            page of the project is missing from ``work_dir`` or a template
+            has no model policy row (both raised before any file is
             written).
     """
     work_dir = str(work_dir)
     if context is None:
         context = build_render_context(work_dir)
+    missing = [page for page in targets.REQUIRED_PAGES if not (Path(work_dir) / page).is_file()]
+    if missing:
+        raise RenderError(f"required page missing in {work_dir}: {', '.join(missing)}")
     templates_path = Path(templates_dir) if templates_dir is not None else _default_templates_dir(work_dir)
     out_path = Path(out_root) if out_root is not None else Path(work_dir)
 

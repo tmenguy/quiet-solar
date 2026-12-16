@@ -22,7 +22,14 @@ from pathlib import Path
 import pytest
 
 from SPHarness.tests._gitrepo import Repo, make_repo
-from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_IDENTITY, SAMPLE_NAMES, SAMPLE_PREFIX, SAMPLE_PRODUCT
+from SPHarness.tests._sample import (
+    SAMPLE_BASE,
+    SAMPLE_IDENTITY,
+    SAMPLE_NAMES,
+    SAMPLE_PAGES,
+    SAMPLE_PREFIX,
+    SAMPLE_PRODUCT,
+)
 from SPHarness.tests.conftest import write_brick
 
 BRANCH = SAMPLE_NAMES.branch(42)
@@ -44,6 +51,7 @@ def test_the_repository_is_the_sample(repo: Repo) -> None:
         ".sph/settings.json",
         f"{SAMPLE_PRODUCT}/__init__.py",
         "README.md",
+        *SAMPLE_PAGES,
         "SPHarness/scripts/worktree-setup.sh",
         ".gitignore",
     }

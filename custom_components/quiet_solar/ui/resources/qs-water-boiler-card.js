@@ -623,7 +623,7 @@ class QsWaterBoilerCard extends QsRingDurationCardBase {
     // The wave animation is intrinsically visible at all times (cool
     // blue when not running, near-white boiling when running) so RAF
     // is no longer gated on `showAnimation`. See also
-    // docs/agents/concepts/dashboard-and-cards.md.
+    // docs/product/concepts/dashboard-and-cards.md.
     this._startAnimation();
     // Review-fix #04 M1: arm the one-shot `_pendingReattachCheck`
     // flag so the next `_render()` consumes the `_runningAtStop`

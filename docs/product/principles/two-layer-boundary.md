@@ -86,5 +86,5 @@ domain logic, and erode the project's testability over time.
   — the bridge.
 - [../concepts/testing-layers.md](../concepts/testing-layers.md) —
   the test infrastructure that mirrors the boundary.
-- [../../workflow/project-context.md](../../workflow/project-context.md)
+- [docs/project/context.md](../../project/context.md)
   — the "Two layers, one strict boundary" section pins this rule.

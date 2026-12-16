@@ -69,7 +69,7 @@ jobs:
         run: python SPHarness/scripts/harness_env.py --setup
 
       # A changed product file (product tests included) whose doc under
-      # docs/agents/ was neither updated nor declared `Doc-OK` in the
+      # docs/product/ was neither updated nor declared `Doc-OK` in the
       # task's story fails here.
       - name: Doc drift
         if: ${{ !cancelled() }}

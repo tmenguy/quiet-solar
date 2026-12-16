@@ -1820,7 +1820,7 @@ class TestImpactedNonPyEarlyExit:
     """QS-290 (S-4, AC1/AC3/AC4): a non-`.py` `--impacted` run does no work.
 
     testmon fingerprints AST blocks in `.py` files only — verified with a
-    positive control: editing a page of `docs/workflow/`, the very file a
+    positive control: editing a page of `docs/project/`, the very file a
     test module reads and asserts on at runtime, selects ZERO tests. So
     `--impacted` was ALREADY blind here — provided the baseline is WARM.
     Against a cold `.testmondata` testmon select-alls instead, so the exit is
@@ -1852,7 +1852,7 @@ class TestImpactedNonPyEarlyExit:
             patch.object(quality_gate, "_stream_pytest") as mock_stream,
             patch.object(quality_gate, "_run") as mock_run,
         ):
-            assert quality_gate.check_impacted(_changed(["docs/workflow/project-rules.md", "CLAUDE.md"])) == 0
+            assert quality_gate.check_impacted(_changed(["docs/project/rules.md", "CLAUDE.md"])) == 0
         mock_pass.assert_not_called()  # no pass
         mock_stream.assert_not_called()  # no pytest
         mock_run.assert_not_called()  # no diff-cover, no git at all
@@ -4781,7 +4781,7 @@ class TestImpactedExtraTests:
         [
             (["SPHarness/scripts/agent_templates/sph-implement-task.md.j2"], []),
             ([".claude/commands/sph-implement-task.md"], []),
-            (["docs/agents/concepts/charger-budgeting.md"], []),
+            (["docs/product/concepts/charger-budgeting.md"], []),
             ([".sph/traces-baseline.json"], []),
             # QS-580: the gate is outside the harness's scripts.
             (["scripts/quality_gate.py"], [GATE]),
@@ -4815,7 +4815,7 @@ class TestImpactedExtraTests:
             (
                 [
                     "scripts/quality_gate.py",
-                    "docs/workflow/project-context.md",
+                    "docs/project/context.md",
                     "custom_components/quiet_solar/ui/a.j2",
                 ],
                 [GATE, UI],
@@ -4834,7 +4834,7 @@ class TestImpactedExtraTests:
 
     def test_the_paths_run_without_coverage_and_pass(self, capsys: pytest.CaptureFixture[str]) -> None:
         with patch.object(quality_gate, "check_pytest_files", return_value={"name": "pytest", "passed": True}) as run:
-            assert _REAL_IMPACTED_EXTRA_TESTS(["docs/workflow/project-context.md", "scripts/quality_gate.py"]) is True
+            assert _REAL_IMPACTED_EXTRA_TESTS(["docs/project/context.md", "scripts/quality_gate.py"]) is True
         run.assert_called_once_with(["tests/test_quality_gate.py"])
         assert "[extra-tests] PASS" in capsys.readouterr().err
 
@@ -4872,7 +4872,7 @@ class TestExtraTestsWiring:
     @pytest.mark.parametrize("tail_rc", [0, 1])
     @pytest.mark.parametrize("passed", [True, False], ids=["extra-pass", "extra-fail"])
     def test_verdict_matrix(self, tail_rc: int, passed: bool, capsys: pytest.CaptureFixture[str]) -> None:
-        changes = _changed(["docs/workflow/project-context.md"])
+        changes = _changed(["docs/project/context.md"])
         with (
             patch.object(quality_gate, "_impacted_extra_tests", return_value=passed) as extra,
             patch.object(quality_gate, "_check_impacted_tail", return_value=tail_rc) as tail,

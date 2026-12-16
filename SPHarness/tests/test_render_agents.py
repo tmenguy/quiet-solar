@@ -40,10 +40,23 @@ import render_agents as r  # type: ignore[import-not-found]  # noqa: E402
 import targets  # type: ignore[import-not-found]  # noqa: E402
 import task_names  # type: ignore[import-not-found]  # noqa: E402
 
-from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_PREFIX, SAMPLE_PRODUCT  # noqa: E402
+from SPHarness.tests._sample import (  # noqa: E402
+    SAMPLE_BASE,
+    SAMPLE_NAMES,
+    SAMPLE_PREFIX,
+    SAMPLE_PRODUCT,
+    write_sample_pages,
+)
 from SPHarness.tests.agents._rendered import section  # noqa: E402
 from SPHarness.tests.agents.test_prompts_match_code import _STAGING_RE  # noqa: E402
 from SPHarness.tests.test_task_names import leaked_prefixes  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _required_pages(tmp_path: Path) -> None:
+    """``tmp_path``, the work dir of most renders below, holds the required pages: without them every render fails."""
+    write_sample_pages(tmp_path)
+
 
 # ---------------------------------------------------------------------------
 # Synthetic-template helpers
@@ -376,6 +389,60 @@ def test_render_deterministic(tmp_path: Path) -> None:
     ).read_bytes()
 
 
+# ---------------------------------------------------------------------------
+# QS-617 — the required and the optional pages
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "missing",
+    [["docs/project/context.md"], ["docs/project/rules.md"], ["docs/project/context.md", "docs/project/rules.md"]],
+    ids=["context", "rules", "both"],
+)
+@pytest.mark.parametrize("directory", [False, True], ids=["absent", "a-directory"])
+def test_a_missing_required_page_stops_the_render(tmp_path: Path, missing: list[str], directory: bool) -> None:
+    """AC-5: one message names the tree and every missing page, a directory in a page's place included; no agent is
+    written, and none is removed."""
+    for page in missing:
+        (tmp_path / page).unlink()
+        if directory:
+            (tmp_path / page).mkdir()
+    out = tmp_path / "out"
+    planted = _stale_agents(out)
+    tdir = _synthetic_templates(tmp_path)
+    with pytest.raises(r.RenderError) as exc:
+        r.render_all(tmp_path, context=_synthetic_context(tmp_path), out_root=out, templates_dir=tdir)
+    assert str(exc.value) == f"required page missing in {tmp_path}: {', '.join(missing)}"
+    assert not (out / ".claude" / "agents" / "sph-synthetic.md").exists()
+    assert all(path.is_file() for path in planted["orphan"] + planted["kept"])
+
+
+def test_the_command_names_the_missing_page(tmp_path: Path, capsys) -> None:
+    """AC-5: ``error: `` on stderr and exit 1, as for the other render errors."""
+    (tmp_path / "docs/project/rules.md").unlink()
+    assert r.main(["--work-dir", str(tmp_path)]) == 1
+    captured = capsys.readouterr()
+    assert captured.err == f"error: required page missing in {tmp_path}: docs/project/rules.md\n"
+    assert captured.out == ""
+    assert not (tmp_path / ".claude").exists()
+
+
+def _write_optional_pages(root: Path, pages: tuple[str, ...]) -> None:
+    for page in pages:
+        _write(root / page, "# A page\n")
+
+
+def test_the_context_lists_the_optional_pages_that_exist(tmp_path: Path) -> None:
+    """The files of the work dir, in the order of ``targets.OPTIONAL_PAGES``; a directory is not a page."""
+    index, architecture, gate = targets.OPTIONAL_PAGES
+    assert r.build_render_context(tmp_path, bound=False, fetch=False)["optional_pages"] == []
+    _write_optional_pages(tmp_path, (gate, index))
+    (tmp_path / architecture).mkdir()
+    for bound in (True, False):
+        ctx = r.build_render_context(tmp_path, bound=bound, issue=7 if bound else None, title="T", fetch=False)
+        assert ctx["optional_pages"] == [index, gate]
+
+
 def test_render_tail_normalised(tmp_path: Path) -> None:
     tdir = tmp_path / "t"
     tdir.mkdir()
@@ -643,6 +710,7 @@ def _leaks(texts: dict[str, str]) -> dict[str, list[str]]:
 
 
 def _render_real(tmp_path: Path, *, bound: bool, labels: list[str] | None = None, issue: int = 42, names=None) -> Path:
+    write_sample_pages(tmp_path)
     if bound and labels is not None:
         out = tmp_path / ("bound-" + "-".join(lbl.replace(":", "_") for lbl in labels))
     else:
@@ -804,6 +872,29 @@ def test_every_lane_renders_no_default_prefix_with_another_prefix(
     texts = {f.name: f.read_text() for f in (agents / ".claude" / "agents").glob("*.md")}
     assert texts
     assert _leaks(texts) == {}
+
+
+@pytest.mark.parametrize(
+    "labels",
+    [None, *_EVERY_LANE_LABELS],
+    ids=lambda labels: "unbound" if labels is None else "+".join(labels) or "no-labels",
+)
+def test_an_optional_page_is_named_only_when_it_exists(tmp_path: Path, labels: list[str] | None) -> None:
+    """QS-617 AC-6: with the required pages alone no agent names an optional one; with them, the index and the
+    architecture are named, each by the agents that read it."""
+    index, architecture, gate = targets.OPTIONAL_PAGES
+
+    def naming(page: str) -> set[str]:
+        agents = _render_real(tmp_path, bound=labels is not None, labels=labels) / ".claude" / "agents"
+        return {path.stem for path in agents.glob("*.md") if page in path.read_text(encoding="utf-8")}
+
+    assert {page: naming(page) for page in targets.OPTIONAL_PAGES} == {page: set() for page in targets.OPTIONAL_PAGES}
+    _write_optional_pages(tmp_path, (index,))
+    assert naming(index) == r.ORCHESTRATORS
+    assert naming(architecture) == set()
+    _write_optional_pages(tmp_path, (architecture, gate))
+    assert naming(index) == r.ORCHESTRATORS
+    assert naming(architecture) == {"sph-create-plan", "sph-diagnose-task"}
 
 
 def test_a_failed_lookup_renders_no_default_prefix_with_another_prefix(tmp_path: Path, monkeypatch) -> None:
@@ -1009,6 +1100,7 @@ def test_the_render_reads_the_prefix_of_the_work_dirs_project(git_main: Path, tm
     from SPHarness.tests.conftest import git_commit_all, write_settings
 
     write_settings(git_main, {"project_prefix": "ZZ"})
+    write_sample_pages(git_main)
     git_commit_all(git_main)
     work = git_main.parent / "repo-worktrees" / "ZZ_7"
     subprocess.run(["git", "-C", str(git_main), "worktree", "add", "-q", "-b", "ZZ_7", str(work)], check=True)

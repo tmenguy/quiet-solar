@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from SPHarness.tests._sample import SAMPLE_BASE
+from SPHarness.tests._sample import SAMPLE_BASE, Sample
 from SPHarness.tests.conftest import write_harness_python, write_settings
 
 
@@ -320,6 +320,28 @@ def test_render_render_error_fails_loudly(
     out = json.loads(capsys.readouterr().out)
     assert out["error"] == "agent render failed"
     assert "boom" in out["detail"]
+
+
+def test_a_missing_required_page_stops_the_setup(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], sample: Sample
+) -> None:
+    """QS-617 AC-5: a project without its rules gets an error that names the page, and no agent."""
+    import setup_task
+
+    import utils
+
+    (sample.main / "docs/project/rules.md").unlink()
+    monkeypatch.setattr(utils, "run", _fake_run_success(["kind:feature", "target:factory"]))
+    monkeypatch.setattr(setup_task, "get_main_worktree", lambda: sample.main)
+    monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--no-worktree", "--title", "T"])
+
+    with pytest.raises(SystemExit) as exc:
+        setup_task.main()
+    assert exc.value.code == 1
+    out = json.loads(capsys.readouterr().out)
+    assert out["error"] == "agent render failed"
+    assert f"required page missing in {sample.main}: docs/project/rules.md" in out["detail"]
+    assert not (sample.main / ".claude").exists()
 
 
 # ---------------------------------------------------------------------------

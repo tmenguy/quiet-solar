@@ -39,7 +39,7 @@ correction, and joins a round the user asks for after it.
 ## `implement-task` in this lane
 
 Fixes the diagnosed bug in the product's paths
-([project-rules.md](../../../docs/workflow/project-rules.md) "Lanes"), with the red-test protocol:
+([docs/project/rules.md](../../../docs/project/rules.md) "Lanes"), with the red-test protocol:
 
 1. Write each specified regression test first. Run each one red with
    `pytest <file>::<test> -v` and record the failure output in the

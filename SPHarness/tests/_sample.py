@@ -66,6 +66,12 @@ echo "$1" >VERSION
 """,
 }
 
+# The pages every project has (``targets.REQUIRED_PAGES``); the sample holds none of the optional ones.
+SAMPLE_PAGES = {
+    "docs/project/context.md": "# The sample\n\nWhat it is.\n",
+    "docs/project/rules.md": "# The sample's rules\n",
+}
+
 SAMPLE_IDENTITY = ("Sample Author", "author@example.invalid")
 _CLEARED = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")
 
@@ -111,6 +117,14 @@ class Sample:
         )
 
 
+def write_sample_pages(root: Path) -> None:
+    """:data:`SAMPLE_PAGES` under ``root``: a render in a bare directory needs them."""
+    for relative, text in SAMPLE_PAGES.items():
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
 def make_sample(
     root: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -121,8 +135,8 @@ def make_sample(
     """Build the sample under ``root``: ``origin.git`` (bare, on the base) and its clone ``repo``.
 
     One commit, pushed: ``.sph/settings.json`` (:data:`SAMPLE_SETTINGS`
-    updated with ``settings``), ``src/sample/__init__.py``, ``README.md``
-    and ``files`` (repository-relative path → text).
+    updated with ``settings``), ``src/sample/__init__.py``, ``README.md``,
+    :data:`SAMPLE_PAGES` and ``files`` (repository-relative path → text).
     """
     root.mkdir(parents=True, exist_ok=True)
     root = root.resolve()
@@ -161,6 +175,7 @@ def make_sample(
         ".sph/settings.json": json.dumps(tracked, indent=2) + "\n",
         f"{SAMPLE_PRODUCT}/__init__.py": '"""The sample product."""\n',
         "README.md": "The sample project.\n",
+        **SAMPLE_PAGES,
         **(files or {}),
     }
     for relative, text in content.items():
