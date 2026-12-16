@@ -86,5 +86,20 @@
       ]
     }
   ],
-  "lane": "feature-factory"
+  "lane": "feature-factory",
+  "closed": {
+    "round": 1,
+    "note": null,
+    "decision": "fixed"
+  },
+  "followups": [
+    {
+      "keys": [
+        "D-1"
+      ],
+      "outcome": "filed",
+      "issue": 612,
+      "title": "The docs agents read describe a quality gate that no longer exists"
+    }
+  ]
 }
