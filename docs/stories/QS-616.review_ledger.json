@@ -411,5 +411,14 @@
       ]
     }
   ],
-  "lane": "feature-factory"
+  "lane": "feature-factory",
+  "followups": [
+    {
+      "keys": [
+        "D-1"
+      ],
+      "outcome": "dropped",
+      "reason": "not now (the user): no issue filed, the discovery stays in the story"
+    }
+  ]
 }
