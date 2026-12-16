@@ -5,8 +5,5 @@
 #   bash scripts/project/release.sh <version>
 
 set -u
-cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit 2
-
-python=venv/bin/python
-[ -x "$python" ] || python=python
+. "$(dirname "${BASH_SOURCE[0]}")/../brick-python.sh"
 exec "$python" scripts/release-step.py "$@"

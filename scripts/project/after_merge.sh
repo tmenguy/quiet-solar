@@ -7,8 +7,5 @@
 # The finish reports its one line of output.
 
 set -u
-cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit 2
-
-python=venv/bin/python
-[ -x "$python" ] || python=python
+. "$(dirname "${BASH_SOURCE[0]}")/../brick-python.sh"
 exec "$python" scripts/quality_gate.py --after-merge "$@"

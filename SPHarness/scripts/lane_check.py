@@ -67,7 +67,7 @@ def check(branch_override: str | None = None) -> LaneCheckResult:
         return LaneCheckResult()
     issue, branch = resolved
 
-    changed = change_set.paths(untracked=False)
+    changed = change_set.paths()
     if changed is None:
         return _unavailable("the change set could not be computed (git failure)", None)
 

@@ -382,11 +382,11 @@ def unignored_problem(main: str | Path, directory: Path, probe: str) -> str | No
     git_dir = os.path.join(root, ".git")
     inside = None
     for ancestor in _ancestors(where):
-        if _same(ancestor, git_dir):
+        if same_file(ancestor, git_dir):
             return (
                 f"the worktrees directory {directory} is inside the main checkout's .git: choose another worktrees_dir"
             )
-        if _same(ancestor, root):
+        if same_file(ancestor, root):
             inside = ancestor
             break
     if inside is None:
@@ -474,8 +474,9 @@ def _ancestors(path: str) -> list[str]:
     return found
 
 
-def _same(path: str, other: str) -> bool:
-    """``path`` and ``other`` are the same existing directory; ``False`` when either cannot be looked at."""
+def same_file(path: str | Path, other: str | Path) -> bool:
+    """``path`` and ``other`` are the same existing file or directory, a link followed and another letter case
+    recognized where the volume ignores it; ``False`` when either cannot be looked at."""
     try:
         return os.path.samefile(path, other)
     except OSError:

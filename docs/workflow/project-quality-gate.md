@@ -66,7 +66,8 @@ the run shows every test problem:
 1. **Tests testmon cannot select** — testmon only fingerprints `.py`
    files, so these run outright:
    `tests/test_quality_gate.py` when the gate's own sources (the gate,
-   `scripts/ci_reconcile_shards.py`, the bricks, that file) or a CI
+   `scripts/ci_reconcile_shards.py`, the bricks and the file they share,
+   `scripts/brick-python.sh`, that file) or a CI
    workflow changed; `tests/test_dashboard_rendering.py` when a UI asset
    changed.
 2. **Impacted tests** — testmon selects the product's tests whose code
@@ -98,7 +99,8 @@ Behaviour worth knowing:
 Exit codes, of `--check`, `--quick`, `--impacted` and `--test-all`: 0
 pass; 1 a check or a test failed, or a changed line is uncovered,
 whatever the tool's own code; 2 a tool is not installed
-(`pip install -r requirements_test.txt`) or the call is wrong.
+(`pip install -r requirements_test.txt`) or the call is wrong, such as a
+test file that does not exist.
 
 ## CI
 

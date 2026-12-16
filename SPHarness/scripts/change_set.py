@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -283,8 +284,9 @@ def _fetch_head_field(base: str) -> str:
 
 
 def _normalize_remote_url(url: str) -> str:
-    """``url`` as ``FETCH_HEAD`` spells it: git strips a trailing ``.git`` there, ``git remote get-url`` keeps it."""
-    trimmed = url.strip().rstrip("/")
+    """``url`` as ``FETCH_HEAD`` spells it: git drops the user (``git@host:…``, ``https://user:password@host/…``)
+    and a trailing ``.git`` there, ``git remote get-url`` keeps them."""
+    trimmed = re.sub(r"^([a-z0-9+.-]+://)?[^/@]*@", r"\1", url.strip().rstrip("/"))
     return trimmed[: -len(".git")] if trimmed.endswith(".git") else trimmed
 
 
@@ -388,17 +390,17 @@ def fetched_changes() -> Changes | None:
     return None if base is None else _changes_since(base, untracked=True)
 
 
-def paths(*, untracked: bool) -> list[str] | None:
-    """Every path this branch changes against its merge-base with the base (:func:`base_ladder`), sorted; ``None``
-    when git cannot say. The listings are :func:`_changes_since`'s.
+def paths() -> list[str] | None:
+    """Every tracked path this branch changes against its merge-base with the base (:func:`base_ladder`), sorted;
+    ``None`` when git cannot say. The listings are :func:`_changes_since`'s.
 
-    ``untracked=True`` adds the untracked files: the pre-commit run judges
-    what the next commit may hold. The lane check and CI's doc-drift check
-    ask without them: a local scratch file must not earn a verdict CI, which
-    sees tracked files only, would not give.
+    For the lane check and CI's doc-drift check: a local scratch file must
+    not earn a verdict CI, which sees tracked files only, would not give.
+    The pre-commit run, which judges what the next commit may hold, adds the
+    untracked files (:func:`fetched_changes`).
     """
     base = base_ladder(warn=False)
-    changes = None if base is None else _changes_since(base, untracked=untracked)
+    changes = None if base is None else _changes_since(base, untracked=False)
     return None if changes is None else changes.paths
 
 
@@ -413,8 +415,8 @@ def _changes_since(base: str, *, untracked: bool) -> Changes | None:
        a file changed in a commit and restored in the working tree stays;
     3. ``git diff --cached <merge-base>`` — the index: a file staged then
        restored in the working tree is what the next commit lands;
-    4. ``git ls-files --others --exclude-standard`` — the untracked files, on
-       request.
+    4. ``git ls-files --others --exclude-standard`` — the untracked files, when
+       ``untracked``.
 
     Scoped to the merge-base, not to the base's tip: the base's own commits
     since the fork stay out.

@@ -355,10 +355,10 @@ class TestQuickMode:
     @pytest.mark.parametrize(
         "argv_paths",
         [
-            ["tests/test_foo.py"],
-            ["tests/test_foo.py", "tests/test_bar.py"],
+            ["tests/test_solver.py"],
+            ["tests/test_solver.py", "tests/test_constraints.py"],
             ["tests/ha_tests"],
-            ["tests/test_foo.py", "tests/ha_tests"],
+            ["tests/test_solver.py", "tests/ha_tests"],
         ],
         ids=["single-file", "multi-file", "directory", "mixed-file-and-dir"],
     )
@@ -391,7 +391,7 @@ class TestQuickMode:
         pytest_result = {"name": "pytest", "passed": True, "detail": ""}
 
         with (
-            patch("sys.argv", ["quality_gate.py", "--quick", "tests/test_foo.py"]),
+            patch("sys.argv", ["quality_gate.py", "--quick", "tests/test_solver.py"]),
             patch.object(quality_gate, "check_ruff_lint") as mock_ruff_lint,
             patch.object(quality_gate, "check_ruff_format") as mock_ruff_format,
             patch.object(quality_gate, "check_mypy") as mock_mypy,
@@ -432,7 +432,7 @@ class TestQuickMode:
         result = {"name": "pytest", "passed": pytest_passed, "detail": ""}
         with (
             patch.object(quality_gate, "_run", return_value=_cp(0)),
-            patch("sys.argv", ["quality_gate.py", "--quick", "tests/test_foo.py"]),
+            patch("sys.argv", ["quality_gate.py", "--quick", "tests/test_solver.py"]),
             patch.object(quality_gate, "check_pytest_files", return_value=result),
             pytest.raises(SystemExit) as exc_info,
         ):
@@ -442,7 +442,7 @@ class TestQuickMode:
     def test_quick_without_pytest_is_exit_2(self, capsys: pytest.CaptureFixture[str]) -> None:
         """No test ran: "could not run", not "failed"."""
         with (
-            patch("sys.argv", ["quality_gate.py", "--quick", "tests/test_foo.py"]),
+            patch("sys.argv", ["quality_gate.py", "--quick", "tests/test_solver.py"]),
             patch.object(quality_gate, "check_pytest_files", return_value={"name": "pytest", "passed": False}),
             patch.object(quality_gate, "_run", return_value=_cp(1)),
             pytest.raises(SystemExit) as exc_info,
@@ -452,6 +452,14 @@ class TestQuickMode:
         captured = capsys.readouterr()
         assert "rerun: bash scripts/project/verify.sh test" in captured.out
         assert "not all importable: pytest" in captured.err
+
+    @pytest.mark.parametrize("path", ["tests/test_nope_typo.py", "tests/test_nope_typo.py::test_a"])
+    def test_quick_refuses_a_file_that_does_not_exist(self, path: str, capsys: pytest.CaptureFixture[str]) -> None:
+        """A mistyped path is a wrong call, not a failing test (review F-009)."""
+        with patch("sys.argv", ["quality_gate.py", "--quick", path]), pytest.raises(SystemExit) as exc_info:
+            quality_gate.main()
+        assert exc_info.value.code == 2
+        assert f"--quick path does not exist: {path}" in capsys.readouterr().err
 
     @pytest.mark.parametrize("path", ["SPHarness/tests/test_a.py::test_b", "SPHarness/tests"])
     def test_quick_refuses_a_test_of_the_harness(self, path: str, capsys: pytest.CaptureFixture[str]) -> None:
@@ -478,7 +486,7 @@ class TestQuickMode:
         with (
             patch(
                 "sys.argv",
-                ["quality_gate.py", "--quick", "tests/test_foo.py", "tests/ha_tests"],
+                ["quality_gate.py", "--quick", "tests/test_solver.py", "tests/ha_tests"],
             ),
             patch.object(quality_gate, "_has_xdist", return_value=True),
             patch.object(quality_gate, "check_pytest_files", return_value=result),
@@ -500,7 +508,7 @@ class TestQuickMode:
         """The banner does not promise xdist when xdist is absent."""
         result = {"name": "pytest", "passed": True, "detail": ""}
         with (
-            patch("sys.argv", ["quality_gate.py", "--quick", "tests/test_foo.py"]),
+            patch("sys.argv", ["quality_gate.py", "--quick", "tests/test_solver.py"]),
             patch.object(quality_gate, "_has_xdist", return_value=False),
             patch.object(quality_gate, "check_pytest_files", return_value=result),
             pytest.raises(SystemExit),
@@ -1293,7 +1301,7 @@ def _cp(returncode: int = 0, stdout: str = "", stderr: str = "") -> subprocess.C
 
 
 class TestImpactedToolingAvailable:
-    """`_impacted_tooling_available` probes the venv for testmon + diff_cover."""
+    """`_impacted_tooling_available` probes the venv for what the run needs: testmon, pytest-cov, diff_cover."""
 
     @pytest.mark.parametrize(
         ("probe_rc", "expected"),
@@ -1306,7 +1314,13 @@ class TestImpactedToolingAvailable:
         # Probes the venv interpreter, not the orchestrator.
         cmd = mock_run.call_args.args[0]
         assert cmd[0] == quality_gate.VENV_PYTHON
-        assert "diff_cover" in cmd[-1] and "testmon" in cmd[-1]
+        assert all(name in cmd[-1] for name in ("diff_cover", "testmon", "pytest_cov"))
+
+    def test_the_probe_reads_the_interpreters_packages(self) -> None:
+        """One probe for every "is the tool there" question (review F-007)."""
+        with patch.object(quality_gate, "VENV_PYTHON", sys.executable):
+            assert quality_gate._importable("json", "pytest") is True
+            assert quality_gate._importable("json", "no_such_module_anywhere") is False
 
 
 class TestRunTimeout:
@@ -2534,15 +2548,31 @@ class TestCheck:
         assert self._unknown(lint=5, translations=1) == (1, ["lint", "typecheck", "translations"])
         assert capsys.readouterr().out == "FAILED checks: lint, translations\n"
 
-    @pytest.mark.parametrize("paths", [None, ["pyproject.toml"]])
-    def test_a_missing_tool_is_exit_2(self, paths: list[str] | None, capsys: pytest.CaptureFixture[str]) -> None:
+    @pytest.mark.parametrize("known", [False, True], ids=["unknown-paths", "known-paths"])
+    @pytest.mark.parametrize(
+        ("failing", "missing", "code"),
+        [
+            (["mypy"], ["mypy"], 2),
+            (["mypy", "ruff_lint"], ["mypy", "ruff"], 2),
+            (["ruff_lint"], ["mypy"], 1),
+            (["mypy", "ruff_lint"], ["mypy"], 1),
+            (["translations"], ["mypy", "ruff"], 1),
+            (["mypy", "translations"], ["mypy"], 1),
+        ],
+    )
+    def test_exit_2_only_when_every_failed_check_lacks_its_tool(
+        self, known: bool, failing: list[str], missing: list[str], code: int, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """A check that ran and failed is always 1, whatever else is missing (review F-001)."""
+        bad = {name: self._res(name, False) for name in failing}
+        paths = ["pyproject.toml", "custom_components/quiet_solar/strings.json"] if known else None
         with (
-            patch.object(quality_gate, "VENV_PYTHON", sys.executable),
-            patch.object(quality_gate, "_step", _Steps({"mypy": 1})),
+            self._checks(**bad),
+            patch.object(quality_gate, "_step", _Steps(dict.fromkeys(failing, 1))),
+            patch.object(quality_gate, "_importable", side_effect=lambda *names: not set(names) & set(missing)),
         ):
-            with self._checks(mypy=self._res("mypy", False)), patch.object(quality_gate, "_run", return_value=_cp(1)):
-                assert quality_gate.check(paths) == 2
-        assert "not all importable: ruff, mypy" in capsys.readouterr().err
+            assert quality_gate.check(paths) == code
+        assert ("not all importable" in capsys.readouterr().err) is (code == 2)
 
 
 class TestChangeSet:
@@ -4758,6 +4788,7 @@ class TestImpactedExtraTests:
             (["tests/test_quality_gate.py"], [GATE]),
             (["scripts/ci_reconcile_shards.py"], [GATE]),
             (["scripts/project/verify.sh"], [GATE]),
+            (["scripts/brick-python.sh"], [GATE]),
             # QS-616: the gate imports nothing of the harness's.
             (["SPHarness/scripts/change_set.py"], []),
             (["SPHarness/scripts/gate_helpers.py"], []),
@@ -5207,7 +5238,7 @@ class TestFailingTestIds:
         with (
             self._run_files(_RED_STDOUT, 1),
             patch.object(quality_gate, "_failure_code", return_value=1),
-            patch("sys.argv", ["quality_gate.py", "--quick", "tests/test_x.py"]),
+            patch("sys.argv", ["quality_gate.py", "--quick", "tests/test_solver.py"]),
             pytest.raises(SystemExit) as exc,
         ):
             quality_gate.main()
@@ -5224,7 +5255,7 @@ class TestFailingTestIds:
     def test_a_passing_quick_prints_no_id(self, capsys: pytest.CaptureFixture[str]) -> None:
         with (
             self._run_files(_GREEN_STDOUT, 0),
-            patch("sys.argv", ["quality_gate.py", "--quick", "tests/test_x.py"]),
+            patch("sys.argv", ["quality_gate.py", "--quick", "tests/test_solver.py"]),
             pytest.raises(SystemExit) as exc,
         ):
             quality_gate.main()
@@ -5536,6 +5567,7 @@ def brick_tree(tmp_path: Path) -> Path:
     """A tree that holds the real bricks and a gate that says how it was started."""
     root = tmp_path / "repo"
     shutil.copytree(SCRIPTS_DIR / "project", root / "scripts" / "project")
+    shutil.copy2(SCRIPTS_DIR / "brick-python.sh", root / "scripts")
     recorder = "import os, sys\nprint(os.getcwd(), *sys.argv[1:], sep='|')\nsys.exit(int(os.environ.get('CODE', 0)))\n"
     (root / "scripts" / "quality_gate.py").write_text(recorder, encoding="utf-8")
     (root / "venv" / "bin").mkdir(parents=True)
@@ -5583,17 +5615,24 @@ def test_an_unknown_verb_could_not_run(brick_tree: Path, args: list[str]) -> Non
     assert result.stderr.startswith("Usage: ")
 
 
-def test_without_a_venv_the_brick_takes_the_python_of_the_path(brick_tree: Path, tmp_path: Path) -> None:
-    """A CI runner; and no Python at all is "could not run"."""
+@pytest.mark.parametrize(
+    ("name", "args"), [("verify.sh", ["check"]), ("after_merge.sh", ["/wt"]), ("release.sh", ["2026.1.1.0"])]
+)
+def test_without_a_venv_the_brick_takes_the_python_of_the_path(
+    brick_tree: Path, tmp_path: Path, name: str, args: list[str]
+) -> None:
+    """A CI runner; and no Python at all is "could not run", for every brick (review F-002)."""
     (brick_tree / "venv" / "bin" / "python").unlink()
+    (brick_tree / "scripts" / "release-step.py").write_text("", encoding="utf-8")
     tools = tmp_path / "bin"
     tools.mkdir()
-    for tool in ("bash", "dirname"):
+    for tool in ("bash", "dirname", "basename"):
         (tools / tool).symlink_to(shutil.which(tool) or tool)
-    missing = _brick(brick_tree, "verify.sh", "check", PATH=str(tools))
-    assert missing.returncode == 2 and "no Python" in missing.stderr
+    missing = _brick(brick_tree, name, *args, PATH=str(tools))
+    assert (missing.returncode, missing.stdout) == (2, "")
+    assert missing.stderr.startswith(f"{name}: no Python")
     (tools / "python").symlink_to(sys.executable)
-    assert _brick(brick_tree, "verify.sh", "check", PATH=str(tools)).returncode == 0
+    assert _brick(brick_tree, name, *args, PATH=str(tools)).returncode == 0
 
 
 # ---------------------------------------------------------------------------

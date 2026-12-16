@@ -607,7 +607,7 @@ def test_the_checker_runs_on_the_trees_harness_interpreter(
         return subprocess.CompletedProcess(cmd, 0)
 
     monkeypatch.setattr(vf.subprocess, "run", run)
-    monkeypatch.setattr(vf.change_set, "paths", lambda **_k: ["a.py"])
+    monkeypatch.setattr(vf.change_set, "paths", lambda: ["a.py"])
     assert vf.main(["--doc-drift"]) == 0
     assert [cmd[0] for cmd in cmds] == [str(tree.root / ".sph" / "venv" / "bin" / "python")]
 
@@ -668,15 +668,8 @@ def test_doc_drift_checks_the_tracked_change_set_with_the_branch(
     vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
 ) -> None:
     _docs(tree)
-    asked: list[bool] = []
-
-    def changed(*, untracked: bool) -> list[str]:
-        asked.append(untracked)
-        return [SOURCE]
-
-    monkeypatch.setattr(vf.change_set, "paths", changed)
+    monkeypatch.setattr(vf.change_set, "paths", lambda: [SOURCE])
     assert vf.main(["--doc-drift", "--branch", "feature"]) == 1
-    assert asked == [False]
     out = capfd.readouterr().out
     assert "--branch feature --paths tests/foo.py" in out.splitlines()[0]
     assert f"stale: {DOC}" in out
@@ -687,7 +680,7 @@ def test_doc_drift_passes_a_clean_change_set(
     vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
 ) -> None:
     _docs(tree)
-    monkeypatch.setattr(vf.change_set, "paths", lambda **_k: [SOURCE, DOC])
+    monkeypatch.setattr(vf.change_set, "paths", lambda: [SOURCE, DOC])
     assert vf.main(["--doc-drift"]) == 0
     assert capfd.readouterr().out.splitlines()[-1] == "[doc-drift] PASS"
 
@@ -695,7 +688,7 @@ def test_doc_drift_passes_a_clean_change_set(
 def test_doc_drift_fails_closed_when_git_cannot_give_the_change_set(
     vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(vf.change_set, "paths", lambda **_k: None)
+    monkeypatch.setattr(vf.change_set, "paths", lambda: None)
     assert vf.main(["--doc-drift"]) == 1
     assert "[doc-drift] FAIL (the change set could not be computed: git failure)" in capsys.readouterr().out
 
@@ -705,7 +698,7 @@ def test_doc_drift_without_the_harness_environment_exits_2(
 ) -> None:
     """QS-589 AC-5, D11: the run cannot start: the message, exit 2."""
     (tree.root / ".sph" / "venv" / "bin" / "python").unlink()
-    monkeypatch.setattr(vf.change_set, "paths", lambda **_k: [SOURCE])
+    monkeypatch.setattr(vf.change_set, "paths", lambda: [SOURCE])
     assert vf.main(["--doc-drift"]) == 2
     out, err = capsys.readouterr()
     assert err == f"{harness_missing(tree.root)}\n"

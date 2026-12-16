@@ -116,7 +116,7 @@ def read_project(main_dir: Path) -> tuple[str, Path]:
 def run_step(step: Path, version: str, main_dir: Path) -> None:
     """Run the release step with ``version`` from ``main_dir``, its output captured; a failure raises."""
     try:
-        result = bricks.run(step, version, cwd=main_dir, tree=main_dir, capture=True)
+        result = bricks.run(step, version, tree=main_dir, capture=True)
     except OSError as exc:
         raise ReleaseError("the release step failed", f"{step} could not run: {exc}") from None
     if result.returncode != 0:

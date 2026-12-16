@@ -96,6 +96,7 @@ import gate_helpers  # type: ignore[import-not-found]
 import harness_env  # type: ignore[import-not-found]
 import harness_select  # type: ignore[import-not-found]
 import lane_check  # type: ignore[import-not-found]
+import project_settings  # type: ignore[import-not-found]
 
 HARNESS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = HARNESS_DIR.parents[1]
@@ -161,7 +162,7 @@ def _project(verb: str, *args: str, variables: Mapping[str, str] | None = None) 
         )
         return NOT_RUN
     try:
-        code = bricks.run(brick, verb, *args, cwd=REPO_ROOT, tree=REPO_ROOT, variables=variables).returncode
+        code = bricks.run(brick, verb, *args, tree=REPO_ROOT, variables=variables).returncode
     except OSError as exc:
         print(f"error: {brick} could not be started: {exc}", file=sys.stderr)
         return NOT_RUN
@@ -264,7 +265,7 @@ def after_merge(worktree: str) -> int:
     if brick is None:
         return 0
     try:
-        return bricks.run(brick, worktree, cwd=REPO_ROOT, tree=REPO_ROOT).returncode
+        return bricks.run(brick, worktree, tree=REPO_ROOT).returncode
     except OSError as exc:
         print(f"error: {brick} could not be started: {exc}", file=sys.stderr)
         return NOT_RUN
@@ -306,13 +307,6 @@ def _split(paths: list[str]) -> tuple[list[str], list[str]]:
     return project, harness
 
 
-def _same_file(a: Path, b: Path) -> bool:
-    try:
-        return os.path.samefile(a, b)
-    except OSError:
-        return False
-
-
 def _harness_path_on_disk(absolute: Path) -> Path | None:
     """The canonical path under ``REPO_ROOT`` of another spelling of the harness's tests or of a directory that holds
     them; ``None`` when the spelling already says it, or when ``absolute`` is neither.
@@ -324,10 +318,10 @@ def _harness_path_on_disk(absolute: Path) -> Path | None:
     if absolute.is_relative_to(tests) or tests.is_relative_to(absolute):
         return None
     for directory in tests.parents:
-        if directory.is_relative_to(REPO_ROOT) and _same_file(absolute, directory):
+        if directory.is_relative_to(REPO_ROOT) and project_settings.same_file(absolute, directory):
             return directory
     for candidate in (absolute, *absolute.parents):
-        if _same_file(candidate, tests):
+        if project_settings.same_file(candidate, tests):
             return tests / absolute.relative_to(candidate)
     return None
 
@@ -339,7 +333,7 @@ def doc_drift(branch: str | None) -> int:
     except harness_env.Missing as exc:
         print(exc, file=sys.stderr)
         return 2
-    paths = change_set.paths(untracked=False)
+    paths = change_set.paths()
     if paths is None:
         print("[doc-drift] FAIL (the change set could not be computed: git failure)", flush=True)
         return 1

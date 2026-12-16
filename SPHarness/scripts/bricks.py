@@ -10,8 +10,8 @@ interface, for someone who writes the bricks of a project, is
 place, the names and the start:
 
 - :func:`find`: the brick ``name`` of a tree, or ``None`` when it has none.
-- :func:`run`: ``bash <brick> <arguments>``, from a directory of the
-  caller's, in :func:`environment`.
+- :func:`run`: ``bash <brick> <arguments>``, from the root of its tree, in
+  :func:`environment`.
 - :func:`environment`: the caller's environment without the harness's: a
   brick never runs on the harness's interpreter or packages.
 - :func:`handed`: the two variables a brick may get, :data:`BASE` and
@@ -20,8 +20,8 @@ place, the names and the start:
 ``SPHarness/scripts/worktree-setup.sh`` starts the worktree brick itself, in the
 environment ``setup_task.py`` gives it from here.
 
-Standard library only, with its siblings ``change_set`` and
-``harness_env``.
+Standard library only, with its siblings ``change_set``, ``harness_env``
+and ``project_settings``.
 """
 
 from __future__ import annotations
@@ -36,6 +36,7 @@ from pathlib import Path
 
 import change_set  # type: ignore[import-not-found]
 import harness_env  # type: ignore[import-not-found]
+import project_settings  # type: ignore[import-not-found]
 
 DIRECTORY = "scripts/project"
 VERIFY = "verify.sh"
@@ -65,12 +66,11 @@ def find(tree: str | Path, name: str) -> Path | None:
 def run(
     brick: Path,
     *args: str,
-    cwd: str | Path,
     tree: str | Path,
     variables: Mapping[str, str] | None = None,
     capture: bool = False,
 ) -> subprocess.CompletedProcess[str]:
-    """``bash <brick> <args>`` from ``cwd``, in :func:`environment` of ``tree`` with ``variables`` added.
+    """``bash <brick> <args>`` from the root of ``tree``, in its :func:`environment` with ``variables`` added.
 
     Its output is shown as it is, or captured (``capture``; undecodable
     bytes replaced). The exit code is the caller's to read: 0 passed, 1
@@ -80,7 +80,7 @@ def run(
     sys.stdout.flush()
     return subprocess.run(
         ["bash", str(brick), *args],
-        cwd=str(cwd),
+        cwd=str(tree),
         env={**environment(tree), **(variables or {})},
         capture_output=capture,
         encoding="utf-8",
@@ -125,14 +125,8 @@ def _is(path: Path, where: Path, inside: bool) -> bool:
     """``path`` is the directory ``where``, or (``inside``) is in it; links followed, another spelling recognized."""
     resolved = path.resolve()
     candidates = (resolved, *resolved.parents) if inside else (resolved,)
-    return any(_same(candidate, where) for candidate in candidates)
-
-
-def _same(path: Path, other: Path) -> bool:
-    try:
-        return os.path.samefile(path, other)
-    except OSError:
-        return path == other.resolve()
+    # The second form is for a place that is not there: an environment not built.
+    return any(project_settings.same_file(each, where) or each == where.resolve() for each in candidates)
 
 
 @contextlib.contextmanager

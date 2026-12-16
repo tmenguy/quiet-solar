@@ -10,7 +10,6 @@
 # SPH_CHANGED_FILES. Exit code: 0 passed, 1 failed, 2 could not run.
 
 set -u
-cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit 2
 
 case "${1:-}" in
     check)         mode=--check ;;
@@ -24,10 +23,5 @@ case "${1:-}" in
 esac
 shift
 
-python=venv/bin/python
-[ -x "$python" ] || python=python
-if ! command -v "$python" >/dev/null; then
-    echo "verify.sh: no Python: neither venv/bin/python nor python on PATH (bash setenv.sh builds venv)" >&2
-    exit 2
-fi
+. "$(dirname "${BASH_SOURCE[0]}")/../brick-python.sh"
 exec "$python" scripts/quality_gate.py "$mode" "$@"

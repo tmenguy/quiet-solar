@@ -217,11 +217,20 @@ def _take_change_set() -> _ChangeSet:
 _RERUN = "rerun: bash scripts/project/verify.sh test"
 
 
-def _failure_code(*modules: str) -> int:
-    """The exit code of a failed run of the tools `modules`: 2 when one is not importable, for nothing was checked;
-    else 1, whatever the tool's own code."""
+def _importable(*modules: str) -> bool:
+    """True when every module of `modules` is importable from `VENV_PYTHON`, the interpreter the tools run under.
+
+    Asked of that interpreter, not of this process: the gate may be started
+    by another Python, whose packages say nothing of the tools'.
+    """
     probe = f"import importlib.util as u, sys; sys.exit(0 if all(u.find_spec(m) for m in {modules!r}) else 1)"
-    if _run([VENV_PYTHON, "-c", probe]).returncode == 0:
+    return _run([VENV_PYTHON, "-c", probe]).returncode == 0
+
+
+def _failure_code(*modules: str) -> int:
+    """The exit code of a failed run of the tools `modules`: 2 when one is not importable, for nothing was tested or
+    checked; else 1, whatever the tool's own code."""
+    if _importable(*modules):
         return 1
     _emit("tools", f"not all importable: {', '.join(modules)} — install requirements_test.txt")
     return 2
@@ -229,27 +238,15 @@ def _failure_code(*modules: str) -> int:
 
 _HAS_XDIST_CACHE: bool | None = None
 
-# The probe runs inside VENV_PYTHON's interpreter so we check the same
-# site-packages pytest will use, not the orchestrator's. Using a triple-quoted
-# `-c` body keeps the cmd line shell-safe (no shell parsing involved — we pass
-# argv directly to subprocess).
-_XDIST_PROBE = "import importlib.util, sys; sys.exit(0 if importlib.util.find_spec('xdist') else 1)"
-
 
 def _has_xdist() -> bool:
-    """Return True when `pytest-xdist` is importable from `VENV_PYTHON`'s site-packages.
-
-    Probes the venv interpreter via subprocess rather than the orchestrator
-    process. The orchestrator may be a different Python (system, pyenv shim,
-    Claude harness runtime, etc.) than the venv that pytest will actually be
-    launched against — an in-process `find_spec` would lie in both directions.
+    """Return True when `pytest-xdist` is importable (`_importable`).
 
     Cached after the first call via `_HAS_XDIST_CACHE` to avoid repeated probes.
     """
     global _HAS_XDIST_CACHE  # noqa: PLW0603 — module-level cache
     if _HAS_XDIST_CACHE is None:
-        result = _run([VENV_PYTHON, "-c", _XDIST_PROBE])
-        _HAS_XDIST_CACHE = result.returncode == 0
+        _HAS_XDIST_CACHE = _importable("xdist")
     return _HAS_XDIST_CACHE
 
 
@@ -936,28 +933,19 @@ _DIFF_COVER_TIMEOUT_SECONDS = 60.0
 
 
 def _impacted_tooling_available() -> bool:
-    """Return True iff `testmon` AND `diff_cover` import from VENV_PYTHON.
-
-    Probes the venv interpreter (same reasoning as `_has_xdist`) so the
-    check reflects the environment pytest / diff-cover actually run in,
-    not the orchestrator's.
-    """
-    probe = (
-        "import importlib.util as u, sys; sys.exit(0 if u.find_spec('testmon') and u.find_spec('diff_cover') else 1)"
-    )
-    return _run([VENV_PYTHON, "-c", probe]).returncode == 0
+    """Return True iff everything `--impacted` runs is importable: testmon, pytest-cov and diff-cover."""
+    return _importable("testmon", "pytest_cov", "diff_cover")
 
 
 def _testmon_available() -> bool:
-    """Return True iff `testmon` imports from VENV_PYTHON.
+    """Return True iff `testmon` is importable.
 
     Narrower probe than `_impacted_tooling_available` (QS-276 review-fix
     S2): `--seed-testmon` only runs `pytest --testmon` — it never invokes
     diff-cover — so the post-merge baseline refresh must not be blocked
     when diff-cover happens to be absent.
     """
-    probe = "import importlib.util as u, sys; sys.exit(0 if u.find_spec('testmon') else 1)"
-    return _run([VENV_PYTHON, "-c", probe]).returncode == 0
+    return _importable("testmon")
 
 
 def _diff_base(handed: str | None) -> str | None:
@@ -1111,10 +1099,15 @@ def _cheap_checks(paths: list[str]) -> list[str]:
     return failed
 
 
-def check(paths: list[str] | None) -> int:
-    """`--check`: the checks `paths` call for, or all of them when `paths` is None; 0, or `_failure_code`.
+# The tool each check needs, by the names of both forms of `--check`; translations needs none.
+_CHECK_TOOLS = {"ruff_format": "ruff", "ruff_lint": "ruff", "lint": "ruff", "mypy": "mypy", "typecheck": "mypy"}
 
-    Without the paths it is the dumb path: every check runs whatever the
+
+def check(paths: list[str] | None) -> int:
+    """`--check`: the checks `paths` call for, or all of them when `paths` is None.
+
+    0 when they pass; 2 when every check that failed lacks its tool; else 1:
+    one of them ran, and failed. Without the paths it is the dumb path: every check runs whatever the
     earlier ones said, each with its whole output.
     """
     if paths is None:
@@ -1123,7 +1116,13 @@ def check(paths: list[str] | None) -> int:
         print(f"FAILED checks: {', '.join(failed)}" if failed else "All checks passed.", flush=True)
     else:
         failed = _cheap_checks(paths)
-    return _failure_code("ruff", "mypy") if failed else 0
+    if not failed:
+        return 0
+    tools = {_CHECK_TOOLS.get(name) for name in failed}
+    needed = sorted(tool for tool in tools if tool is not None)
+    if None in tools or any(_importable(tool) for tool in needed):
+        return 1
+    return _failure_code(*needed)
 
 
 # ---------------------------------------------------------------------------
@@ -1135,7 +1134,14 @@ def check(paths: list[str] | None) -> int:
 # out (it is slow and covers no product line), so a change to any of these,
 # or to a file under `_GATE_SOURCES_PREFIXES`, runs that file outright: the
 # bricks, and the CI workflows, whose use of the gate it checks (QS-580).
-_GATE_SOURCES = frozenset({"scripts/quality_gate.py", "scripts/ci_reconcile_shards.py", "tests/test_quality_gate.py"})
+_GATE_SOURCES = frozenset(
+    {
+        "scripts/quality_gate.py",
+        "scripts/ci_reconcile_shards.py",
+        "scripts/brick-python.sh",
+        "tests/test_quality_gate.py",
+    }
+)
 _GATE_SOURCES_PREFIXES = ("scripts/project/", ".github/workflows/")
 _GATE_TESTS = "tests/test_quality_gate.py"
 _UI_ASSETS_PREFIX = "custom_components/quiet_solar/ui/"
@@ -1637,7 +1643,7 @@ def check_impacted(changes: _ChangeSet) -> int:
     the other. The checks that run no test are `--check`'s.
 
     Exit codes: 0 pass · 1 selected-test or extra-test failure OR
-    diff-coverage <100% · 2 testmon / diff-cover not importable. With no
+    diff-coverage <100% · 2 testmon / pytest-cov / diff-cover not importable. With no
     base to compare with, the selected tests run all the same, and only the
     coverage of the changed lines is skipped, with a warning (QS-616 D10).
 
@@ -1654,7 +1660,7 @@ def check_impacted(changes: _ChangeSet) -> int:
     select-all run skips the retry — its FAIL is already ground truth.
     """
     if not _impacted_tooling_available():
-        _emit("impacted", "pytest-testmon / diff-cover not importable — install requirements_test.txt")
+        _emit("impacted", "pytest-testmon / pytest-cov / diff-cover not importable — install requirements_test.txt")
         return 2
 
     # Reap orphaned `.coverage.*` shards from a killed prior run before the
@@ -2591,6 +2597,9 @@ def main() -> None:
                 parser.error(f"--quick path must be inside the repo: {raw}")
             if resolved.is_relative_to(REPO_ROOT / HARNESS_TESTS):
                 parser.error(f"--quick path is a test of the harness, which runs it itself: {raw}")
+            # A node id is judged by its file. pytest would exit 4, which reads as a failing test.
+            if not (REPO_ROOT / raw.partition("::")[0]).exists():
+                parser.error(f"--quick path does not exist: {raw}")
 
     changes = _take_change_set()
     if args.check:

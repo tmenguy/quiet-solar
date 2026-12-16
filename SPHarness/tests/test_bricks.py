@@ -52,7 +52,7 @@ def test_a_dangling_link_is_found_and_fails(bricks: Any, main: Path) -> None:
     brick.parent.mkdir(parents=True)
     brick.symlink_to(main / "nowhere")
     assert bricks.find(main, bricks.AFTER_MERGE) == brick
-    assert bricks.run(brick, cwd=main, tree=main, capture=True).returncode not in (0, 2)
+    assert bricks.run(brick, tree=main, capture=True).returncode not in (0, 2)
 
 
 # --------------------------------------------------------------------------- #
@@ -60,19 +60,19 @@ def test_a_dangling_link_is_found_and_fails(bricks: Any, main: Path) -> None:
 # --------------------------------------------------------------------------- #
 
 
-def test_a_brick_runs_with_bash_from_the_directory_given(bricks: Any, main: Path, tmp_path: Path) -> None:
+def test_a_brick_runs_with_bash_from_the_root_of_its_tree(bricks: Any, main: Path) -> None:
     """D5: no executable bit, no first line; the arguments as they are."""
     brick = write_brick(main, "verify.sh", 'echo "$PWD|$#|$1|$2"; echo "why" >&2; exit 7')
     assert not os.access(brick, os.X_OK)
-    result = bricks.run(brick, "test", "a b", cwd=tmp_path, tree=main, capture=True)
+    result = bricks.run(brick, "test", "a b", tree=main, capture=True)
     assert (result.returncode, result.stderr) == (7, "why\n")
-    assert result.stdout == f"{tmp_path.resolve()}|2|test|a b\n"
+    assert result.stdout == f"{main.resolve()}|2|test|a b\n"
 
 
 def test_its_output_is_shown_as_it_is(bricks: Any, main: Path, capfd: pytest.CaptureFixture[str]) -> None:
     brick = write_brick(main, "verify.sh", "echo out; echo err >&2")
     print("before")
-    assert bricks.run(brick, cwd=main, tree=main).returncode == 0
+    assert bricks.run(brick, tree=main).returncode == 0
     assert capfd.readouterr() == ("before\nout\n", "err\n")
 
 
@@ -126,8 +126,8 @@ def test_the_variables_reach_the_brick_over_the_inherited_ones(
 ) -> None:
     monkeypatch.setenv(bricks.BASE, "inherited")
     brick = write_brick(main, "verify.sh", 'echo "${SPH_BASE-unset}"')
-    assert bricks.run(brick, cwd=main, tree=main, capture=True).stdout == "unset\n"
-    given = bricks.run(brick, cwd=main, tree=main, variables={bricks.BASE: "abc"}, capture=True)
+    assert bricks.run(brick, tree=main, capture=True).stdout == "unset\n"
+    given = bricks.run(brick, tree=main, variables={bricks.BASE: "abc"}, capture=True)
     assert given.stdout == "abc\n"
 
 

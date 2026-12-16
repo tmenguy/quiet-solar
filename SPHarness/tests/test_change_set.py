@@ -134,41 +134,47 @@ def repo(cs: Any, git_main: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return repo
 
 
+def _changed(cs: Any) -> list[str] | None:
+    """The paths of the pre-commit run's change set."""
+    changes = cs.fetched_changes()
+    return None if changes is None else changes.paths
+
+
 def _has_py(changed: list[str] | None) -> bool:
     assert changed is not None
     return any(p.endswith(".py") for p in changed)
 
 
 def test_doc_only_change_has_no_python(cs: Any, repo: Path) -> None:
-    assert cs.paths(untracked=True) == ["docs/a.md"]
+    assert _changed(cs) == ["docs/a.md"]
 
 
 def test_an_untracked_py_is_listed(cs: Any, repo: Path) -> None:
     (repo / "brand_new.py").write_text("def f():\n    return 1\n")
-    assert _has_py(cs.paths(untracked=True))
+    assert _has_py(_changed(cs))
 
 
 def test_a_staged_only_py_is_listed(cs: Any, repo: Path) -> None:
     (repo / "mod.py").write_text("A = 2\n")
     _git(repo, "add", "mod.py")
-    assert _has_py(cs.paths(untracked=True))
+    assert _has_py(_changed(cs))
 
 
 def test_an_unstaged_only_py_is_listed(cs: Any, repo: Path) -> None:
     (repo / "mod.py").write_text("A = 2\n")
-    assert _has_py(cs.paths(untracked=True))
+    assert _has_py(_changed(cs))
 
 
 def test_a_committed_only_py_is_listed(cs: Any, repo: Path) -> None:
     (repo / "mod.py").write_text("A = 2\n")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "code")
-    assert _has_py(cs.paths(untracked=True))
+    assert _has_py(_changed(cs))
 
 
 def test_a_deleted_py_is_listed(cs: Any, repo: Path) -> None:
     _git(repo, "rm", "-q", "mod.py")
-    assert _has_py(cs.paths(untracked=True))
+    assert _has_py(_changed(cs))
 
 
 def test_a_py_matching_the_bases_content_is_listed(cs: Any, repo: Path) -> None:
@@ -184,7 +190,7 @@ def test_a_py_matching_the_bases_content_is_listed(cs: Any, repo: Path) -> None:
     _git(repo, "checkout", "-q", "feature")
     assert "mod.py" not in _git(repo, "diff", "--name-only", SAMPLE_BASE)
     assert "mod.py" in _git(repo, "diff", "--name-only", f"{SAMPLE_BASE}...HEAD")
-    assert _has_py(cs.paths(untracked=True))
+    assert _has_py(_changed(cs))
 
 
 def test_a_branch_behind_the_base_keeps_its_own_change_set(cs: Any, repo: Path) -> None:
@@ -197,7 +203,7 @@ def test_a_branch_behind_the_base_keeps_its_own_change_set(cs: Any, repo: Path) 
     _git(repo, "commit", "-qm", "the base advances")
     _git(repo, "checkout", "-q", "feature")
     assert "other.py" in _git(repo, "diff", "--name-only", SAMPLE_BASE)
-    assert cs.paths(untracked=True) == ["docs/a.md"]
+    assert _changed(cs) == ["docs/a.md"]
 
 
 NON_ASCII_PY = "tests/test_données.py"
@@ -209,7 +215,7 @@ def test_a_non_ascii_tracked_py_is_listed_unquoted(cs: Any, repo: Path) -> None:
     (repo / NON_ASCII_PY).write_text("def f():\n    return 1\n")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "non-ascii py")
-    changed = cs.paths(untracked=True)
+    changed = _changed(cs)
     assert changed is not None
     assert NON_ASCII_PY in changed, changed
     assert not any(p.startswith('"') for p in changed)
@@ -218,7 +224,7 @@ def test_a_non_ascii_tracked_py_is_listed_unquoted(cs: Any, repo: Path) -> None:
 def test_a_non_ascii_untracked_py_is_listed_unquoted(cs: Any, repo: Path) -> None:
     (repo / "tests").mkdir()
     (repo / NON_ASCII_PY).write_text("def f():\n    return 1\n")
-    changed = cs.paths(untracked=True)
+    changed = _changed(cs)
     assert changed is not None and NON_ASCII_PY in changed
 
 
@@ -233,7 +239,7 @@ def test_a_path_with_a_newline_is_listed(cs: Any, repo: Path) -> None:
     weird = "tests/we\nird.py"
     (repo / "tests").mkdir()
     (repo / weird).write_text("y = 1\n")
-    changed = cs.paths(untracked=True)
+    changed = _changed(cs)
     assert changed is not None and weird in changed
 
 
@@ -244,7 +250,7 @@ def test_a_py_restored_in_the_working_tree_is_listed(cs: Any, repo: Path) -> Non
     _git(repo, "commit", "-qm", "add a function")
     (repo / "mod.py").write_text("A = 1\n")
     assert "mod.py" not in _git(repo, "diff", "--name-only", SAMPLE_BASE)
-    assert _has_py(cs.paths(untracked=True))
+    assert _has_py(_changed(cs))
 
 
 def test_a_staged_py_restored_in_the_working_tree_is_listed(cs: Any, repo: Path) -> None:
@@ -256,21 +262,21 @@ def test_a_staged_py_restored_in_the_working_tree_is_listed(cs: Any, repo: Path)
     assert "mod.py" not in _git(repo, "diff", "--name-only", mb)
     assert "mod.py" not in _git(repo, "diff", "--name-only", mb, "HEAD")
     assert "mod.py" in _git(repo, "diff", "--cached", "--name-only", mb)
-    changed = cs.paths(untracked=True)
+    changed = _changed(cs)
     assert changed is not None and "mod.py" in changed
 
 
-def test_untracked_files_are_listed_only_on_request(cs: Any, repo: Path) -> None:
+def test_untracked_files_are_the_pre_commit_runs_only(cs: Any, repo: Path) -> None:
     (repo / "scratch.py").write_text("X = 1\n")
     (repo / "mod.py").write_text("A = 2\n")
-    assert cs.paths(untracked=False) == ["docs/a.md", "mod.py"]
-    assert cs.paths(untracked=True) == ["docs/a.md", "mod.py", "scratch.py"]
+    assert cs.paths() == ["docs/a.md", "mod.py"]
+    assert _changed(cs) == ["docs/a.md", "mod.py", "scratch.py"]
 
 
 def test_the_committed_range_is_unioned_not_substituted(cs: Any, repo: Path) -> None:
     (repo / "unstaged.py").write_text("Z = 1\n")
     _git(repo, "add", "unstaged.py")
-    changed = cs.paths(untracked=True)
+    changed = _changed(cs)
     assert changed is not None and "unstaged.py" in changed
 
 
@@ -278,7 +284,7 @@ def test_origin_base_is_preferred_over_the_local_base(cs: Any, repo: Path) -> No
     head = _git(repo, "rev-parse", SAMPLE_BASE).strip()
     _git(repo, "update-ref", f"refs/remotes/origin/{SAMPLE_BASE}", head)
     with patch.object(cs, "run", wraps=cs.run) as spy:
-        cs.paths(untracked=True)
+        _changed(cs)
     verified = [c.args[0][3] for c in spy.call_args_list if c.args[0][:3] == ["git", "rev-parse", "--verify"]]
     assert verified == [f"origin/{SAMPLE_BASE}"]
 
@@ -305,7 +311,7 @@ def test_any_git_failure_fails_closed(cs: Any, failing: tuple[str, ...], monkeyp
         return _cp(0, stdout="")
 
     with patch.object(cs, "run", side_effect=fake):
-        assert cs.paths(untracked=True) is None
+        assert _changed(cs) is None
 
 
 @pytest.mark.parametrize("rung", ["committed", "index"])
@@ -320,7 +326,7 @@ def test_each_diff_rung_fails_closed_on_its_own(cs: Any, rung: str, monkeypatch:
         return _cp(0, stdout="")
 
     with patch.object(cs, "run", side_effect=fake):
-        assert cs.paths(untracked=True) is None
+        assert _changed(cs) is None
 
 
 def test_every_listing_is_nul_delimited_and_without_renames(cs: Any, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -334,7 +340,7 @@ def test_every_listing_is_nul_delimited_and_without_renames(cs: Any, monkeypatch
         return _cp(0, stdout="")
 
     with patch.object(cs, "run", side_effect=fake):
-        cs.paths(untracked=True)
+        _changed(cs)
     listing = [c for c in seen if c[:2] in (["git", "diff"], ["git", "ls-files"])]
     assert len(listing) == 4 and all("-z" in cmd for cmd in listing)
     diffs = [c for c in seen if c[:2] == ["git", "diff"]]
@@ -348,7 +354,7 @@ def test_a_staged_rename_lists_the_source_path(cs: Any, repo: Path) -> None:
     _git(repo, "mv", "mod.py", "moved/mod.py")
     staged = _git(repo, "-c", "diff.renames=true", "diff", "--name-only", "--cached", SAMPLE_BASE)
     assert "mod.py" not in staged.splitlines()
-    changed = cs.paths(untracked=True)
+    changed = _changed(cs)
     assert changed is not None and {"mod.py", "moved/mod.py"} <= set(changed)
 
 
@@ -358,14 +364,14 @@ def test_a_committed_rename_lists_the_source_path(cs: Any, repo: Path) -> None:
     _git(repo, "commit", "-qm", "move")
     committed = _git(repo, "-c", "diff.renames=true", "diff", "--name-only", f"{SAMPLE_BASE}...HEAD")
     assert "mod.py" not in committed.splitlines()
-    changed = cs.paths(untracked=True)
+    changed = _changed(cs)
     assert changed is not None and "mod.py" in changed
 
 
 def test_an_empty_merge_base_fails_closed(cs: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cs, "gate_base", lambda: SAMPLE_BASE)
     with patch.object(cs, "run", return_value=_cp(0, stdout="")):
-        assert cs.paths(untracked=True) is None
+        assert _changed(cs) is None
 
 
 def test_the_change_set_is_scoped_to_the_base(cs: Any, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -381,7 +387,7 @@ def test_the_change_set_is_scoped_to_the_base(cs: Any, monkeypatch: pytest.Monke
         return _cp(0, stdout="a.py\0")
 
     with patch.object(cs, "run", side_effect=fake):
-        assert cs.paths(untracked=False) == ["a.py"]
+        assert cs.paths() == ["a.py"]
     assert ["git", "merge-base", "origin/integration", "HEAD"] in seen
 
 
@@ -977,6 +983,25 @@ class TestFetchTtl:
             cs.fetched_base()
         assert TestFetchedBase._fetch_calls(mock_run) == []
         assert "fetch skipped" in capsys.readouterr().err
+
+    @pytest.mark.parametrize(
+        ("url", "recorded"),
+        [
+            ("git@host:o/repo.git", "host:o/repo"),
+            ("ssh://git@host/o/repo.git", "ssh://host/o/repo"),
+            ("https://user:secret@host/o/repo.git", "https://host/o/repo"),
+            ("/srv/a@b/repo.git", "/srv/a@b/repo"),
+        ],
+    )
+    def test_the_user_of_the_url_does_not_break_the_match(
+        self, cs: Any, tmp_path: Path, url: str, recorded: str
+    ) -> None:
+        """Git drops it too when it writes FETCH_HEAD (QS-616 review F-004), seen with a real fetch of the three
+        forms."""
+        marker = self._marker(tmp_path, age_seconds=30, content=f"beef\t\tbranch 'trunk' of {recorded}\n")
+        with patch.object(cs, "run", side_effect=self._router(marker, remote_url=(0, f"{url}\n"))) as mock_run:
+            cs.fetched_base()
+        assert TestFetchedBase._fetch_calls(mock_run) == []
 
     def test_unresolvable_origin_url_still_fetches(self, cs: Any, tmp_path: Path) -> None:
         """No `origin` remote at all (or any probe failure) → unknown → fetch."""

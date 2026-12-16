@@ -139,7 +139,7 @@ def test_the_release_step_bumps_the_version_and_nothing_else(tmp_path: Path) -> 
 
 def test_the_release_brick_starts_the_step_in_its_checkout(tmp_path: Path) -> None:
     """The brick goes to the root of the checkout it is in, whatever the directory it is started from."""
-    for source in (RELEASE_BRICK, RELEASE_STEP):
+    for source in (RELEASE_BRICK, RELEASE_STEP, PROJECT_ROOT / "scripts" / "brick-python.sh"):
         copy = tmp_path / source.relative_to(PROJECT_ROOT)
         copy.parent.mkdir(parents=True, exist_ok=True)
         copy.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
