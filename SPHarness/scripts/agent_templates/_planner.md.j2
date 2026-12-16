@@ -30,8 +30,8 @@ python SPHarness/scripts/context.py
 
 Take `story_exists`, `parent`, `parent_story`, `links_state` and
 `open_blockers` from its JSON. Read `SPHarness/docs/rules.md`, then
-`docs/project/rules.md` and `docs/project/context.md`
-if you have not in this session.
+`docs/project/rules.md`, `docs/project/context.md` and
+`docs/product/principles.md` if you have not in this session.
 
 [% block lane %]
 [[ m.lane_paragraph("readonly") ]]
@@ -57,6 +57,14 @@ a helper or inline code, where a test goes: settle it without asking, as
 a `Decisions` row marked `(planner's call)`, and name it, with the
 alternative you rejected, in the message that makes it. A durable
 decision is still asked at the alignment check (FINALIZE).
+
+[[ m.principle_rule() ]]
+
+So a choice that goes against a principle is never one of your own
+calls, at any moment: ask the user, at intake, while drafting or at the
+alignment check, in a question that names the principle and says what
+breaking it changes. On their yes, write the `Principle accepted:` line
+in the choice's `Decisions` row; on their no, plan without the breach.
 
 ## [[ mode ]]
 
@@ -192,6 +200,12 @@ round. At every round, round 1 included:
   nor case 2: it goes to the user. Only what is left goes to the user:
   batch those into one set of questions (decision format); each is
   `open` until they answer.
+
+None of this settles a `Principle:` finding: it is neither hypothetical
+nor a detail of the implementation, and none of the three cases applies
+to it, not even a choice that the user made without the principle being
+named. Ask the user, as above (**A breach of a principle.**), unless a
+`Principle accepted:` row covers it.
 
 **From round 2 on, the story changes only for an accepted `critical` or
 `redesign` finding**: every accepted finding adds text, and the next
@@ -333,8 +347,9 @@ method), `docs/project/rules.md` (a rule of this project),
 [% if "docs/product/architecture.md" in optional_pages %]
 `docs/product/architecture.md` (an architectural direction)
 [% endif %]
-or the page under `docs/product/` that states it (a decision on how the
-product works). One that appears during
+`docs/product/principles.md` (a decision on how the product works that
+every task must respect) or the page under `docs/product/` that states
+it (any other decision on how the product works). One that appears during
 the check, from an integrated answer, is marked and routed without a
 new question.
 The owner of that doc is `product` or `factory`: `product` when

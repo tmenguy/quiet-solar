@@ -122,7 +122,11 @@ def test_a_release_ships_nothing_else(targets, path: str) -> None:
 def test_the_places_of_the_docs(targets) -> None:
     """QS-617: the project's pages have fixed places; the required and the optional ones."""
     assert (targets.CODE_DOCS_ROOT, targets.PROJECT_DOCS_ROOT) == ("docs/product/", "docs/project/")
-    assert targets.REQUIRED_PAGES == ("docs/project/context.md", "docs/project/rules.md")
+    assert targets.REQUIRED_PAGES == (
+        "docs/project/context.md",
+        "docs/project/rules.md",
+        "docs/product/principles.md",
+    )
     assert targets.OPTIONAL_PAGES == (
         "docs/product/index.md",
         "docs/product/architecture.md",

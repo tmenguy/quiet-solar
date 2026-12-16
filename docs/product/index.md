@@ -15,6 +15,11 @@ topic; pull the file, get the answer, move on. Drift between docs and code is ca
 `SPHarness/scripts/check_doc_drift.py` (see "Maintenance contract" at the
 bottom).
 
+Start with [principles.md](principles.md): the few decisions that every
+task respects, and that only the maintainer changes. The pages of
+[principles/](principles/) are design pages: they say how the code serves
+the principles.
+
 For broader architectural context (decisions, validation tables, CI
 strategy), see [architecture.md](architecture.md).
 For the workflow itself, see
@@ -97,6 +102,7 @@ docs covering it before you write the change.
 
 In this directory:
 
+- [principles.md](principles.md) — what every task respects.
 - [glossary.md](glossary.md) — ~40 domain terms.
 - [architecture.md](architecture.md) — the
   decisions log + validation tables + CI strategy (everything not

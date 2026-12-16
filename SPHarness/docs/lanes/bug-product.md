@@ -32,7 +32,9 @@ runs it as an `sph-finish-task` sub-agent. A bug never splits.
 The diagnose prompt holds the whole protocol; it does not read this
 file. Its review is one round of `sph-diag-root-cause-skeptic` and
 `sph-diag-fix-minimalist`; `sph-plan-delta-auditor` alone checks the
-correction, and joins a round the user asks for after it.
+correction, and joins a round the user asks for after it. The
+fix-minimalist answers for the project's principles
+([adversarial-review.md](../adversarial-review.md) "The principles").
 
 ---
 
@@ -76,8 +78,10 @@ roster (`--bug-product` / `--no-bug-product` override it):
 The fix is at the diagnosed scope, so a pre-existing bug (the
 correctness hunter) and an altitude finding (the fit auditor) are asked
 as "follow-up" / "skip" only: neither is fixed in the bug's PR. A
-finding on the fix's own code — a duplicate, a simplification, an
-efficiency finding — is fixed by default, as in every lane.
+breach of a principle is asked as in every lane: "fix" or "keep it: the
+principle is knowingly broken here". A finding on the fix's own code — a
+duplicate, a simplification, an efficiency finding — is fixed by default,
+as in every lane.
 
 `sph-review-acceptance-auditor` does not run:
 for a bug, acceptance is the red test, which `sph-review-regression-proof`

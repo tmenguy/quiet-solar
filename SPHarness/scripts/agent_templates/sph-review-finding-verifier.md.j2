@@ -32,7 +32,10 @@ verbatim, labelled with the reviewer's agent name. Read every file of
 the folder, but `deleted.patch`:
 
 Read `docs/project/context.md` too: what the product is, and
-the hooks its framework calls (the `Leftover:` row below).
+the hooks its framework calls (the `Leftover:` row below), and
+`docs/product/principles.md`, the principles of the project.
+
+[[ m.principle_rule() ]]
 
 - `round.json` — the round: its `mode` (`full`, `delta` or `check`), its
   `head` and the path of the `story`. Read the story: its `Contracts`,
@@ -98,6 +101,15 @@ the worktree.
      `PLAUSIBLE` is for the rare case reading cannot settle.
      `reproduces_when` is `null` when there is no runtime scenario;
      `evidence` is the `file:line` you read.
+   - a breach of a principle — a `title` that starts with `Principle:`,
+     after an optional `[discuss] ` — always gets a verdict, whatever its
+     severity and whoever reports it. Judge it on its `Rule:` line.
+     `CONFIRMED`: the page states the principle and the changed line
+     breaks it. `REFUTED`: the page does not say that, the line does not
+     break it, or a `Principle accepted:` row covers it — never because
+     the story plans it. `reproduces_when` is `null` when there is no
+     runtime scenario. When the PR changes the page, `diff.patch` and the
+     finding's quote show the old sentence.
 3. **Grade.** [[ m.finding_rule() | indent(3) ]]
 
    `graded` is the finding's final severity — yours, not the
@@ -109,8 +121,8 @@ the worktree.
 
    A harmless finding is `nice-to-have` whatever the reviewer reported:
    check that case before the `should-fix` row — except for a
-   `CONFIRMED` finding of `sph-review-fit-auditor`, to which it does not
-   apply. On agent text
+   `CONFIRMED` finding of `sph-review-fit-auditor` and a breach of a
+   principle, to which it does not apply. On agent text
    (templates, docs, the story) a concrete scenario is an agent
    following the text as written and doing something wrong in normal
    use — "the text does not say what happens when…" is no concrete
@@ -122,9 +134,9 @@ the worktree.
    `sph-review-acceptance-auditor`, `sph-review-regression-proof` and
    `sph-review-fit-auditor`, whose findings are about the story or the
    PR, or about a written rule or the existing code, not a runtime
-   input.
+   input, and except for a breach of a principle, whoever reports it.
 
-   Three more rules:
+   Four more rules:
    - a finding of `sph-review-fit-auditor` with the verdict `CONFIRMED`
      is `should-fix`, with or without a runtime scenario. It is
      `must-fix` only by the `must-fix` row, which still comes first;
@@ -134,7 +146,15 @@ the worktree.
    - a pre-existing bug — a `title` that starts with `Pre-existing:`,
      after an optional `[discuss] ` — is at most `should-fix`, and `needs_user: true` unless its verdict
      is `REFUTED`: it is outside what the story delivers, so the user
-     decides whether it is fixed here or left for a follow-up.
+     decides whether it is fixed here or left for a follow-up;
+   - a breach of a principle is always a question, and none of the three
+     rules above applies to it. `CONFIRMED`, it is `must-fix` with
+     `needs_user: true`; `PLAUSIBLE`, it is `should-fix` with
+     `needs_user: true` and `grave_if_true: true`. It is never
+     `settled`: only the user accepts one. Its `note` names the principle,
+     what breaks it and the two options: the fix, or keeping the breach,
+     which the ledger then records — no row is added to the story. `add`
+     refuses any other answer.
 
    A hypothetical finding — one whose scenario no real use reaches —
    gets `reproduces_when: null`, is graded `nice-to-have`, is not
@@ -142,7 +162,8 @@ the worktree.
    `grave_if_true`, and its `note` starts with `Hypothetical:`. A finding
    of `sph-review-fit-auditor`, `sph-review-acceptance-auditor` or
    `sph-review-regression-proof` keeps its own rules: the step-2 table of
-   fit-auditor evidence lines and the fit-auditor rules above.
+   fit-auditor evidence lines and the fit-auditor rules above. So does a
+   breach of a principle: it is never hypothetical.
 
    A `PLAUSIBLE` finding cannot be `must-fix`, because you could not
    prove it. When it would be `must-fix` if it were true, set
@@ -219,6 +240,10 @@ the worktree.
      is `DUPLICATE` (region unchanged) or `NEW` (changed);
    - a `REFUTED` finding relates only `NEW` or `DUPLICATE`: refuting a
      claim cannot reopen or flip a ledger finding;
+   - a breach of a principle relates only to a ledger finding about the
+     same breach, its title starting with `Principle:` too; else `NEW`.
+     Unless you refute it again, it is `NEW` too when that finding was
+     rejected by `verifier` or `default-skip` and never by the user;
    - several matches → the most recent non-`superseded` F-x.
 6. **Dropped findings.** Compare each reviewer's raw output with the
    consolidated findings, and list in `dropped` every reviewer finding

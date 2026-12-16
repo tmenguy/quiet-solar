@@ -10,11 +10,12 @@ last_verified: 2026-05-19
 ## TL;DR
 
 The sun comes up; PV production exceeds the home's baseload. Quiet-
-solar's optimisation hierarchy says **maximise free solar self-
-consumption first** — so the surplus goes to controllable loads
-(battery charge, pool pump, car charging) in priority order, before
-any kWh is exported to the grid at unfavourable rates. This is the
-day-to-day "where does the surplus go?" use case.
+solar's optimisation hierarchy says **people's needs first, then
+autonomy over the whole forecast, then cost at equal autonomy** — so
+the surplus goes to controllable loads (battery charge, pool pump, car
+charging) in priority order, before any kWh is exported to the grid at
+unfavourable rates. This is the day-to-day "where does the surplus go?"
+use case.
 
 ## When you need this use case
 

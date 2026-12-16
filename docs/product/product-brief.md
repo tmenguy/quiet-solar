@@ -55,9 +55,12 @@ them addressably without reading the whole product brief. Summary:
 
 ## Optimization Hierarchy
 
-1. **Maximize free solar self-consumption** — solar is always free; use it for as much consumption as possible.
-2. **Minimize grid energy cost** — for remaining needs, schedule grid consumption at cheapest tariff windows.
-3. **Maintain comfort and reliability** — honor all commitments to household members.
+The order of the first two of [Quiet Solar's principles](principles.md),
+which every task respects:
+
+1. **People's needs first** — honor every commitment to household members, with no more energy than it takes.
+2. **Then autonomy, over the whole forecast** — between two plans that serve the needs, take the one that buys the least from the grid over the time ahead.
+3. **Then cost, at equal autonomy** — buy what is still needed in the cheapest tariff windows.
 
 ## Success Metrics
 

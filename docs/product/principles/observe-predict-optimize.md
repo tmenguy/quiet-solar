@@ -41,8 +41,8 @@ nature — the system must work even when predictions are wrong.
 
 **Optimize**: the `PeriodSolver` consumes observations + predictions
 + constraints and produces a command timeline. The strict hierarchy
-(solar self-consumption → grid cost → comfort commitments) governs
-every trade-off.
+(people's needs → autonomy over the whole forecast → cost at equal
+autonomy) governs every trade-off.
 
 Rules-based systems work only when reality is predictable. Home
 energy is not. The constraint-based solver is the **correct

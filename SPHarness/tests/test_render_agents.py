@@ -396,8 +396,13 @@ def test_render_deterministic(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     "missing",
-    [["docs/project/context.md"], ["docs/project/rules.md"], ["docs/project/context.md", "docs/project/rules.md"]],
-    ids=["context", "rules", "both"],
+    [
+        ["docs/project/context.md"],
+        ["docs/project/rules.md"],
+        ["docs/product/principles.md"],
+        ["docs/project/context.md", "docs/project/rules.md", "docs/product/principles.md"],
+    ],
+    ids=["context", "rules", "principles", "all"],
 )
 @pytest.mark.parametrize("directory", [False, True], ids=["absent", "a-directory"])
 def test_a_missing_required_page_stops_the_render(tmp_path: Path, missing: list[str], directory: bool) -> None:
@@ -859,6 +864,41 @@ _EVERY_LANE_LABELS = [
     *([f"target:{target}"] for target in targets.TARGETS),
     [],
 ]
+
+
+# The agents that settle, report or judge a breach of a principle, in every lane; ``principles_readers`` adds the
+# reviewer of a factory plan.
+_PRINCIPLES_READERS = {
+    "sph-create-plan",
+    "sph-diagnose-task",
+    "sph-implement-task",
+    "sph-implement-setup-task",
+    "sph-plan-dev-proxy",
+    "sph-diag-fix-minimalist",
+    "sph-review-fit-auditor",
+    "sph-review-correctness-hunter",
+    "sph-review-finding-verifier",
+}
+
+
+def principles_readers(labels: list[str] | None) -> set[str]:
+    """The agents that read the principles with these labels; ``None`` is a render with no task bound."""
+    factory = labels is not None and "target:factory" in labels
+    return _PRINCIPLES_READERS | ({"sph-plan-concrete-planner"} if factory else set())
+
+
+@pytest.mark.parametrize("labels", [None, *_EVERY_LANE_LABELS], ids=str)
+def test_the_agents_that_read_the_principles(tmp_path: Path, labels: list[str] | None) -> None:
+    """QS-619 AC-3: in every lane and unbound, those that settle, report or judge a breach, and no other; the factory's
+    implementer reads the project's context too."""
+    agents = _render_real(tmp_path, bound=labels is not None, labels=labels) / ".claude" / "agents"
+    texts = {path.stem: path.read_text(encoding="utf-8") for path in agents.glob("*.md")}
+    assert {stem for stem, text in texts.items() if "docs/product/principles.md" in text} == principles_readers(labels)
+    implementer = " ".join(texts["sph-implement-setup-task"].split())
+    assert (
+        "Read `SPHarness/docs/rules.md`, `docs/project/rules.md`, `docs/project/context.md` and "
+        "`docs/product/principles.md`"
+    ) in implementer
 
 
 @pytest.mark.parametrize("labels", _EVERY_LANE_LABELS, ids=lambda labels: "+".join(labels) or "no-labels")

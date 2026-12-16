@@ -70,6 +70,10 @@ echo "$1" >VERSION
 SAMPLE_PAGES = {
     "docs/project/context.md": "# The sample\n\nWhat it is.\n",
     "docs/project/rules.md": "# The sample's rules\n",
+    "docs/product/principles.md": (
+        "# The sample's principles\n\nWhat every task respects.\n\n"
+        "1. **The sample writes only in its own directory.** Everything it keeps is under the directory it is started in.\n"
+    ),
 }
 
 SAMPLE_IDENTITY = ("Sample Author", "author@example.invalid")

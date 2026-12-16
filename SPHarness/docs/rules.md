@@ -36,6 +36,7 @@ each rule, under the same heading, is in
   |---|---|---|
   | `docs/project/context.md` | required | what the project is, and its code rules |
   | `docs/project/rules.md` | required | the project's part of the method's rules |
+  | `docs/product/principles.md` | required | the principles of the project: the few decisions that every task respects |
   | `docs/project/quality-gate.md` | optional | the project's gate |
   | `docs/product/index.md` | optional | the docs of the product's code, by source file |
   | `docs/product/architecture.md` | optional | the architectural decisions |
@@ -44,6 +45,20 @@ each rule, under the same heading, is in
   setup of a task, with an error that names it. A missing optional page
   is never named to an agent. The project organizes the rest of the two
   directories as it wants.
+- The principles are the numbered list of `docs/product/principles.md`,
+  each opening with its title in bold. Going against one is the user's
+  decision, never an agent's: an agent that sees it stops and asks, in a
+  question that names the principle. The user's yes is one line in a row
+  of the story's `Decisions`, `Principle accepted: <the principle's
+  title>`; a breach that a reviewer of the code found is recorded in the
+  review ledger instead. Nothing else allows a breach, a decision or a
+  contract of the story included. Removing, weakening or reordering a
+  principle is a breach of it; adding one is not. One reviewer answers
+  for the principles in each review, and the others do not report on
+  them ([adversarial-review.md](adversarial-review.md), "The
+  principles"). A decision on how the product works goes to that page
+  only when every task must respect it, else to the page under
+  `docs/product/` that describes its subject.
 - A task is GitHub issue `#<N>`, branch `<prefix>_<N>`, worktree
   `<prefix>_<N>/` in the worktrees directory of the project settings —
   `<repo>-worktrees/` as shipped
