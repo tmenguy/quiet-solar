@@ -1,0 +1,378 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "1f742c8187adb9d79a6ec4b585d833fa954a3327",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/adversarial-review.md:11",
+      "title": "The review page's opening still says the plan review runs on demand (AC-9)",
+      "note": "AC-9 is not met: the opening of the review page says the plan review runs on demand, and contradicts 'The automatic steps' further down the same page. Say that it starts by itself once the story is stable, or on the user's 'review'.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/adversarial-review.md:11",
+      "reproduces_when": "an agent or the maintainer reads the first bullet of the page to know when a plan review runs: it says 'on demand', while the same page (line 125) and the rendered planners start it without being asked",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": ".claude/commands/sph-finish-task.md:16-18",
+      "title": "/sph-finish-task prints raw JSON when the finish does not end done",
+      "note": "The page's own opening promises 'it prints the question with the command for each answer, and stops', but the user now gets raw JSON. Nothing is lost, so should-fix. Choice: keep the one-shot behaviour the page describes, readable: `question` -> print the question with the command of each answer; `error` -> print `message`; `blocked` -> print the explanation and `message`; then stop. Alternative set aside: ask the question with the question tool and spawn the sub-agent again with the chosen `run`, as the implement session does.",
+      "verdict": "CONFIRMED",
+      "evidence": ".claude/commands/sph-finish-task.md:17",
+      "reproduces_when": "the user types /sph-finish-task and finish_task.py answers `question` (local work in the worktree, a PR closed unmerged, CI pending over 30 minutes) or `error`: the sub-agent's answer is the bare JSON block (sph-finish-task.md.j2:38-41), printed as it is",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/agent_templates/_macros.md.j2:97-98",
+      "title": "[discuss] A message the user sends while the finish runs is lost when the session closes itself",
+      "note": "Decision: what happens to a message you send to the session while its finish is running? The prompt closes the session unconditionally, as the story's Contracts say (`close_session` not null -> run it, no question), so the message can go unanswered or its answer unseen. Options: (1) the session stays open when you wrote to it since your yes to the finish, answers you, and is removed by the next sweep: this changes the `done` case in Contracts, here and in /sph-finish-task; (2) keep closing, and write the accepted loss in the story's Risks.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/_macros.md.j2:97",
+      "reproduces_when": "after 'Finish it', while the sub-agent waits for CI, the user sends a question, a request or 'keep this session open' to the implement session; the finish then ends `done` and clean, and the prompt says to run `close_session` without asking",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Stay open: when the user wrote to the session while the finish ran, it answers and stays open (the next sweep removes it); otherwise it closes itself."
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/agent_templates/_planner.md.j2:111-117",
+      "title": "Automatic step 1 also holds inside FINALIZE, against the advisory question",
+      "note": "Raised: the two instructions conflict in a case the story handles. D11 (the decision to keep the two advisory questions) says they are met when the user says 'finalize' early; a planner that follows step 1 starts a review the user should be able to decline. Choice: step 1 applies only in the discussion mode (DISCUSS / DIAGNOSE), in the prompt and in the story's Contracts. Alternative set aside: always review, even after an early 'finalize', which would remove the question D11 keeps.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/_planner.md.j2:113",
+      "reproduces_when": "the user says 'finalize' before any round and answers the alignment check: the story is stable, no question is waiting and no round has run, so step 1 says to start REVIEW without asking, while line 378 says to ask 'run a review before shipping? (yes / ship anyway)'",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/agent_templates/_planner.md.j2:118-125",
+      "title": "[discuss] A round asked for after the alignment check that changes nothing: zero questions, or one",
+      "note": "The text already decides: after such a round the planner goes back to FINALIZE where it stopped and asks only about what the round changed, so nothing changed means no question. The user has already answered the alignment check, as D2 (nothing is committed before the user has answered) requires.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/agent_templates/_planner.md.j2:114-117",
+      "title": "[discuss] A diagnosis heading for 'superseded' or 'no defect' is reviewed automatically before its exit is confirmed",
+      "note": "The prompt follows the story's Contracts, which apply step 1 to both planners once the diagnosis holds together; the old question also recommended `Review` there. The only cost is one round of two reviewers, the root-cause skeptic being useful on a 'no defect' conclusion, and the user still confirms the exit afterwards.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/finish_task.py:584",
+      "title": "Hypothetical: a nested claude's /sph-finish-task closes its parent session",
+      "note": "Hypothetical: it needs a `claude` started by hand from the shell of a pipeline session, and the finish typed there; no real use of the pipeline does that.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_finish_task.py:1272",
+      "title": "_archived_session is another hand-written copy of the notice builder",
+      "note": "Duplicates: SPHarness/tests/launchers/test_sweep.py:265, `_write_notice(main, **changes)`, builds the same seven-key notice and appends it to the sessions directory of `main`. `_archived_session` (SPHarness/tests/test_finish_task.py:1284-1293) can call it from a shared test module with the issue, id, title, short name and worktree passed in, and keep only its own part: the worktree and the record of task 43. The same dict is also written out in SPHarness/tests/test_sweep_sessions.py:91.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/launchers/test_sweep.py:265",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/agents/test_prompts_match_code_project.py:56",
+      "title": "_one_line collapses whitespace by hand instead of using collapsed()",
+      "note": "Duplicates: SPHarness/tests/agents/_rendered.py:63, `collapsed(text)`, puts a prompt's text on single spaces for these same tests, and the module already imports `agents_dir` and `section` from that file. Use it in place of `_one_line`'s body and of the two `\" \".join(section(...).split())` at lines 100 and 104 of SPHarness/tests/agents/test_prompts_match_code_project.py.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/agents/_rendered.py:63",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_finish_task.py:1297",
+      "title": "The merge case of test_a_clean_finish_closes_its_session repeats an existing test",
+      "note": "Duplicates: SPHarness/tests/test_finish_task.py:1026, `test_the_own_session_is_left_to_close_itself`, runs the same merge from the same recorded session and asserts the same `done` and `claude rm bbbb2222`. Keep one test: parametrize the existing one on merge and abandon, and add the 'stays listed' assertion to it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_finish_task.py:1026",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}
