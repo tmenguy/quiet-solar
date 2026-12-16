@@ -46,9 +46,11 @@ for each agent (its `model` replaces the context's override). A
 | `project_prefix` | the project's prefix (`project_prefix` of `.sph/settings.json`, `AB` in these examples): the name of the pipeline, and of heredoc markers (`[[ project_prefix ]]_LEDGER`) |
 | `branch_form`, `ref_form` | the placeholders `<prefix>_<N>` and `<prefix>-<N>` built from the project's prefix (`AB_<N>`, `AB-<N>` in these examples), for prose about any task |
 | `parent_story_form` | `docs/stories/<prefix>-<parent>.story.md`, from the project's prefix |
-| `base_branch` | the task's base branch (QS-540): the bound task's `base:<branch>` label, else the project's setting `base_branch` (`main` here); the setting when the render is unbound or the labels could not be read. A template never writes `main` itself ([settings.md](settings.md)) |
+| `base_branch` | the task's base branch (QS-540): the bound task's `base:<branch>` label, else the project's setting `base_branch`; the setting when the render is unbound or the labels could not be read. A template never writes `main` itself ([settings.md](settings.md)) |
 | `base_ref` | `origin/<base_branch>`, for the diffs and the reads of the base |
-| `product_paths` | the product's path prefixes, each ending in `/` (QS-581): the list `_PRODUCT_PREFIXES` of `SPHarness/scripts/targets.py`, in its order, read at the render. The product implement agent's edit scope and `git add` line are built from it |
+| `product_paths` | the product's paths (QS-581, QS-620), files included: `shipped` of the setting `paths` ([settings.md](settings.md)) of the worktree, `docs/product/`, then its `product`, as written. The product implement agent's edit scope |
+| `factory_paths` | the factory's paths: the harness's own places (`FACTORY_PLACES` of `SPHarness/scripts/targets.py`), then `factory` of the setting. With `docs/`, the factory implement agent's edit scope |
+| `product_staged`, `factory_staged` | the paths of `product_paths` and of `factory_paths` that exist in the worktree at the render: the implement agents' `git add` lines, since git stages nothing when one path it is given is missing |
 | `optional_pages` | the optional pages of the project that exist in the worktree (QS-617): the paths of `OPTIONAL_PAGES` of `SPHarness/scripts/targets.py` that are files, in its order. A template names one only under a test on it, `[% if "docs/product/index.md" in optional_pages %]`; the required pages need none, a render stops without them |
 | `model` | per agent, the model id the policy resolves (or the caller's override) |
 | `effort` | per agent, the thinking effort of its model class, or `None` |
@@ -66,7 +68,7 @@ and an exempt form stands only inside a Jinja comment — the text
 outside one reaches the rendered agents.
 
 Nor does a template write the project itself (QS-581). No product
-path: it uses `product_paths`. No domain knowledge of the project —
+path, nor a path of the project's factory: it uses the variables above. No domain knowledge of the project —
 its framework, its layers, its diagnostics, its hot paths, its
 examples: it names the page that states it,
 [docs/project/context.md](../../docs/project/context.md) (what the product is and how

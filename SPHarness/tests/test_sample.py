@@ -12,6 +12,7 @@ from SPHarness.tests._sample import (
     SAMPLE_BASE,
     SAMPLE_NAMES,
     SAMPLE_PAGES,
+    SAMPLE_PATHS,
     SAMPLE_PREFIX,
     SAMPLE_PRODUCT,
     SAMPLE_SETTINGS,
@@ -29,7 +30,7 @@ def _git(sample: Sample, *args: str, cwd: Path | None = None) -> str:
 
 def test_the_constants_are_the_samples() -> None:
     assert (SAMPLE_PREFIX, SAMPLE_BASE, SAMPLE_PRODUCT) == ("SMP", "trunk", "src/sample")
-    assert SAMPLE_SETTINGS == {"project_prefix": "SMP", "base_branch": "trunk"}
+    assert SAMPLE_SETTINGS == {"project_prefix": "SMP", "base_branch": "trunk", "paths": SAMPLE_PATHS}
     assert SAMPLE_NAMES.prefix == "SMP"
     assert SAMPLE_NAMES.branch(7) == "SMP_7"
 
@@ -63,6 +64,15 @@ def test_project_settings_reads_the_sample(sample: Sample) -> None:
 
     assert project_settings.project_prefix(sample.main) == "SMP"
     assert project_settings.base_branch(sample.main) == "trunk"
+
+
+@pytest.mark.real_paths
+def test_project_settings_reads_the_samples_paths(sample: Sample) -> None:
+    """QS-620: they are usable, and the sample holds no ``tools/``, one of them."""
+    import targets  # type: ignore[import-not-found]
+
+    assert targets.paths(sample.main) == SAMPLE_PATHS
+    assert not (sample.main / "tools").exists()
 
 
 def test_the_sample_gives_its_names(sample: Sample) -> None:
@@ -132,6 +142,7 @@ def test_the_conftest_answers_the_sample(sample: Sample) -> None:
 
 
 def test_the_conftest_reads_nothing(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    import project_settings  # type: ignore[import-not-found]
     import task_base  # type: ignore[import-not-found]
     import task_names  # type: ignore[import-not-found]
 
@@ -140,6 +151,7 @@ def test_the_conftest_reads_nothing(monkeypatch: pytest.MonkeyPatch, tmp_path: P
 
     monkeypatch.setattr(subprocess, "run", refuse)
     missing = tmp_path / "nowhere"
+    assert project_settings.paths(missing) == SAMPLE_PATHS
     assert task_names.names(missing).prefix == "SMP"
     assert task_base.setting(missing, task_names.names()) == "trunk"
 

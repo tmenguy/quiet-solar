@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from SPHarness.tests._sample import SAMPLE_PREFIX, SAMPLE_PRODUCT
+from SPHarness.tests.conftest import write_settings
 
 
 @pytest.fixture
@@ -202,7 +203,7 @@ def _tree(root: Path, modules: int) -> Path:
     [
         ["SPHarness/scripts/worktree-setup.sh"],
         ["SPHarness/scripts/agent_templates/sph-implement-task.md.j2"],
-        [".github/workflows/pr-quality.yml"],
+        ["scripts/build.sh"],
         ["SPHarness/scripts/utils.py", "SPHarness/docs/overview.md"],
         # Review F-029: the non-Python factory files the old extra-tests table pinned.
         [".claude/commands/implement-task.md"],
@@ -211,7 +212,7 @@ def _tree(root: Path, modules: int) -> Path:
         [".sph/traces-baseline.json"],
         ["docs/project/rules.md"],
         ["CLAUDE.md"],
-        ["pyproject.toml"],
+        ["build.cfg"],
     ],
     ids=lambda paths: paths[0],
 )
@@ -313,12 +314,10 @@ def test_a_changed_python_file_of_the_harness_selects_the_ratchet(hs: Any, tmp_p
 
 
 def test_a_changed_test_module_selects_itself_and_the_guards_that_read_the_modules(hs: Any, tmp_path: Path) -> None:
-    """QS-574 AC-9: the project-check guard and the literal guard read the modules as text; QS-590: the module."""
+    """QS-574 AC-9: the project-check guard reads the modules as text; QS-590: the module."""
     root = _tree(tmp_path, 12)
     _put(root, "SPHarness/tests/test_project_check_guard.py", "X = 1\n")
-    _put(root, "SPHarness/tests/test_literal_guard.py", "X = 1\n")
     assert hs.select(["SPHarness/tests/test_m0.py"], root).modules == [
-        "SPHarness/tests/test_literal_guard.py",
         "SPHarness/tests/test_m0.py",
         "SPHarness/tests/test_project_check_guard.py",
     ]
@@ -326,8 +325,8 @@ def test_a_changed_test_module_selects_itself_and_the_guards_that_read_the_modul
 
 def test_a_deleted_test_module_selects_the_guards_only(hs: Any, tmp_path: Path) -> None:
     root = _tree(tmp_path, 12)
-    _put(root, "SPHarness/tests/test_literal_guard.py", "X = 1\n")
-    assert hs.select(["SPHarness/tests/test_gone.py"], root).modules == ["SPHarness/tests/test_literal_guard.py"]
+    _put(root, "SPHarness/tests/test_project_check_guard.py", "X = 1\n")
+    assert hs.select(["SPHarness/tests/test_gone.py"], root).modules == ["SPHarness/tests/test_project_check_guard.py"]
 
 
 def test_a_changed_helper_selects_its_importers_through_the_helpers(hs: Any, tmp_path: Path) -> None:
@@ -443,3 +442,15 @@ def test_the_caller_guard_is_a_text_guard_of_scripts_and_tests(hs: Any) -> None:
     guard = "SPHarness/tests/test_verify_project.py"
     assert guard in hs.SCRIPT_GUARD_TESTS
     assert guard in hs.HARNESS_GUARD_TESTS
+
+
+@pytest.mark.real_paths
+def test_the_paths_of_the_tree_decide_what_is_factory(hs: Any, tmp_path: Path) -> None:
+    """QS-620 AC-3: two trees whose settings differ, one changed file."""
+    kinds = {}
+    for listed in ("factory", "product"):
+        root = tmp_path / listed
+        _put(root, "SPHarness/tests/test_m0.py", "X = 1\n")
+        write_settings(root, {"paths": {listed: ["ci/"]}})
+        kinds[listed] = hs.select(["ci/build.sh"], root).kind
+    assert kinds == {"factory": hs.ALL, "product": hs.NONE}

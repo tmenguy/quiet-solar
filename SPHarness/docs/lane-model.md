@@ -3,9 +3,9 @@
 Every task is born in exactly one of **four lanes** — {bug, feature} ×
 {product, factory} — declared by exactly one `kind:*` and exactly one
 `target:*` label. The rules are in
-[rules.md](rules.md) "Lanes" (the paths in
-[docs/project/rules.md](../../docs/project/rules.md) "Lanes"), and the one
-machine-readable definition is `SPHarness/scripts/targets.py`. This page holds
+[rules.md](rules.md) "Lanes", the paths of each target in the project's
+setting `paths` ([settings.md](settings.md)), and the one script that
+applies them is `SPHarness/scripts/targets.py`. This page holds
 the reasons behind them.
 
 There are two flows: the default one,
@@ -22,7 +22,7 @@ organises the work around it.
 
 | target | purpose | verification | blast radius |
 |---|---|---|---|
-| **product** | what ships to the user, plus everything whose job is to guarantee or describe it | tests — a real oracle | users, money, a car that doesn't charge |
+| **product** | what ships to the user, plus everything whose job is to guarantee or describe it | tests — a real oracle | the users, and what they rely on |
 | **factory** | what builds or operates the pipeline; ships nothing | split — factory code is testable, factory prompts have no oracle | developer velocity |
 
 **A task has exactly one target.** It is declared when the issue is
@@ -51,15 +51,17 @@ Why one target per task:
 
 Purpose settles the cases a flat path list gets wrong:
 
-- `tests/` is product — its job is to guarantee the product; `SPHarness/tests/`
-  is factory.
+- the product's tests are product — their job is to guarantee it;
+  `SPHarness/tests/` is factory, and so is a test of the project's own
+  gate.
 - `docs/product/` is product: it describes the product, and the drift
   checker ties its pages to product source. `docs/project/` is factory:
   it says how work is done.
-- A path that keeps warning wrongly earns a `targets.py` carve-out.
-- A product prefix added to `targets.py` also joins the edit scope and
-  the staging line of the product implement agent: a test fails until
-  it does.
+- A path that keeps warning wrongly earns an entry in the setting
+  `paths`: the closest entry decides, so a file can leave the class of
+  its directory.
+- An entry of `paths` also joins the edit scope and the staging line of
+  the implement agent of its target, at the next render.
 
 The factory holds two different things:
 
@@ -69,8 +71,8 @@ The factory holds two different things:
   and every line of an agent body is paid on every run.
 
 Paths may select how strict the checks are inside a declared target — a
-Python diff gets mypy, a diff in paths the project ties to a check gets
-that check — never the target itself.
+diff in paths the project ties to a check gets that check — never the
+target itself.
 
 ## Why two kinds
 

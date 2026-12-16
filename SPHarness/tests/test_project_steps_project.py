@@ -8,9 +8,8 @@ and copies the script gave before it had a step; the release brick starts
 ``scripts/release-step.py``, which bumps the manifest's version and nothing
 else.
 
-Marked ``project_check`` (it runs files of the real repository outside the
-harness) and ``default_prefix_values`` (it writes this installation's
-product paths).
+Marked ``project_check``: it runs files of the real repository outside the
+harness.
 """
 
 from __future__ import annotations
@@ -28,7 +27,7 @@ from SPHarness.tests._paths import PROJECT_ROOT
 from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES
 from SPHarness.tests.conftest import write_brick, write_harness_python
 
-pytestmark = [pytest.mark.project_check, pytest.mark.default_prefix_values]
+pytestmark = pytest.mark.project_check
 
 WORKTREE_STEP = PROJECT_ROOT / "scripts" / "project" / "worktree.sh"
 RELEASE_BRICK = PROJECT_ROOT / "scripts" / "project" / "release.sh"

@@ -1852,6 +1852,7 @@ def test_another_prefix_names_every_part_of_the_setup(
 _BAD_PREFIX = [
     pytest.param("settings.json", "not json", id="tracked-not-json"),
     pytest.param("settings.json", {"project_prefix": "7x"}, id="tracked-bad-value"),
+    pytest.param("settings.json", {"base_branch": "trunk"}, id="tracked-no-key"),
     pytest.param("settings.local.json", {"project_prefix": "ZZ"}, id="local-key"),
 ]
 
@@ -1903,6 +1904,53 @@ def test_a_prefix_the_settings_cannot_give_stops_every_setup(
     assert data["error"] == "bad project settings"
     assert data["detail"].startswith(str(path))
     assert err.startswith("error: bad project settings: ")
+    assert git_seen == []
+    assert github.select("create") == []
+
+
+@pytest.mark.real_paths
+@pytest.mark.parametrize("content", [None, {"base_branch": "trunk"}, {"paths": {"product": ["/src"]}}], ids=str)
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["42"],
+        ["42", "--no-worktree"],
+        ["--new", "--title", "T", "--body-file", "b.md", "--labels", "kind:feature,target:factory"],
+        ["--new", "--title", "T", "--body-file", "b.md", "--labels", "kind:feature,target:factory", "--no-worktree"],
+        ["--auto"],
+    ],
+    ids=["issue", "issue-branch-only", "new", "new-branch-only", "auto"],
+)
+def test_paths_that_cannot_be_used_stop_every_setup(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    github: Any,
+    argv: list[str],
+    content: Any,
+) -> None:
+    """QS-620 AC-2: every setup renders the agents, a branch-only one the main checkout's: exit 2 naming the main
+    checkout's file, no issue filed and no git command."""
+    import setup_task
+
+    import utils
+
+    main = tmp_path / "repo"
+    main.mkdir()
+    if content is not None:
+        write_settings(main, content)
+    github.add(42, labels=_TASK)
+    fake_run, git_seen = _composite_run(github, _TASK, git_ok=False)
+    monkeypatch.setattr(utils, "run", fake_run)
+    monkeypatch.setattr(setup_task, "get_main_worktree", lambda: main)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("sys.argv", ["setup_task.py", *argv])
+    with pytest.raises(SystemExit) as exc:
+        setup_task.main()
+    assert exc.value.code == 2
+    data = json.loads(capsys.readouterr().out)
+    assert data["error"] == "bad project settings"
+    assert data["detail"].startswith(f"{main / '.sph' / 'settings.json'}: paths")
     assert git_seen == []
     assert github.select("create") == []
 

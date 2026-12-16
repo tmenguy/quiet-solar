@@ -41,7 +41,7 @@ fix-minimalist answers for the project's principles
 ## `implement-task` in this lane
 
 Fixes the diagnosed bug in the product's paths
-([docs/project/rules.md](../../../docs/project/rules.md) "Lanes"), with the red-test protocol:
+(the setting `paths`, [settings.md](../settings.md)), with the red-test protocol:
 
 1. Write each specified regression test first. Run each one red with
    `pytest <file>::<test> -v` and record the failure output in the

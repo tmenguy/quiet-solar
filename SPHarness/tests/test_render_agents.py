@@ -17,6 +17,8 @@ passes an explicit ``templates_dir``.
 
 from __future__ import annotations
 
+import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -43,12 +45,15 @@ import task_names  # type: ignore[import-not-found]  # noqa: E402
 from SPHarness.tests._sample import (  # noqa: E402
     SAMPLE_BASE,
     SAMPLE_NAMES,
+    SAMPLE_PATHS,
     SAMPLE_PREFIX,
     SAMPLE_PRODUCT,
+    Sample,
     write_sample_pages,
 )
 from SPHarness.tests.agents._rendered import section  # noqa: E402
 from SPHarness.tests.agents.test_prompts_match_code import _STAGING_RE  # noqa: E402
+from SPHarness.tests.conftest import write_settings  # noqa: E402
 from SPHarness.tests.test_task_names import leaked_prefixes  # noqa: E402
 
 
@@ -195,8 +200,17 @@ def test_context_carries_every_task_name(tmp_path: Path) -> None:
     )
 
 
-def test_every_context_carries_the_product_paths(tmp_path: Path, monkeypatch) -> None:
-    """QS-581 AC-1: bound, unbound and lookup-failed contexts carry ``targets.py``'s product list, in its order."""
+@pytest.mark.real_paths
+def test_every_context_carries_the_paths_of_the_work_dir(tmp_path: Path, monkeypatch) -> None:
+    """QS-581 AC-1, QS-620: bound, unbound and lookup-failed contexts carry the setting's paths with the harness's
+    own places, as written, and apart those that exist."""
+    write_settings(
+        tmp_path, {"paths": {"shipped": ["lib", "gone.txt"], "product": ["t/"], "factory": ["ci/", "x.cfg"]}}
+    )
+    for name in ("lib", "ci", "docs/product"):
+        (tmp_path / name).mkdir(parents=True, exist_ok=True)
+    (tmp_path / "CLAUDE.md").write_text("", encoding="utf-8")
+    (tmp_path / "x.cfg").symlink_to(tmp_path / "nowhere")  # a link git tracks, wherever it points
     monkeypatch.setattr(r, "_fetch_fields", lambda issue: ({}, False))
     contexts = {
         "bound": r.build_render_context(tmp_path, bound=True, issue=7, title="T", labels=[], fetch=False),
@@ -205,15 +219,39 @@ def test_every_context_carries_the_product_paths(tmp_path: Path, monkeypatch) ->
     }
     assert {name: ctx["facts_state"] for name, ctx in contexts.items()} == {name: name for name in contexts}
     for ctx in contexts.values():
-        assert ctx["product_paths"] == list(targets._PRODUCT_PREFIXES)
+        assert ctx["product_paths"] == ["lib", "gone.txt", "docs/product/", "t/"]
+        assert ctx["product_staged"] == ["lib", "docs/product/"]
+        assert ctx["factory_paths"] == [
+            *("SPHarness/", ".sph/", ".claude/", "docs/project/", "AGENTS.md", "CLAUDE.md"),
+            *("ci/", "x.cfg"),
+        ]
+        assert ctx["factory_staged"] == [".sph/", "docs/project/", "CLAUDE.md", "ci/", "x.cfg"]
 
 
-@pytest.mark.usefixtures("sample_product")
-def test_the_product_paths_are_read_at_the_render(tmp_path: Path) -> None:
-    """QS-581 D3: read at call time, so a render under ``sample_product`` gives the sample's product first."""
-    ctx = r.build_render_context(tmp_path, bound=False, fetch=False)
-    assert ctx["product_paths"][0] == f"{SAMPLE_PRODUCT}/"
-    assert ctx["product_paths"] == list(targets._PRODUCT_PREFIXES)
+@pytest.mark.real_paths
+@pytest.mark.parametrize("content", [None, {"paths": {"others": []}}, {"paths": {"factory": [".sph/"]}}])
+def test_paths_that_cannot_be_used_stop_the_render(tmp_path: Path, capsys, content) -> None:
+    """QS-620 AC-2: the command exits 2 before it writes a file; a caller gets a RenderError, the same text in it."""
+    write_sample_pages(tmp_path)
+    tracked = tmp_path / ".sph" / "settings.json"
+    if content is not None:
+        write_settings(tmp_path, content)
+    with pytest.raises(r.RenderError) as error:
+        r.build_render_context(tmp_path, bound=False, fetch=False)
+    assert str(error.value).startswith(f"{tracked}: paths")
+    with pytest.raises(SystemExit) as exc:
+        r.main(["--work-dir", str(tmp_path)])
+    assert exc.value.code == 2
+    assert json.loads(capsys.readouterr().out) == {"error": "bad project settings", "detail": str(error.value)}
+    assert not (tmp_path / ".claude").exists()
+
+
+@pytest.mark.real_paths
+def test_the_render_reads_the_paths_of_the_worktree(sample: Sample, sample_worktree: Path) -> None:
+    """QS-620 AC-3: not those of the main checkout."""
+    write_settings(sample_worktree, {**sample.settings, "paths": {"shipped": ["other/"]}})
+    assert r.build_render_context(sample_worktree, bound=False)["product_paths"] == ["other/", "docs/product/"]
+    assert r.build_render_context(sample.main, bound=False)["product_paths"][0] == f"{SAMPLE_PRODUCT}/"
 
 
 _NAME_KEYS = (
@@ -902,11 +940,9 @@ def test_the_agents_that_read_the_principles(tmp_path: Path, labels: list[str] |
 
 
 @pytest.mark.parametrize("labels", _EVERY_LANE_LABELS, ids=lambda labels: "+".join(labels) or "no-labels")
-def test_every_lane_renders_no_default_prefix_with_another_prefix(
-    tmp_path: Path, monkeypatch, labels: list[str]
-) -> None:
-    """QS-520 F-009: ``EXEMPT`` lets a template's text cite a past task (``QS-466``); the rendered agents
-    are what keeps that text inside Jinja comments, so every branch the task's labels choose is rendered."""
+def test_every_lane_renders_the_prefix_it_is_given(tmp_path: Path, monkeypatch, labels: list[str]) -> None:
+    """QS-520 F-009: rendered with another prefix than the project's, no agent holds the project's, on every branch
+    the task's labels choose."""
     monkeypatch.setattr(r, "_current_branch", lambda wd: None)
     agents = _render_real(tmp_path, bound=True, labels=labels, issue=7, names=task_names.TaskNames("ZZ"))
     texts = {f.name: f.read_text() for f in (agents / ".claude" / "agents").glob("*.md")}
@@ -937,7 +973,7 @@ def test_an_optional_page_is_named_only_when_it_exists(tmp_path: Path, labels: l
     assert naming(architecture) == {"sph-create-plan", "sph-diagnose-task"}
 
 
-def test_a_failed_lookup_renders_no_default_prefix_with_another_prefix(tmp_path: Path, monkeypatch) -> None:
+def test_a_failed_lookup_renders_the_prefix_it_is_given(tmp_path: Path, monkeypatch) -> None:
     """QS-520 F-009: the third ``facts_state``, ``lookup_failed``, rendered with another prefix."""
     monkeypatch.setattr(r, "_current_branch", lambda wd: None)
     monkeypatch.setattr(r, "_fetch_fields", lambda issue: ({}, False))
@@ -951,9 +987,9 @@ def test_a_failed_lookup_renders_no_default_prefix_with_another_prefix(tmp_path:
 
 
 def test_leaked_prefixes_bites_through_the_renderer(tmp_path: Path) -> None:
-    """<prefix>-556 AC-6: rendered with another prefix, a past-task reference of the default prefix outside a Jinja
+    """<prefix>-556 AC-6: rendered with another prefix, a past-task reference of the sample's outside a Jinja
     comment is a leak, the same inside one is none, and the sample's prefix in a template's text is one."""
-    reference = f"{task_names.PROJECT_PREFIX}-466"
+    reference = f"{SAMPLE_PREFIX}-466"
     tdir = tmp_path / "templates"
     tdir.mkdir()
     _write(tdir / "_base.md.j2", "[% block body %][% endblock %]\n")
@@ -970,21 +1006,47 @@ def test_leaked_prefixes_bites_through_the_renderer(tmp_path: Path) -> None:
     texts = {f.stem: f.read_text() for f in (out / ".claude" / "agents").glob("*.md")}
     assert set(texts) == set(bodies)
     assert all("ZZ_<N>" in text for text in texts.values())
-    assert leaked_prefixes(texts["sph-outside"], exempt=False) == [task_names.PROJECT_PREFIX]
+    assert leaked_prefixes(texts["sph-outside"], exempt=False) == [SAMPLE_PREFIX]
     assert leaked_prefixes(texts["sph-inside"], exempt=False) == []
     assert leaked_prefixes(texts["sph-sample"], exempt=False) == [SAMPLE_PREFIX]
 
 
-@pytest.mark.usefixtures("sample_product")
 def test_the_product_implement_agent_stages_and_edits_the_sample_product(tmp_path: Path) -> None:
     """QS-581 AC-2: rendered for the sample, the product implement agent stages exactly the sample's product paths and
     the story directory, and its edit scope names each product path."""
     text = (_render_real(tmp_path, bound=False) / ".claude" / "agents" / "sph-implement-task.md").read_text()
-    product = list(targets._PRODUCT_PREFIXES)
-    assert product[0] == f"{SAMPLE_PRODUCT}/"
-    assert _STAGING_RE.findall(text) == [" ".join([*product, "docs/stories/"])]
+    product = [*SAMPLE_PATHS["shipped"], "docs/product/", *SAMPLE_PATHS["product"]]
+    # Of the sample's paths, the rendered tree holds the pages alone.
+    assert _STAGING_RE.findall(text) == ["docs/product/ docs/stories/"]
     scope = section(text, "**Edit scope.**", "**Docs.**")
     assert [path for path in product if f"`{path}`" not in scope] == []
+
+
+def test_the_factory_implement_agent_may_edit_every_factory_path(tmp_path: Path) -> None:
+    """QS-620 AC-6: the harness's places, the setting's factory paths, the one that does not exist included, and
+    ``docs/``."""
+    agents = _render_real(tmp_path, bound=False) / ".claude" / "agents"
+    text = (agents / "sph-implement-setup-task.md").read_text()
+    scope = section(text, "**Edit scope.**", "**Discoveries.**")
+    factory = [*targets.FACTORY_PLACES, *SAMPLE_PATHS["factory"], "docs/"]
+    assert [path for path in factory if f"`{path}`" not in scope] == []
+    assert _STAGING_RE.findall(text) == ["docs/project/ docs/"]
+
+
+@pytest.mark.parametrize("labels", [None, *_EVERY_LANE_LABELS], ids=str)
+def test_no_agent_names_a_tool_of_the_projects_gate(tmp_path: Path, labels: list[str] | None) -> None:
+    """QS-620 AC-9: the two reviewers leave to the project's gate what it checks, and name its page."""
+    agents = _render_real(tmp_path, bound=labels is not None, labels=labels) / ".claude" / "agents"
+    texts = {path.stem: path.read_text(encoding="utf-8") for path in agents.glob("*.md")}
+    assert [stem for stem, text in texts.items() if re.search(r"\b(?:ruff|mypy)\b", text, re.IGNORECASE)] == []
+    left = (
+        "the linter, the formatter or the type checker of the project's quality gate reports "
+        '(`docs/project/rules.md`, "The quality gate")'
+    )
+    assert {stem for stem, text in texts.items() if left in " ".join(text.split())} == {
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+    }
 
 
 def test_unbound_render_prints_placeholders(tmp_path: Path) -> None:

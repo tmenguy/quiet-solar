@@ -4,14 +4,17 @@
 Single machine-readable source of truth for the lane model — 4 lanes =
 {bug, feature} x {product, factory}, declared by exactly one ``kind:*``
 and exactly one ``target:*`` label. The reasons of the model are in
-``SPHarness/docs/lane-model.md``. Three consumers in-repo: the quality
-gate, ``fetch_issue.py`` and ``setup_task.py`` (declaration validation).
+``SPHarness/docs/lane-model.md``. Three consumers in-repo: the lane
+check, ``fetch_issue.py`` and ``setup_task.py`` (declaration validation).
 The declaration-validity rule lives HERE and only here (one truth table).
 
-``classify`` is the repository's one path classifier: the gate uses it
-for the lane check and to tell which changed files are harness files.
-Standard library only: the gate imports this module on a bare CI
-interpreter.
+``classify`` is the repository's one path classifier: the lane check, the
+doc-drift check and the selection of the harness's tests use it. The
+project says its own paths in the setting ``paths``
+(``project_settings.paths``), read from the tree whose files are
+classified; the places the harness has in every project are here.
+Standard library only, with its siblings: CI runs the lane check on a
+bare interpreter.
 
 Ad-hoc classification query::
 
@@ -21,15 +24,16 @@ Ad-hoc classification query::
 from __future__ import annotations
 
 import sys
+from pathlib import Path
+
+import project_settings  # type: ignore[import-not-found]
+import task_names  # type: ignore[import-not-found]
+
+# The tree that holds this script, which the query above classifies for.
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 KINDS = ("bug", "feature")
 TARGETS = ("product", "factory")
-
-# --- classify(): fully enumerated classification (story D5) ---------------
-
-# Factory carve-outs by the PURPOSE rule: these pin factory code even
-# though their path prefix says otherwise (review CR-1).
-_FACTORY_CARVE_OUTS = frozenset({"tests/test_quality_gate.py"})
 
 # --- the places of the docs (QS-617) ----------------------------------------
 
@@ -53,76 +57,64 @@ OPTIONAL_PAGES = (
     f"{PROJECT_DOCS_ROOT}quality-gate.md",
 )
 
-_FACTORY_PREFIXES = (
-    "SPHarness/",
-    ".sph/",
-    "scripts/",
-    ".claude/",
-    ".github/",
-    PROJECT_DOCS_ROOT,
-)
+# --- classify(): the closest entry decides (QS-620) -------------------------
 
-# Repo-root files that configure the development environment, not the
-# shipped integration.
-_FACTORY_BASENAMES = frozenset(
-    {
-        "CLAUDE.md",
-        ".gitignore",
-        "pyproject.toml",
-        "setup.cfg",
-        "requirements.txt",
-        "requirements_test.txt",
-        "pytest.ini",
-        "setenv.sh",
-    }
-)
-
-# What a release ships (QS-612): the package, and the top-level file that
-# describes it to HACS, `hacs.json` (review-fix #01). The rest of the
-# product, its tests and docs, is not shipped.
-_SHIPPED_PREFIXES = ("custom_components/",)
-_SHIPPED_BASENAMES = frozenset({"hacs.json"})
-
-_PRODUCT_PREFIXES = (
-    *_SHIPPED_PREFIXES,
-    CODE_DOCS_ROOT,
-    "tests/",
-)
-
-# Enumerated neutrality (silent): every task commits its story;
-# `LICENSE` belongs to the repo, not a target (review-fix #01).
-_NEUTRAL_PREFIXES = ("docs/stories/",)
-_NEUTRAL_BASENAMES = frozenset({"README.md", "LICENSE"})
+# The places the harness has in every project, and their class; no setting lists them. The agents' entry files are
+# among them: each tool looks for its own at the root.
+FACTORY_PLACES = ("SPHarness/", ".sph/", ".claude/", PROJECT_DOCS_ROOT, "AGENTS.md", "CLAUDE.md")
+_PLACES = {
+    **dict.fromkeys(FACTORY_PLACES, "factory"),
+    CODE_DOCS_ROOT: "product",
+    f"{task_names.STORY_DIR}/": "neutral",
+}
 
 
-def classify(path: str) -> str:
-    """Classify a repo-relative path: product | factory | neutral | unknown.
+def paths(tree: str | Path) -> dict[str, list[str]]:
+    """The setting ``paths`` of ``tree``, none of whose entries is one of the harness's own places.
+
+    Raises ``project_settings.SettingsError`` as ``project_settings.paths`` does.
+    """
+    return project_settings.paths(tree, _PLACES)
+
+
+def require_paths(tree: str | Path) -> None:
+    """Check :func:`paths`; on a ``SettingsError``, print the stop and exit 2. Only a script's ``main`` calls it,
+    before its first side effect."""
+    try:
+        paths(tree)
+    except project_settings.SettingsError as exc:
+        raise task_names.stop(exc) from None
+
+
+def _closest(path: str, tree: str | Path) -> str | None:
+    """The list of ``paths``, or the class of the harness's place, whose entry covers ``path`` most closely: an
+    entry covers itself and all that is below it."""
+    entries = {place.rstrip("/"): kind for place, kind in _PLACES.items()}
+    entries.update({entry.rstrip("/"): name for name, listed in paths(tree).items() for entry in listed})
+    where = path.rstrip("/")
+    while where:
+        if where in entries:
+            return entries[where]
+        where = where.rpartition("/")[0]
+    return None
+
+
+def classify(path: str, tree: str | Path) -> str:
+    """Classify a repo-relative path of ``tree``: product | factory | neutral | unknown.
 
     ``"neutral"`` is *enumerated* neutrality (silent); ``"unknown"`` is
-    fallthrough (nothing matched), which the gate prints as an FYI line
-    so the fail-open set stays visible (review N-5/PC-09).
+    fallthrough (no entry covers the path), which the gate prints as an FYI
+    line so the fail-open set stays visible (review N-5/PC-09). Raises what
+    :func:`paths` raises.
     """
-    if path in _FACTORY_CARVE_OUTS:
-        return "factory"
-    if path.startswith(_FACTORY_PREFIXES):
-        return "factory"
-    if path.startswith(_NEUTRAL_PREFIXES):
-        return "neutral"
-    if path.startswith(_PRODUCT_PREFIXES):
-        return "product"
-    if "/" not in path:
-        if path in _FACTORY_BASENAMES:
-            return "factory"
-        if path in _SHIPPED_BASENAMES:
-            return "product"
-        if path in _NEUTRAL_BASENAMES:
-            return "neutral"
-    return "unknown"
+    found = _closest(path, tree)
+    return "product" if found == "shipped" else found or "unknown"
 
 
-def is_shipped(path: str) -> bool:
-    """Whether a release ships the repo-relative ``path``: a change to it is released, not only merged."""
-    return path.startswith(_SHIPPED_PREFIXES) or path in _SHIPPED_BASENAMES
+def is_shipped(path: str, tree: str | Path) -> bool:
+    """Whether a release ships the path of ``tree``: a change to it is released, not only merged. Raises what
+    :func:`paths` raises."""
+    return _closest(path, tree) == "shipped"
 
 
 # --- parse_axes() ----------------------------------------------------------
@@ -221,8 +213,9 @@ def main(argv: list[str]) -> None:
     if not argv:
         sys.stderr.write("usage: targets.py <path> [<path> ...]\n")
         raise SystemExit(2)
+    require_paths(REPO_ROOT)
     for path in argv:
-        print(f"{classify(path)}\t{path}")
+        print(f"{classify(path, REPO_ROOT)}\t{path}")
 
 
 if __name__ == "__main__":

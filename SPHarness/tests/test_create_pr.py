@@ -11,22 +11,26 @@ from __future__ import annotations
 
 import json
 import subprocess
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-from SPHarness.tests._sample import SAMPLE_NAMES, SAMPLE_PRODUCT
+from SPHarness.tests._sample import SAMPLE_NAMES, SAMPLE_PRODUCT, SAMPLE_TESTS, Sample
+from SPHarness.tests.conftest import write_settings
 
 PR_URL = "https://github.com/tmenguy/quiet-solar/pull/99\n"
 
 GIT_BRANCH = ["git", "branch", "--show-current"]
+GIT_TOP = ["git", "rev-parse", "--show-toplevel"]
 GIT_PUSH = ["git", "push", "-u"]
 GIT_DIFF = ["git", "diff", "--name-only"]
 GH_PR_LIST = ["gh", "pr", "list"]
 GH_PR_CREATE = ["gh", "pr", "create"]
 GH_ISSUE_VIEW = ["gh", "issue", "view"]
-# A product file of the sample: classified `product` under the `sample_product` fixture.
+# A product file of the sample.
 PRODUCT_FILE = f"{SAMPLE_PRODUCT}/module.py"
+TEST_FILE = f"{SAMPLE_TESTS}/test_module.py"
 
 
 def _make_fake_run(
@@ -36,6 +40,7 @@ def _make_fake_run(
     changed_files: list[str] | None = None,
     issue_view_rc: int = 0,
     null_labels: bool = False,
+    tree: str = "/worktree",
 ):
     """Return ``(fake_run, seen)``; ``seen`` records every command.
 
@@ -66,6 +71,8 @@ def _make_fake_run(
             return subprocess.CompletedProcess(cmd, issue_view_rc, stdout=payload, stderr="")
         if head == GH_PR_CREATE:
             return subprocess.CompletedProcess(cmd, 0, stdout=PR_URL, stderr="")
+        if head == GIT_TOP:
+            return subprocess.CompletedProcess(cmd, 0, stdout=f"{tree}\n", stderr="")
         raise AssertionError(f"unexpected command: {cmd}")
 
     return fake_run, seen
@@ -169,7 +176,6 @@ def test_body_never_adds_refs(
     assert json.loads(capsys.readouterr().out)["pr_number"] == 99
 
 
-@pytest.mark.usefixtures("sample_product")
 def test_crossing_diff_injects_lane_note(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     fake_run, seen = _make_fake_run(
         issue_body="",
@@ -177,7 +183,7 @@ def test_crossing_diff_injects_lane_note(monkeypatch: pytest.MonkeyPatch, capsys
         changed_files=[
             "SPHarness/scripts/targets.py",
             PRODUCT_FILE,
-            "tests/test_solver.py",
+            TEST_FILE,
             "docs/stories/SMP-42.story.md",  # neutral — never listed
         ],
     )
@@ -186,22 +192,20 @@ def test_crossing_diff_injects_lane_note(monkeypatch: pytest.MonkeyPatch, capsys
     assert "## Lane note" in body
     assert body.startswith(_expected_plain_body().split("---")[0] + "## Lane note\n")
     assert PRODUCT_FILE in body
-    assert "tests/test_solver.py" in body
+    assert TEST_FILE in body
     assert "docs/stories/SMP-42.story.md" not in body.split("## Lane note")[1]  # the story line is above
 
 
-@pytest.mark.usefixtures("sample_product")
 def test_no_crossing_means_no_lane_note(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     fake_run, seen = _make_fake_run(
         issue_body="",
         issue_labels=["kind:bug", "target:product"],
-        changed_files=[PRODUCT_FILE, "tests/test_solver.py"],
+        changed_files=[PRODUCT_FILE, TEST_FILE],
     )
     _run_main(monkeypatch, fake_run)
     assert "## Lane note" not in _created_body(seen)
 
 
-@pytest.mark.usefixtures("sample_product")
 def test_null_labels_degrade_to_no_lane_note(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -229,6 +233,8 @@ def test_non_dict_issue_json_stops_before_the_push(
         head = cmd[:3]
         if head == GIT_BRANCH:
             return subprocess.CompletedProcess(cmd, 0, stdout="SMP_42\n", stderr="")
+        if head == GIT_TOP:
+            return subprocess.CompletedProcess(cmd, 0, stdout="/worktree\n", stderr="")
         if head == GH_PR_LIST:
             return subprocess.CompletedProcess(cmd, 0, stdout="[]", stderr="")
         if head == GIT_PUSH:
@@ -255,7 +261,6 @@ def test_non_dict_issue_json_stops_before_the_push(
     assert not any(cmd[:3] in (GIT_PUSH, GH_PR_CREATE) for cmd in seen)
 
 
-@pytest.mark.usefixtures("sample_product")
 def test_issue_view_failure_stops_before_the_push(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -389,8 +394,6 @@ def test_a_bad_setting_stops_before_any_call(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], git_main: Any
 ) -> None:
     """AC-6: exit 2 ``bad project settings``, before the push or any ``gh`` call."""
-    from SPHarness.tests.conftest import write_settings
-
     path = write_settings(git_main, {"base_branch": "a..b"})
     monkeypatch.chdir(git_main)
     fake_run, seen = _make_fake_run(issue_labels=["kind:feature", "target:factory"])
@@ -401,3 +404,45 @@ def test_a_bad_setting_stops_before_any_call(
     assert out["error"] == "bad project settings"
     assert out["detail"].startswith(str(path))
     assert not any(cmd[0] == "gh" or cmd[:3] == GIT_PUSH for cmd in seen)
+
+
+# --------------------------------------------------------------------------- #
+# QS-620 — the paths of the worktree
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.real_paths
+@pytest.mark.parametrize("content", [None, {"paths": {"product": "src"}}])
+def test_paths_that_cannot_be_used_stop_before_the_push(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, content: Any
+) -> None:
+    """QS-620 AC-2: exit 2 naming the worktree's file, no gh call and no push."""
+    if content is not None:
+        write_settings(tmp_path, content)
+    fake_run, seen = _make_fake_run(issue_labels=["kind:feature", "target:factory"], tree=str(tmp_path))
+    with pytest.raises(SystemExit) as exc:
+        _run_main(monkeypatch, fake_run)
+    assert exc.value.code == 2
+    out = json.loads(capsys.readouterr().out)
+    assert out["error"] == "bad project settings"
+    assert out["detail"].startswith(f"{tmp_path / '.sph' / 'settings.json'}: paths")
+    assert seen == [GIT_TOP]
+
+
+@pytest.mark.real_paths
+def test_the_lane_note_reads_the_paths_of_the_worktree(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], sample: Sample, sample_worktree: Path
+) -> None:
+    """QS-620 AC-3: run from a directory of the worktree, whose setting differs from the main checkout's."""
+    write_settings(sample_worktree, {**sample.settings, "paths": {"shipped": ["lib/"], "factory": ["src/"]}})
+    (sample_worktree / "lib").mkdir()
+    monkeypatch.chdir(sample_worktree / "lib")
+    fake_run, seen = _make_fake_run(
+        issue_labels=["kind:feature", "target:factory"],
+        changed_files=["lib/a.py", PRODUCT_FILE],
+        tree=str(sample_worktree),
+    )
+    _run_main(monkeypatch, fake_run)
+    note = _created_body(seen).partition("## Lane note")[2]
+    assert "- `lib/a.py`" in note
+    assert PRODUCT_FILE not in note

@@ -119,11 +119,8 @@ names a harness script (QS-582):
   runs whenever the run is not cancelled, and fails when a shard failed;
 - HACS validation.
 
-The harness's checks run in its own workflow:
-`SPH Lane Check` and `SPH Harness tests` in `sph-harness.yml`
-([SPHarness/docs/quality-gate.md](../../SPHarness/docs/quality-gate.md), "CI"); they are
-not required by branch protection and block through the
-finish (QS-582 D3).
+The harness's checks run in its own workflow
+([SPHarness/docs/quality-gate.md](../../SPHarness/docs/quality-gate.md), "CI").
 
 Only CI checks whole-repo coverage, so only CI catches coverage lost in
 code the PR did not change. The release workflow runs `verify.sh check`,
@@ -166,11 +163,10 @@ duration, verdict of the second pass).
 ## Raw `pytest`
 
 Allowed only as `pytest <file>::<test> [-v]`, one node id, to debug one
-test: it shows the whole traceback. A node id under `SPHarness/tests` runs
-on the harness's environment, whose plugins its own `pytest.ini` serves:
-`.sph/venv/bin/python -m pytest <node id> --confcutdir=SPHarness/tests`.
+test: it shows the whole traceback. A harness test has its own form
+([SPHarness/docs/quality-gate.md](../../SPHarness/docs/quality-gate.md), "Raw `pytest`").
 No exception: anything wider — a file, a
-directory, `SPHarness/tests` included, `pytest --testmon` — goes through
+directory, `pytest --testmon` — goes through
 `verify.py --quick`, the gate's `--quick`, which names every failing test and owns parallelism
 (`pytest-xdist`), the fast coverage tracer (`COVERAGE_CORE=sysmon`) and
 the baseline. A bare `pytest` is kept off the harness tests from the

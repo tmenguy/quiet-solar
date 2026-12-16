@@ -2,10 +2,10 @@
 
 ``SPHarness/docs/rules.md`` holds the method's rules; ``docs/project/rules.md``
 holds the project's part, under the same headings, each section pointing to the
-method's. ``SPHarness/docs/method.md`` is the page ``CLAUDE.md`` imports: the code
-reviewers review it as code, like the root ``CLAUDE.md``.
+method's. ``SPHarness/docs/method.md`` is the page the root ``AGENTS.md`` imports:
+the code reviewers review it as code, like that file and ``CLAUDE.md``.
 
-The tests that read this installation's ``SPHarness/docs/`` and ``CLAUDE.md``
+The tests that read this installation's ``SPHarness/docs/`` and entry files
 are in ``test_rule_files_project.py`` (QS-547 D6); these read the agents
 rendered from the templates, and strings.
 """
@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from SPHarness.tests.agents._rendered import agents_dir, without_fences
+from SPHarness.tests.agents._rendered import agents_dir, collapsed, without_fences
 
 RULES_PATH = "SPHarness/docs/rules.md"
 PROJECT_RULES_PATH = "docs/project/rules.md"
@@ -28,7 +28,7 @@ def _sections(path: Path) -> list[tuple[str, str]]:
 
 
 def _imports(text: str) -> list[str]:
-    """The pages a ``CLAUDE.md`` text imports: its ``@<path>`` lines outside any fence."""
+    """The pages the text of an entry file imports: its ``@<path>`` lines outside any fence."""
     return re.findall(r"^@(\S+)$", without_fences(text), flags=re.MULTILINE)
 
 
@@ -37,10 +37,11 @@ def _headings(path: Path) -> list[str]:
 
 
 def test_rules_are_read_before_project_rules() -> None:
-    """AC-5: every rendered agent that names the project's rules names the method's first."""
+    """AC-5: every rendered agent that reads the project's rules reads the method's first. The pointer to what the
+    project's gate checks (QS-620) is no reading."""
     readers = []
     for path in sorted(agents_dir().glob("*.md")):
-        text = path.read_text(encoding="utf-8")
+        text = collapsed(path.read_text(encoding="utf-8")).replace(f'(`{PROJECT_RULES_PATH}`, "The quality gate")', "")
         if PROJECT_RULES_PATH not in text:
             continue
         readers.append(path.stem)

@@ -24,7 +24,8 @@ the worktrees directory is checked; without one, for ``--new`` before the
 issue is filed, and for an existing issue after the lane and blocker
 checks, before ``git fetch``. A tracked file that cannot give the prefix,
 or the key ``project_prefix`` in the local file, stops every setup there
-with exit 2 (``bad project settings``). Otherwise bad settings never stop
+with exit 2 (``bad project settings``). So does the setting ``paths``
+(QS-620), which every setup's render needs and reads next. Otherwise bad settings never stop
 a branch-only setup (``--no-worktree``): it does not check the worktrees
 directory, and its sweep falls back on the default one. In a new or
 rebuilt worktree, ``worktree-setup.sh`` runs the project's brick
@@ -574,6 +575,7 @@ def main() -> None:
         main_dir = get_main_worktree()
         names = task_names.require_names(main=main_dir)
         setting = task_base.require_setting(main_dir, names)
+        targets.require_paths(main_dir)
         check_base_name(args.base, names)
     if not args.no_worktree:
         assert main_dir is not None
@@ -624,6 +626,7 @@ def main() -> None:
         main_dir = get_main_worktree()
         names = task_names.require_names(main=main_dir)
         setting = task_base.require_setting(main_dir, names)
+        targets.require_paths(main_dir)
         check_base_name(args.base, names)
     assert names is not None and setting is not None
     branch = names.branch(issue)

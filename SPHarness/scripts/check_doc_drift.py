@@ -9,7 +9,8 @@ script:
 
 1. Walks every ``*.md`` under the code-docs root, parses the frontmatter,
    and builds the inverse index ``source -> [docs]`` of the tracked
-   entries: those ``targets.classify`` gives ``product`` (the product's
+   entries: those ``targets.classify`` gives ``product`` with the setting
+   ``paths`` of the checked tree (the product's
    code, and the tests that guarantee it), outside the code-docs root.
 2. Validates that every ``covers:`` path actually exists on disk
    (a renamed / deleted source produces exit 2 because the doc still
@@ -40,10 +41,11 @@ Exit codes:
     1 — drift detected (covered source changed, covering doc neither
         modified nor declared ``Doc-OK``)
     2 — malformed frontmatter, missing ``covers:`` path, non-existent
-        ``--repo-root`` or ``--story``; or, when a doc drifted, no
-        ``--story`` was given and the branch is shaped like a task's,
-        project settings that cannot give the prefix (the JSON stop
-        ``bad project settings`` on stdout, its line on stderr)
+        ``--repo-root`` or ``--story``; or project settings that cannot
+        be used (the JSON stop ``bad project settings`` on stdout, its
+        line on stderr): the setting ``paths`` of the checked tree, read
+        first; or, when a doc drifted, no ``--story`` was given and the
+        branch is shaped like a task's, the prefix
 
 When both stale docs and malformed/missing covers are present, **exit 2
 wins**: drift is reported only when the doc tree is internally
@@ -213,9 +215,9 @@ def _normalize_path(raw: str, repo_root: Path) -> str:
 # Doc-tree scan
 
 
-def _tracked(entry: str) -> bool:
+def _tracked(entry: str, repo_root: Path) -> bool:
     """A ``covers:`` entry is drift-tracked when ``targets.classify`` gives it ``product``, outside the code docs."""
-    return targets.classify(entry) == "product" and not entry.startswith(targets.CODE_DOCS_ROOT)
+    return targets.classify(entry, repo_root) == "product" and not entry.startswith(targets.CODE_DOCS_ROOT)
 
 
 def _scan_docs(
@@ -297,7 +299,7 @@ def _scan_docs(
             # ``covers:`` entry to "off-tree".
             entry = entry.strip()
 
-            if not _tracked(entry):
+            if not _tracked(entry, repo_root):
                 # An entry outside the product, or another code doc: warn,
                 # don't flag as an error nor add it to the drift index, so a
                 # doc may name an out-of-scope path (a workflow doc).
@@ -522,6 +524,8 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
+
+    targets.require_paths(repo_root)
 
     story: Path | None = None
     if args.story is not None:

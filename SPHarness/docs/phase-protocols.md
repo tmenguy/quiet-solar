@@ -35,7 +35,7 @@ something" asks what to change, then goes on. Then
 the issue (`--new`, with the lane labels), checks its blockers, creates
 and pushes the task's branch `<prefix>_<N>`, creates the worktree
 `<prefix>_<N>/` in the worktrees directory of the project settings
-(`<repo>-worktrees/` as shipped, see
+(`<repo>-worktrees/` by default, see
 [settings.md](settings.md)) and runs the project's
 worktree step (`scripts/project/worktree.sh`,
 [project-scripts.md](project-scripts.md)) in it, renders the agents, pins the next
@@ -46,8 +46,8 @@ ignore, or a directory the task's worktree cannot be created in: the
 settings directory, or the parent of a worktree git already lists for
 the task, which a re-run keeps (the settings directory is then not
 checked). A tracked settings file that cannot give the prefix
-(`project_prefix`) stops every setup, a branch-only one
-(`--no-worktree`) included; a bad `worktrees_dir` or a broken local file
+(`project_prefix`) or the paths (`paths`) stops every setup, a
+branch-only one (`--no-worktree`) included; a bad `worktrees_dir` or a broken local file
 never stops a branch-only setup.
 **Fails** (exit 1) when the project's worktree step exits non-zero:
 nothing is pushed, the worktree is removed (its branch kept), and the
@@ -127,12 +127,11 @@ record and `.sph/explain/`.
 
 **Runs on**: the worktree.
 **Input**: the story.
-**Edit scope**: `implement-task` — the product's paths
-([docs/project/rules.md](../../docs/project/rules.md) "Lanes"), the story and
+**Edit scope**: `implement-task` — the product's paths, the story and
 explanation pages under `.sph/explain/`;
-`implement-setup-task` — `SPHarness/`, `.sph/`,
-`scripts/`, `.claude/`, `docs/`, `.github/`,
-`tests/test_quality_gate.py`, top-level config and the story. The
+`implement-setup-task` — the factory's paths and `docs/`, the story
+included. The paths are the setting `paths` and the harness's own places
+([settings.md](settings.md)). The
 review ledger is written only by `review_ledger.py`.
 **Output**: a PR (summary, the `Fixes #` line and the story link — no
 evidence: [rules.md](rules.md) "Pull requests"), reviewed and fixed,
@@ -157,8 +156,7 @@ truth").
    opens, on the user's yes ([split.md](split.md), "During
    implementation"); after that, what is left becomes discoveries.
 3. `python SPHarness/scripts/verify.py --commit` until green (see
-   [rules.md](rules.md) "The quality gate"; the commands in
-   [docs/project/rules.md](../../docs/project/rules.md) "The quality gate").
+   [rules.md](rules.md) "The quality gate").
 4. Commit, push, open the PR with `SPHarness/scripts/create_pr.py`, without
    asking.
 5. The review loop: repeat `review_ledger.py next-round` and do its
@@ -191,7 +189,7 @@ or by hand with `/sph-finish-task`.
 checks that the PR is ready (every check green or skipped, not a draft,
 no conflict, nothing in the worktree that is not in the PR), merges the
 head it validated, updates the main checkout, re-renders its agents and
-refreshes its testmon baseline; then it deletes the remote branch and
+runs the project's after-merge step there; then it deletes the remote branch and
 removes the worktree. Without a PR, or with a closed one, it only cleans
 up. The clean-up runs in this order: the remote branch is deleted; the
 sessions the pipeline started for the task, but the one it runs in, are
@@ -232,7 +230,8 @@ base (`base_branch`), a dirty tree, and local commits `origin` does not
 have; settings that cannot give the base (exit 2) and a project with no
 release step (exit 1) stop it before the pull. See
 [project-scripts.md](project-scripts.md).
-**Output**: the tag; GitHub Actions builds the release.
+**Output**: the tag; what it starts (a release workflow, say) is the
+project's.
 **Next phase**: none.
 
 Always dry-run first, and release only what the user approved. `/sph-release`

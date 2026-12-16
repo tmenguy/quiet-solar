@@ -37,7 +37,7 @@ Run the brief's diff command, then read:
   `Contracts` state is not a finding, unless it breaks a principle
   ("The principles", below);
 - `docs/product/principles.md`, the principles of the project;
-- the rule sources: `CLAUDE.md` and `SPHarness/docs/method.md`,
+- the rule sources: `AGENTS.md`, `CLAUDE.md` and `SPHarness/docs/method.md`,
   `SPHarness/docs/rules.md`, `docs/project/rules.md` and
   `docs/project/context.md`. Read them as they are on the
   branch: a rule that the PR itself changes is applied as changed;
@@ -48,7 +48,7 @@ under `docs/` and `SPHarness/docs/` (except `SPHarness/docs/method.md`)
 and under `SPHarness/scripts/agent_templates/` — is never yours to
 review, but for the principles (below). Everything else is code,
 whatever its language: Python, tests, JSON, YAML, workflows, the root
-`CLAUDE.md` and `SPHarness/docs/method.md`.
+`AGENTS.md` and `CLAUDE.md`, and `SPHarness/docs/method.md`.
 
 ## What to do
 
@@ -76,8 +76,8 @@ Six checks, on what the diff adds or touches.
 
    Out: the rules about form — naming, type hints, docstrings, comments,
    American English, log message format, user-facing wording, test
-   layout. Ruff and mypy own the mechanical part, and style is not this
-   review's business.
+   layout. The project's quality gate owns the mechanical part ("Hard
+   rules"), and style is not this review's business.
 2. **Duplicates** — a `Duplicates:` line. For every function, class,
    helper, parser, constant table or script step the diff adds, search
    the repo — `Grep` on its names, its literals and the calls it makes;
@@ -172,7 +172,7 @@ these six evidence lines:
 
 | Line | For |
 |---|---|
-| `Rule: <doc path> — "<the sentence that states the rule>"` | a breach of a rule of `CLAUDE.md`, `SPHarness/docs/method.md`, `SPHarness/docs/rules.md`, `docs/project/rules.md` or `docs/project/context.md`, or of a principle of `docs/product/principles.md` |
+| `Rule: <doc path> — "<the sentence that states the rule>"` | a breach of a rule of `AGENTS.md`, `CLAUDE.md`, `SPHarness/docs/method.md`, `SPHarness/docs/rules.md`, `docs/project/rules.md` or `docs/project/context.md`, or of a principle of `docs/product/principles.md` |
 | `Duplicates: <path>:<line> — <what that code already does>` | new code that re-implements a mechanism of the repo or re-types a value another module owns, or a second copy inside the diff |
 | `Leftover: <what stopped using it>` | code that the diff leaves without any user |
 | `Simpler: <the simpler form that does the same job>` | needless complexity the diff adds: redundant or derivable state, deep nesting |
@@ -200,8 +200,9 @@ added suppression and a breach of a principle always are.
   `nice-to-have` finding would get no verdict from the verifier.
 - Only what the diff introduces or touches: a breach or a duplicate that
   was already there in untouched lines is not a finding.
-- Not a finding: style — naming, formatting, wording — and anything ruff
-  or mypy reports.
+- Not a finding: style — naming, formatting, wording — and anything the
+  linter, the formatter or the type checker of the project's quality gate
+  reports (`docs/project/rules.md`, "The quality gate").
 - Do not re-litigate the design. A simpler form or a cheaper alternative
   gives the same behaviour through the same design; another approach
   than the one you would have taken is altitude, which is a question, or

@@ -21,6 +21,7 @@ already popped the entry can't raise ``ValueError`` here.
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import subprocess
@@ -32,7 +33,7 @@ from pathlib import Path
 import pytest
 
 from SPHarness.tests._paths import HARNESS_SCRIPTS
-from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_PREFIX, SAMPLE_PRODUCT, Sample, make_sample
+from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_PATHS, SAMPLE_PREFIX, Sample, make_sample
 
 
 @pytest.fixture(autouse=True)
@@ -139,45 +140,28 @@ def _task_base_without_reads(
 
 
 @pytest.fixture(autouse=True)
+def _paths_without_reads(
+    request: pytest.FixtureRequest, _add_harness_scripts_to_syspath: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """QS-620: the in-process ``project_settings.paths`` answers the sample project's paths for every tree, with no
+    file read — unless the test carries the marker ``real_paths``. A script run as a subprocess reads the settings of
+    the tree it runs on, a sample (QS-557)."""
+    if request.node.get_closest_marker("real_paths") is None:
+        import project_settings  # type: ignore[import-not-found]
+
+        monkeypatch.setattr(project_settings, "paths", lambda tree, reserved=(): copy.deepcopy(SAMPLE_PATHS))
+
+
+@pytest.fixture(autouse=True)
 def _no_harness_build(
     request: pytest.FixtureRequest, _add_harness_scripts_to_syspath: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """QS-589 review F-009: the in-process ``harness_env.ensure`` builds nothing and answers ready — unless the test
-    carries the marker ``real_harness_build``. ``setup_task.main`` calls it, and a copy of the harness (the default
-    prefix proof) has no environment: no test installs packages."""
+    carries the marker ``real_harness_build``. ``setup_task.main`` calls it: no test installs packages."""
     if request.node.get_closest_marker("real_harness_build") is None:
         import harness_env  # type: ignore[import-not-found]
 
         monkeypatch.setattr(harness_env, "ensure", lambda tree=None: None)
-
-
-@pytest.fixture
-def sample_product(
-    request: pytest.FixtureRequest, _add_harness_scripts_to_syspath: None, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The scripts that hard-code this installation's product see the sample's, ``src/sample/`` (QS-573).
-
-    ``targets.py``'s product list and its shipped paths (the package
-    directory gives way to the sample's product, the other entries stay in
-    order), until the test ends; ``check_doc_drift.py`` tracks what it
-    classifies as product (QS-580). Not autouse: a test of a script's logic
-    over one of these values requests it. In a test marked
-    ``default_prefix_values``, which runs the logic on the real value, it
-    changes nothing.
-    """
-    if request.node.get_closest_marker("default_prefix_values") is not None:
-        return
-    import targets  # type: ignore[import-not-found]
-
-    product = f"{SAMPLE_PRODUCT}/"
-    # The package directory is the first entry of the product list, the one outside the docs and the tests: read,
-    # not written.
-    package_dir = targets._PRODUCT_PREFIXES[0]
-    assert not package_dir.startswith(("docs/", "tests/")), "targets.py's product list lost the package directory"
-    for name in ("_PRODUCT_PREFIXES", "_SHIPPED_PREFIXES"):
-        entries = getattr(targets, name)
-        assert package_dir in entries, f"targets.{name} lost the package directory"
-        monkeypatch.setattr(targets, name, tuple(product if entry == package_dir else entry for entry in entries))
 
 
 @pytest.fixture

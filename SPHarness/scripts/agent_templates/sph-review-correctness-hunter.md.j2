@@ -46,8 +46,8 @@ Run the brief's diff command, then read:
 **Code and agent text.** Agent text is the files under `docs/` and
 `SPHarness/docs/` (except `SPHarness/docs/method.md`) and under
 `SPHarness/scripts/agent_templates/`. Everything else is code, whatever
-its language: Python, tests, JSON, YAML, workflows, the root `CLAUDE.md`
-and `SPHarness/docs/method.md`.
+its language: Python, tests, JSON, YAML, workflows, the root `AGENTS.md`
+and `CLAUDE.md`, and `SPHarness/docs/method.md`.
 
 ## What to do
 
@@ -167,7 +167,9 @@ severity section — the finding verifier grades the final severity.
   `Reproduces when:` line.
 - Do not re-litigate the design. If the code takes another approach than
   the one you would have taken, that is not a finding.
-- Nothing that ruff or mypy reports.
+- Nothing that the linter, the formatter or the type checker of the
+  project's quality gate reports (`docs/project/rules.md`, "The quality
+  gate").
 - `Bash` is for the brief's commands only: the diff to review, the diff
   of the whole PR when you check a pre-existing bug in a delta round,
   and the one that reads a deleted file, or the page of the principles

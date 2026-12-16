@@ -614,7 +614,7 @@ quiet-solar/
 
 **[FUTURE] — Provider abstractions**: When dynamic tariff support (deferred decision) or additional forecast providers are implemented, provider abstractions would live in `home_model/providers/` (domain interface) + `ha_model/providers/` (HA-specific bridges). Do not create these directories until needed.
 
-**CLAUDE.md role**: CLAUDE.md is the Claude Code bootstrap file (auto-loaded at conversation start). It should contain only operational essentials (venv, commands) and point to `docs/project/context.md`, this document, and `docs/product/index.md` for the full rules. Do not duplicate content between CLAUDE.md and the project context files.
+**AGENTS.md role**: `AGENTS.md` is the agents' entry file, for every tool: what the project is in a few lines, then links to the method (`SPHarness/docs/method.md`), to `docs/product/` and to `docs/project/`. `CLAUDE.md` is the one line `@AGENTS.md`, which Claude Code loads at conversation start. Do not duplicate the content of those pages in either.
 
 #### Runtime Data
 
@@ -629,7 +629,8 @@ Runtime data at `{HA config dir}/quiet_solar/` is distinct from the component so
 
 ```
 quiet-solar/
-├── CLAUDE.md                          # AI agent bootstrap (points to project context + docs/product/)
+├── AGENTS.md                          # the agents' entry file (points to the method, docs/product/ and docs/project/)
+├── CLAUDE.md                          # one line, @AGENTS.md, for Claude Code
 ├── requirements_test.txt              # Test dependencies
 ├── pytest.ini                         # Pytest configuration (asyncio_mode=auto, pythonpath=., markers)
 ├── setenv.sh                          # Development environment setup (venv + pip install)
@@ -708,7 +709,7 @@ See [strategic-tactical-control.md](principles/strategic-tactical-control.md).
 | Work item (from Implementation Sequence) | Files to create | Files to modify | Structural notes |
 |---|---|---|---|
 | CI/CD pipeline | `.github/` (entire directory) | `pytest.ini` (markers) | First structural addition. Creates all `[PLANNED]` .github files. Implement `paths:` filters in workflow triggers to map to the risk-weighted CI strategy (step 3). |
-| CLAUDE.md slim-down | None | `CLAUDE.md` | Reduce to bootstrap: commands + pointers to project context files. Remove duplicated content. |
+| Entry file for every agent tool | `AGENTS.md` | `CLAUDE.md` | Done: `AGENTS.md` holds the pointers, `CLAUDE.md` imports it. |
 | Bug fix: person-car assignment | None | `ha_model/person.py`, `ha_model/car.py`, `ha_model/home.py`, tests | First story through CI pipeline. Contained changes. |
 | Trust-critical component tests | New test file(s) for scenario-based charger integration tests — exact structure TBD during test design story. | `tests/conftest.py` (new fixtures) | Add infrastructure smoke tests alongside. |
 | Resilience strategy | None | `ha_model/solar.py`, `ha_model/charger.py`, `ha_model/home.py`, `ha_model/device.py`, `ha_model/person.py` | Touches many files but each change is contained (fallback logic per dependency). |

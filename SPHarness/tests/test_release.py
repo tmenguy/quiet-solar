@@ -383,7 +383,7 @@ def test_the_output_is_one_json_object_whatever_the_step_prints(
     ("content", "name", "what"),
     [
         ("not json", "settings.json", "not valid JSON"),
-        ({"base_branch": "a..b"}, "settings.json", "base_branch"),
+        ({"project_prefix": "SMP", "base_branch": "a..b"}, "settings.json", "base_branch"),
         # Review F-005: the check every other reader of the base applies (task_base.setting).
         (
             {"project_prefix": "SMP", "base_branch": "SMP_12"},

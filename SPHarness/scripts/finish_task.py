@@ -499,8 +499,10 @@ def _after_merge(task: Task, done: list[str]) -> None:
         done.append(lines[-1])
 
 
-def _touches_shipped(task: Task, pr: dict[str, Any]) -> bool:
-    """The PR changes a path ``targets.is_shipped`` accepts (QS-612 D4); ``False`` when unreadable.
+def _touches_shipped(task: Task, pr: dict[str, Any], done: list[str]) -> bool:
+    """The PR changes a path ``targets.is_shipped`` accepts (QS-612 D4) with the main checkout's setting ``paths``, the
+    worktree being about to go; ``False`` when the files are unreadable, and with a ``Warning:`` line when the setting
+    is.
 
     GitHub's list of the PR's files, every page: it has no limit of lines, and a merged PR keeps it.
     """
@@ -510,7 +512,13 @@ def _touches_shipped(task: Task, pr: dict[str, Any]) -> bool:
         check=False,
         cwd=str(task.main_dir),
     )
-    return result.returncode == 0 and any(targets.is_shipped(line.strip()) for line in result.stdout.splitlines())
+    if result.returncode != 0:
+        return False
+    try:
+        return any(targets.is_shipped(line.strip(), task.main_dir) for line in result.stdout.splitlines())
+    except project_settings.SettingsError as exc:
+        done.append(f"Warning: whether a release ships this change could not be told: bad project settings ({exc}).")
+        return False
 
 
 def _remove_sessions(task: Task, done: list[str]) -> tuple[Path | None, str | None]:
@@ -665,7 +673,7 @@ def after_merge(
         _render_main(task, done)
         _after_merge(task, done)
     # release.py ships the project's base, the setting base_branch (QS-579).
-    release = base == task.setting and _touches_shipped(task, pr)
+    release = base == task.setting and _touches_shipped(task, pr, done)
     try:
         _delete_remote_branch(task, done, base)
         record, own = _remove_sessions(task, done)

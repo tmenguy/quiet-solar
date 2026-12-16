@@ -1,7 +1,8 @@
 """The sample project: what the in-process harness code sees by default.
 
-Its prefix is ``SMP``, its base ``trunk``, its product ``src/sample/``. The
-conftest's defaults answer its names and base (``SPHarness/tests/conftest.py``); a
+Its prefix is ``SMP``, its base ``trunk``, its product ``src/sample/``, its
+tests ``checks/`` (:data:`SAMPLE_PATHS`). The conftest's defaults answer its
+names, base and paths (``SPHarness/tests/conftest.py``); a
 test that needs a real repository builds one with :func:`make_sample` or
 the ``sample`` fixture. Import it only as
 ``from SPHarness.tests._sample import <names>``.
@@ -41,7 +42,20 @@ import task_names  # type: ignore[import-not-found]  # noqa: E402
 SAMPLE_PREFIX = "SMP"
 SAMPLE_BASE = "trunk"
 SAMPLE_PRODUCT = "src/sample"
-SAMPLE_SETTINGS: dict[str, Any] = {"project_prefix": SAMPLE_PREFIX, "base_branch": SAMPLE_BASE}
+SAMPLE_TESTS = "checks"
+# The sample's paths (QS-620), unlike this installation's: a factory file inside the product's tests, a build file at
+# the root, and `tools/`, which no sample has.
+SAMPLE_PATHS: dict[str, list[str]] = {
+    "shipped": [f"{SAMPLE_PRODUCT}/"],
+    "product": [f"{SAMPLE_TESTS}/"],
+    "factory": ["scripts/", "tools/", f"{SAMPLE_TESTS}/test_build.py", "build.cfg", ".gitignore"],
+    "neutral": ["README.md"],
+}
+SAMPLE_SETTINGS: dict[str, Any] = {
+    "project_prefix": SAMPLE_PREFIX,
+    "base_branch": SAMPLE_BASE,
+    "paths": SAMPLE_PATHS,
+}
 SAMPLE_NAMES = task_names.TaskNames(SAMPLE_PREFIX)
 
 # The sample's bricks: each adds a line, its name and its arguments, to the file $SAMPLE_LOG names. The check fails while

@@ -1,18 +1,20 @@
 """The project's settings: ``.sph/settings.json`` and its per-machine override (QS-514, QS-521, QS-540, QS-545).
 
-Two files, both optional. Where they are read depends on what the read
-is for: a check of a tree's own files against a setting (the ratchet,
-``project_traces.py``, and the prefix guard) reads those of the tree it
-checks; every other read, those of the **main checkout**, never a
-worktree's copy (which may be at an older commit):
+Two files. Where they are read depends on what the read is for: a read
+that describes a tree's own files (``paths``; the ratchet,
+``project_traces.py``; the prefix guard) reads those of that tree; every
+other read, those of the **main checkout**, never a worktree's copy
+(which may be at an older commit):
 
-- ``.sph/settings.json``, tracked;
-- ``.sph/settings.local.json``, ignored by git: a key it holds replaces
-  the same key of the tracked file — but ``project_prefix``, which it
-  may not hold, nor ``base_branch``, nor ``project_terms``.
+- ``.sph/settings.json``, tracked, which holds the two required keys,
+  ``project_prefix`` and ``paths``;
+- ``.sph/settings.local.json``, optional, ignored by git: a key it holds
+  replaces the same key of the tracked file — but ``project_prefix``,
+  which it may not hold, nor ``paths``, nor ``base_branch``, nor
+  ``project_terms``.
 
 Each is a JSON object, read as UTF-8 (a byte order mark is accepted). A
-key the pipeline does not know is ignored. Four keys are read:
+key the pipeline does not know is ignored. Five keys are read:
 
 - ``worktrees_dir``: the directory in which the worktree of issue
   ``<N>`` is the task's branch name. Every ``{project}`` in it is
@@ -20,9 +22,11 @@ key the pipeline does not know is ignored. Four keys are read:
   directory. Then ``~`` is expanded and a relative path is resolved
   against the main checkout; the result is normalized, symlinks left as
   they are. Absent from both files, it is :data:`DEFAULT_WORKTREES_DIR`.
-- ``project_prefix``: the prefix of the task names, read by
-  :func:`project_prefix` from the tracked file only. This module returns
-  ``None`` for "no value": the default prefix lives in ``task_names.py``.
+- ``project_prefix``: the prefix of the task names, required; read by
+  :func:`project_prefix` from the tracked file only.
+- ``paths``: the project's paths by class, required; read by
+  :func:`paths` from the tracked file only. ``targets.py`` adds the
+  harness's own places and classifies.
 - ``base_branch``: the project's default base branch, read by
   :func:`base_branch` from the tracked file only;
   :data:`DEFAULT_BASE_BRANCH` when absent. This module is the one home of
@@ -47,7 +51,7 @@ import json
 import os
 import re
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from pathlib import Path
 from typing import Any
 
@@ -62,6 +66,10 @@ _BASE_MAX = 45
 
 SETTINGS_FILES = (".sph/settings.json", ".sph/settings.local.json")
 
+# The lists of the setting ``paths`` (QS-620), and what an entry of one may be.
+PATH_LISTS = ("shipped", "product", "factory", "neutral")
+_SEGMENT = r"(?!\.{1,2}(?:/|\Z))[A-Za-z0-9._@+-]+"
+_PATH = re.compile(rf"(?!-){_SEGMENT}(?:/{_SEGMENT})*/?")
 
 # What project_prefix may hold: ASCII letters and digits, a letter first, 16 at most. task_names.is_task_dir_shape
 # accepts the same prefixes, followed by "_<N>": a test keeps the two in step.
@@ -94,22 +102,65 @@ def load(main: str | Path) -> dict[str, Any]:
     return merged
 
 
-def project_prefix(main: str | Path) -> str | None:
-    """The prefix the settings of the tree ``main`` give, ``None`` when they give none; runs no git command.
+def project_prefix(main: str | Path) -> str:
+    """The prefix the settings of the tree ``main`` give; runs no git command.
 
     ``main`` is the main checkout for every read that names a task, the
     tree it checks for the ratchet and the prefix guard.
 
-    ``None`` when ``.sph/settings.json`` does not exist or holds no
-    ``project_prefix``. Raises :class:`SettingsError`, whose message starts
-    with the file's path, when that file cannot be read, decoded or parsed,
+    Raises :class:`SettingsError`, whose message starts with the file's
+    path, when ``.sph/settings.json`` cannot be read, decoded or parsed,
     is not a JSON object, or holds a ``project_prefix`` that is not 1 to 16
     ASCII letters and digits starting with a letter (its ``worktrees_dir``
     is not looked at); else when ``.sph/settings.local.json`` is a JSON
-    object that holds the key, whatever its value. A local file that cannot
-    be used otherwise is ignored here.
+    object that holds the key, whatever its value; else when the tracked
+    file does not exist or holds no such key. A local file that cannot be
+    used otherwise is ignored here.
     """
-    return _tracked_only(main, "project_prefix", _prefix_problem)
+    return _required(main, "project_prefix", _prefix_problem, "the prefix of the task names")
+
+
+def paths(tree: str | Path, reserved: Collection[str] = ()) -> dict[str, list[str]]:
+    """The project's paths by class, from the tracked file of ``tree``: the four lists of :data:`PATH_LISTS`, a
+    missing one empty, each entry as written. Runs no git command.
+
+    An entry is a repository-relative path: segments of ASCII letters,
+    digits and ``._@+-`` separated by ``/``, none of them ``.`` nor ``..``,
+    no leading ``/`` nor ``-``, a trailing ``/`` allowed and without
+    meaning. Raises :class:`SettingsError` as :func:`project_prefix` does,
+    the missing key included; a bad value is also another key than the four
+    lists, a list that is none, an entry of another form, one listed twice,
+    in one list or two, and one of ``reserved``, which the caller classifies
+    itself.
+    """
+    given = _required(tree, "paths", lambda value: _paths_problem(value, reserved), "the project's paths by class")
+    return {name: list(given.get(name, [])) for name in PATH_LISTS}
+
+
+def _paths_problem(value: object, reserved: Collection[str]) -> str | None:
+    lists = ", ".join(PATH_LISTS)
+    if not isinstance(value, dict):
+        return f"paths must be an object of lists ({lists}), not {json.dumps(value)}"
+    taken = {path.rstrip("/") for path in reserved}
+    seen: set[str] = set()
+    for name, entries in value.items():
+        if name not in PATH_LISTS:
+            return f"paths: {json.dumps(name)} is none of its lists ({lists})"
+        if not isinstance(entries, list):
+            return f"paths: {name} must be a list of paths, not {json.dumps(entries)}"
+        for entry in entries:
+            if not isinstance(entry, str) or not _PATH.fullmatch(entry):
+                return (
+                    f"paths: {name}: {json.dumps(entry)} must be a path relative to the repository, its segments of "
+                    "ASCII letters, digits and ._@+- separated by /, none of them . nor .., with no leading / nor -"
+                )
+            path = entry.rstrip("/")
+            if path in taken:
+                return f"paths: {name}: {json.dumps(entry)} is one of the harness's own places, which no setting lists"
+            if path in seen:
+                return f"paths: {name}: {json.dumps(entry)} is listed twice"
+            seen.add(path)
+    return None
 
 
 def project_terms(main: str | Path, prefix_in: Callable[[str], str | None] | None = None) -> list[str]:
@@ -189,6 +240,15 @@ def _tracked_only(main: str | Path, key: str, problem: Callable[[Any], str | Non
             f"{local}: {key} cannot be set here; it belongs in {SETTINGS_FILES[0]}, the project's tracked file"
         )
     return data.get(key)
+
+
+def _required(main: str | Path, key: str, problem: Callable[[Any], str | None], what: str) -> Any:
+    """:func:`_tracked_only`, a missing ``key`` raised too: ``what`` says what it gives."""
+    value = _tracked_only(main, key, problem)
+    if value is None:
+        tracked = Path(os.path.abspath(main)) / SETTINGS_FILES[0]
+        raise SettingsError(f"{tracked}: {key} is missing: it is required, {what}")
+    return value
 
 
 def base_problem(value: object) -> str | None:

@@ -527,7 +527,8 @@ class TestGateBase:
     ) -> None:
         import project_settings  # type: ignore[import-not-found]
 
-        with patch.object(cs, "task_issue", side_effect=project_settings.SettingsError("bad")):
+        main = patch.object(project_settings, "main_checkout_of", return_value=Path("/x"))
+        with main, patch.object(cs, "task_issue", side_effect=project_settings.SettingsError("bad")):
             assert cs.gate_base() == "beta-test"
         assert "warning" in capsys.readouterr().err
 
@@ -617,6 +618,18 @@ def test_the_prefix_is_the_settings_one(cs: Any) -> None:
     with run, ci:
         assert cs.task_issue("ZZ_7") == (7, "ZZ_7")
         assert cs.task_issue(SAMPLE_NAMES.branch(7)) is None
+
+
+@pytest.mark.real_task_names
+@pytest.mark.real_task_base
+def test_the_base_in_no_repository_is_the_default_one(cs: Any, capsys: pytest.CaptureFixture[str]) -> None:
+    """QS-620 AC-5: there is no prefix to read there, and the gate's base goes on without names."""
+    import project_settings  # type: ignore[import-not-found]
+
+    assert cs.resolve_gate_base() == project_settings.DEFAULT_BASE_BRANCH
+    err = capsys.readouterr().err
+    assert f"{cs.REPO_ROOT}: in no git repository" in err
+    assert f"diffing against origin/{project_settings.DEFAULT_BASE_BRANCH}" in err
 
 
 # --------------------------------------------------------------------------- #

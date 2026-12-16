@@ -84,8 +84,7 @@ phases count as one (`sph-implem`), and when the record holds such a session
 but `claude agents` cannot be read, nothing starts either.
 
 **Permissions.** The launch passes no permission flag: the session takes
-the user's own default mode (`permissions.defaultMode`; `auto` on the
-maintainer's Mac). If that mode blocks a phase, the remedy is first an
+the user's own default mode (`permissions.defaultMode`). If that mode blocks a phase, the remedy is first an
 allow rule in the project's `.claude/settings.json`;
 `--dangerously-skip-permissions` only as a last resort, on the user's
 decision.

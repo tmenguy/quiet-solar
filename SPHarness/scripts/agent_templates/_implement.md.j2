@@ -69,10 +69,8 @@ that the plan found concerned: an acceptance criterion to update it, or
 a line `Doc-OK: <doc path> — <reason>`. When the gate reports a stale
 doc the plan did not foresee, update it, or add that line to the story.
 [% else %]
-**Edit scope.** `SPHarness/`, `.sph/`, `scripts/`, `.claude/`, `.github/`,
-`docs/`, `tests/test_quality_gate.py` and the top-level config
-(`pyproject.toml`, `pytest.ini`, `requirements*.txt`, `CLAUDE.md`,
-`.gitignore`, `setup.cfg`). When the
+**Edit scope.** The factory's paths ([[ "`" ~ factory_paths | join("`, `") ~ "`" ]])
+and `docs/`. When the
 story needs a change to product code or to product tests, stop and tell
 the user: that work belongs to `sph-implement-task`.
 [% endif %]
@@ -115,7 +113,7 @@ On a green gate, commit and open the PR without asking — the workflow
 authorizes both:
 
 ```bash
-git add [[ (product_paths | join(" ")) ~ " docs/stories/" if product else "SPHarness/ .sph/ scripts/ .claude/ .github/ docs/ tests/test_quality_gate.py pytest.ini CLAUDE.md" ]] ':(exclude)docs/stories/*.review_ledger.json'
+git add [[ (product_staged | join(" ")) ~ " docs/stories/" if product else (factory_staged | join(" ")) ~ " docs/" ]] ':(exclude)docs/stories/*.review_ledger.json'
 git commit -m "[[ task_ref ]]: <short summary>"
 python SPHarness/scripts/create_pr.py \
     --title "[[ task_ref ]]: {{title}}" \

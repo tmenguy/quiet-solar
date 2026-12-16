@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The ratchet on the project's traces in the pipeline's files (QS-545).
 
-The pipeline is being separated from the project it was built in. A
+The pipeline holds nothing that is true of one project only. A
 *trace* of the project is an occurrence, in one of the pipeline's files,
 of a term of the setting ``project_terms`` or of the prefix of the task
 names. This script counts them, file by file, against the tracked
@@ -213,7 +213,7 @@ def read_baseline(root: Path) -> dict[str, int] | None:
 
 
 def write_baseline(root: Path, counts: dict[str, int]) -> None:
-    """Write ``counts`` as the baseline of ``root``, keys sorted, at once (``.sph`` created when missing); raises
+    """Write ``counts`` as the baseline of ``root``, keys sorted, at once; raises
     ``OSError``."""
     utils.atomic_write(root / BASELINE, json.dumps(dict(sorted(counts.items())), indent=2) + "\n")
 

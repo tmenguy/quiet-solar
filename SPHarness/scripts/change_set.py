@@ -216,7 +216,8 @@ def resolve_gate_base() -> str:
     """``$GITHUB_BASE_REF`` when set and not empty (CI on a PR); else the ``base:`` label of the issue of a task
     branch; else the project's setting ``base_branch`` — on a branch that is no task's, with no ``base:`` label,
     or, with a warning, when the task's names or labels cannot be read or hold two or an invalid ``base:`` label;
-    else, with a warning, when the setting cannot be read, the default base."""
+    else, with a warning, when the setting cannot be read or :data:`REPO_ROOT` is in no repository, the default
+    base."""
     pr_base = os.environ.get("GITHUB_BASE_REF", "").strip()
     if pr_base:
         return pr_base
@@ -240,8 +241,14 @@ def resolve_gate_base() -> str:
     if labelled is not None:
         return labelled
     try:
-        # Names that cannot be read leave the task-branch check out: the same file gives the setting.
-        base = project_settings.base_branch(main) if names is None else task_base.setting(main, names)
+        # Names that cannot be read leave the task-branch check out: the same file, when there is one, gives the
+        # setting.
+        if names is not None:
+            base = task_base.setting(main, names)
+        elif main is not None:
+            base = project_settings.base_branch(main)
+        else:
+            base = project_settings.DEFAULT_BASE_BRANCH
     except project_settings.SettingsError as exc:
         base = project_settings.DEFAULT_BASE_BRANCH
         problem = f"the project's setting base_branch cannot be read ({exc})"
