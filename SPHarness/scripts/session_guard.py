@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The archive guard: a pipeline session that was archived removes itself (QS-498 C4).
+"""The archive guard: a pipeline session that was archived removes itself.
 
 Run by the hooks of ``.claude/settings.json`` — ``SessionStart``,
 ``PreToolUse`` on ``Bash`` and ``Stop`` — in every session of the
@@ -10,9 +10,9 @@ a hook while Remote Control is connected and gone after an archive.
 
 It acts only in a session the pipeline started: the name of
 ``$CLAUDE_PROJECT_DIR`` is ``<prefix>_<N>``, the prefix being the one the
-settings of its main checkout give (QS-521), and the record of ``<N>``
+settings of its main checkout give, and the record of ``<N>``
 (``launchers/sessions.py``) holds this session — its listing ``id`` starts
-``CLAUDE_CODE_SESSION_ID``, or (QS-510) it is the name of
+``CLAUDE_CODE_SESSION_ID``, or it is the name of
 ``$CLAUDE_JOB_DIR`` and ``CLAUDE_CODE_SESSION_ID`` is the id the guard
 recorded at a ``/clear`` of that job (``guard/<id>.cleared``):
 ``/clear`` keeps the job and changes the session id. A ``claude`` started
@@ -72,7 +72,7 @@ def main() -> int:
     project = os.environ.get("CLAUDE_PROJECT_DIR", "")
     if not session or not project or not task_names.is_task_dir_shape(Path(project).name):
         return 0
-    # QS-521 D5: the project's names, read only in a directory shaped like a task worktree; settings that
+    # The project's names, read only in a directory shaped like a task worktree; settings that
     # cannot give them leave the session alone, so that it can still repair the file.
     import project_settings  # type: ignore[import-not-found]  # noqa: PLC0415
 

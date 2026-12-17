@@ -8,25 +8,25 @@
 # SPHarness/scripts/task_names.py): the script does not know how a task is named.
 #
 # <worktrees_dir> is an absolute path, created with its parents when missing:
-# the directory the project settings give (QS-514). The script does not read
+# the directory the project settings give. The script does not read
 # the settings — it does not parse JSON — so its caller (setup_task.py)
 # resolves them; see SPHarness/docs/settings.md.
 #
-# <base> is the task's base branch (QS-540): a new branch starts from
+# <base> is the task's base branch: a new branch starts from
 # origin/<base>. The caller (setup_task.py) has checked that it exists on
 # origin; the script only checks that it is a branch name.
 #
 # In a new or rebuilt worktree, the script links the worktree's .sph/venv to the
-# main checkout's when that exists (QS-589; SPHarness/scripts/harness_env.py holds
+# main checkout's when that exists (SPHarness/scripts/harness_env.py holds
 # the rule), then runs the project's brick, the main checkout's
-# scripts/project/worktree.sh, when there is one (QS-616;
-# SPHarness/docs/project-scripts.md): what else a worktree takes from the main
+# scripts/project/worktree.sh, when there is one
+# (SPHarness/docs/project-scripts.md): what else a worktree takes from the main
 # checkout is the project's. The brick gets this script's environment, which
 # setup_task.py gives without the harness's.
 
 set -euo pipefail
 
-# FIX #05: consolidate temp-file cleanup into a single EXIT trap. Each
+# Consolidate temp-file cleanup into a single EXIT trap. Each
 # task below that needs a stderr-capture file pushes its mktemp result
 # into TMPFILES; the trap rms them all on any exit path. This avoids the
 # per-task-trap-overwrites-previous-trap foot-gun (bash only keeps one
@@ -40,24 +40,24 @@ _sph_cleanup_tmpfiles() {
 }
 trap _sph_cleanup_tmpfiles EXIT
 
-# FIX #04 MF-2 / SF-1 / SF-3: the visible content of a directory, the first
+# The visible content of a directory, the first
 # few offending names, one per line (empty when there is none).
 # Exclusions:
 #   - `.git` (exact): the tracked worktree's git dir/file.
 #   - `.DS_Store` and the caches `__pycache__`, `.pytest_cache`,
-#     `.mypy_cache`, `.ruff_cache`, `.tox` (FIX #05 SF-3): transient files
+#     `.mypy_cache`, `.ruff_cache`, `.tox`: transient files
 #     a stale worktree dir is full of; they would otherwise false-positive
 #     the content check and block recovery.
 #   - Unless the second argument is `strict`: the tool dotfiles `.idea`,
 #     `.vscode`, `.envrc`, `.python-version`, and `.venv`, `node_modules`.
-#     QS-517 F-009: a directory recreated without `.git` is checked
+#     A directory recreated without `.git` is checked
 #     `strict` — a hand-written `.envrc` there is the user's, not clutter.
 # Do NOT exclude `.gitignore`, `.gitattributes`, `.gitmodules` —
 # if those are loose in a stale directory, the operator probably
 # wants to know before we wipe them.
-# QS-517 F-010: under pipefail, `head` closing the pipe early makes `find`
+# Under pipefail, `head` closing the pipe early makes `find`
 # die of SIGPIPE (status 141), which is not a failure here. Any other `find`
-# failure fails the function (F-019): the check fails closed before an rm -rf.
+# failure fails the function: the check fails closed before an rm -rf.
 _sph_visible_content() {
     local skip=(.git .DS_Store __pycache__ .pytest_cache .mypy_cache .ruff_cache .tox)
     if [ "${2:-}" != "strict" ]; then
@@ -76,7 +76,7 @@ if [ $# -ne 3 ]; then
     exit 1
 fi
 
-# P4: the branch is a task branch: a prefix (a letter, then letters and
+# The branch is a task branch: a prefix (a letter, then letters and
 # digits), an underscore and the issue number. Anything else is refused.
 if ! [[ "$1" =~ ^[A-Za-z][A-Za-z0-9]*_[0-9]+$ ]]; then
     echo "$USAGE"
@@ -84,7 +84,7 @@ if ! [[ "$1" =~ ^[A-Za-z][A-Za-z0-9]*_[0-9]+$ ]]; then
 fi
 BRANCH="$1"
 
-# QS-540: the base is a branch name, printed back by git as it is given.
+# The base is a branch name, printed back by git as it is given.
 if [ -z "$3" ] || [ "$(git check-ref-format --branch "$3" 2>/dev/null || true)" != "$3" ]; then
     echo "$USAGE"
     echo "Error: '$3' is not a valid base branch name"
@@ -92,7 +92,7 @@ if [ -z "$3" ] || [ "$(git check-ref-format --branch "$3" 2>/dev/null || true)" 
 fi
 BASE="$3"
 
-# QS-514: the directory is resolved by the caller; trailing slashes removed.
+# The directory is resolved by the caller; trailing slashes removed.
 case "$2" in
     /*) ;;
     *)
@@ -105,7 +105,7 @@ while [ "${#WORKTREES_DIR}" -gt 1 ] && [ "${WORKTREES_DIR%/}" != "$WORKTREES_DIR
     WORKTREES_DIR="${WORKTREES_DIR%/}"
 done
 
-# P1: Resolve main worktree reliably (works even if run from inside a worktree)
+# Resolve main worktree reliably (works even if run from inside a worktree)
 MAIN_DIR="$(git worktree list --porcelain | head -1 | sed 's/^worktree //')"
 
 mkdir -p "$WORKTREES_DIR"
@@ -122,7 +122,7 @@ WORKTREES_DIR_CANON="$(cd "$WORKTREES_DIR" && pwd -P)"
 WORKTREE_DIR="${WORKTREES_DIR%/}/${BRANCH}"
 WORKTREE_DIR_CANON="${WORKTREES_DIR_CANON%/}/${BRANCH}"
 
-# FIX #05 SF-6: track whether this run rebuilt the worktree directory.
+# Track whether this run rebuilt the worktree directory.
 # If we rebuilt it (either `worktree remove --force` or `rm -rf`), the
 # divergence check at the end of the script must not refuse-and-loop
 # against a pre-existing diverged origin/${BRANCH}: there is no operator
@@ -132,15 +132,15 @@ WORKTREE_DIR_CANON="${WORKTREES_DIR_CANON%/}/${BRANCH}"
 # checkout).
 WORKTREE_RECOVERED="no"
 
-# QS-517: the worktree of <branch> moved by hand into the directory given.
+# The worktree of <branch> moved by hand into the directory given.
 # Its `.git` file still points at its registration in this repository, which
 # git lists at the old place: `git worktree repair` relinks it, so the block
 # below finds it set up instead of wiping it as a stale directory. Only when
 # the registration is this repository's, holds <branch>, and its old place
 # is gone (a copy, not a move, is left to the block below).
-# F-008: both paths may be relative (`worktree.useRelativePaths`, git 2.48+):
+# Both paths may be relative (`worktree.useRelativePaths`, git 2.48+):
 # the `gitdir:` line to the worktree, the registration's `gitdir` to itself.
-# F-016: written relative to the old place, the `gitdir:` line no longer
+# Written relative to the old place, the `gitdir:` line no longer
 # resolves after a move to another depth; the registration is then found by
 # its name under this repository's worktrees, as `git worktree repair` does.
 if [ -f "${WORKTREE_DIR}/.git" ]; then
@@ -173,7 +173,7 @@ if [ -f "${WORKTREE_DIR}/.git" ]; then
     fi
 fi
 
-# QS-517: a worktree git lists on refs/heads/<branch> that lost its `.git` —
+# A worktree git lists on refs/heads/<branch> that lost its `.git` —
 # its directory deleted by hand (no prune), or recreated since — makes
 # `git worktree add` refuse the branch, here or in any other directory. Each
 # such registration of this branch is removed, with its path exactly as the
@@ -209,7 +209,7 @@ BRANCH_WORKTREES="$(git -C "$MAIN_DIR" worktree list --porcelain | awk -v b="bra
 while IFS= read -r entry; do
     [ -n "$entry" ] || continue
     listed="${entry#? }"
-    # F-012: an unreadable directory cannot tell whether it holds its `.git`.
+    # An unreadable directory cannot tell whether it holds its `.git`.
     if [ -d "$listed" ] && ! { [ -r "$listed" ] && [ -x "$listed" ]; }; then
         {
             echo "Error: worktree ${listed} is listed by git but cannot be read."
@@ -272,7 +272,7 @@ if [ -d "$WORKTREE_DIR" ]; then
         | grep -qxF -e "$WORKTREE_DIR" -e "$WORKTREE_DIR_CANON"; then
         IS_TRACKED_WORKTREE="yes"
     fi
-    # FIX #04 MF-1: the cleanliness gate must run only on the destructive
+    # The cleanliness gate must run only on the destructive
     # arms, NOT before the happy-path no-op detection. A developer with
     # uncommitted edits in a healthy <prefix>_<N> worktree re-running setup
     # (re-symlink, re-verify upstream) was previously blocked by the
@@ -280,11 +280,11 @@ if [ -d "$WORKTREE_DIR" ]; then
     # Resolve happy path / detached-HEAD first; only then gate destructive
     # recovery on cleanliness.
     if [ "$IS_TRACKED_WORKTREE" = "yes" ]; then
-        # FIX #05 SF-4: previously `|| echo ""` silently swallowed
-        # rev-parse failure, which `git status` at L121 catches in *most*
+        # Previously `|| echo ""` silently swallowed
+        # rev-parse failure, which `git status` below catches in *most*
         # cases — but not when `.git` is a *file* with a bad gitdir
         # pointer (rev-parse fails first, status path never runs because
-        # the if-block at L117 sees `.git` as present). Capture stderr
+        # its `.git` guard sees `.git` as present). Capture stderr
         # and surface it; the operator gets a real remediation hint.
         RP_STDERR="$(mktemp -t worktree-setup.XXXXXX)"
         TMPFILES+=("$RP_STDERR")
@@ -317,7 +317,7 @@ if [ -d "$WORKTREE_DIR" ]; then
             exit 0
         fi
     fi
-    # FIX #04 SF-5: refuse to proceed when $WORKTREE_DIR is unreadable.
+    # Refuse to proceed when $WORKTREE_DIR is unreadable.
     # Otherwise `find` emits nothing, HAS_NONGIT_CONTENT stays empty, and
     # recovery falls through to `rm -rf` which then fails messily.
     if ! { [ -r "$WORKTREE_DIR" ] && [ -x "$WORKTREE_DIR" ]; }; then
@@ -361,9 +361,9 @@ if [ -d "$WORKTREE_DIR" ]; then
             HAS_NONGIT_CONTENT="$OFFENDING"
         fi
     fi
-    # FIX #05 SF-5: when the worktree is tracked by porcelain but `.git`
+    # When the worktree is tracked by porcelain but `.git`
     # has been manually removed, DIRTY/STASHES are empty (the
-    # `.git`-present guard at L117 short-circuits) and the prior
+    # `.git`-present guard above short-circuits) and the prior
     # HAS_NONGIT_CONTENT clause was gated on `IS_TRACKED_WORKTREE="no"`.
     # Recovery would then `worktree remove --force` and wipe user
     # content. Gate destructive recovery on HAS_NONGIT_CONTENT whenever
@@ -410,7 +410,7 @@ if [ -d "$WORKTREE_DIR" ]; then
     fi
 fi
 
-# QS-517: a registration cleared above proves the local branch is the one
+# A registration cleared above proves the local branch is the one
 # the deleted worktree held, and it may hold unpushed commits: no reset to
 # origin/<branch>, even when a stale directory was removed above.
 if [ "$REGISTRATION_CLEARED" = "yes" ]; then
@@ -426,8 +426,8 @@ mkdir -p "$WORKTREES_DIR"
 
 # Create worktree — reuse existing branch or create new one
 if git -C "$MAIN_DIR" show-ref --verify --quiet "refs/heads/${BRANCH}" 2>/dev/null; then
-    # F17: Warn if existing branch has diverged from its base: the base moved on since the branch left it
-    # (QS-540 D9: origin/<base>, which a local branch of that name may not exist for; review F-028: the
+    # Warn if existing branch has diverged from its base: the base moved on since the branch left it
+    # (origin/<base>, which a local branch of that name may not exist for; the
     # base must be an ancestor of the branch, not the reverse — a branch holding its own work is fine).
     if ! git -C "$MAIN_DIR" merge-base --is-ancestor "origin/${BASE}" "$BRANCH" 2>/dev/null; then
         echo "Warning: Branch ${BRANCH} has diverged from origin/${BASE}. Consider rebasing."
@@ -439,7 +439,7 @@ else
     git -C "$MAIN_DIR" worktree add "$WORKTREE_DIR" -b "$BRANCH" "origin/${BASE}"
 fi
 
-# QS-589 D3: one harness environment per repository, the main checkout's
+# One harness environment per repository, the main checkout's
 # .sph/venv; a new or rebuilt worktree gets a link to it, before the project's
 # brick. Without it, the setup says so (the hooks would say it at every call)
 # and goes on.
@@ -454,12 +454,12 @@ else
     echo "the harness's environment is missing: ${HARNESS_VENV}/bin/python — run: python3 SPHarness/scripts/harness_env.py --setup" >&2
 fi
 
-# QS-616: the project's own brick, when the main checkout has one. It runs
+# The project's own brick, when the main checkout has one. It runs
 # once, in the worktree, on a new or rebuilt worktree only (the early return
 # above keeps one already set up), before the HEAD check and the push. Its
 # output goes to stderr, which setup_task.py shows on a failure, and keeps the
 # lines it parses on stdout. A failure removes the worktree this run created,
-# whatever the brick left in it, and keeps its branch (review F-001, F-002): the
+# whatever the brick left in it, and keeps its branch: the
 # early return would keep a worktree whose branch already tracks
 # origin/<branch>, and the cleanliness check would refuse one holding a file
 # the brick wrote; the next setup creates it again and runs the brick again.
@@ -507,13 +507,13 @@ fi
 # failure ad infinitum until the operator intervenes manually. Use
 # `ls-remote` rather than a full `fetch` — cheaper and avoids mutating
 # local refs in a setup script.
-# FIX #04 SF-4: previously `2>/dev/null` suppressed network/auth errors,
+# Previously `2>/dev/null` suppressed network/auth errors,
 # leaving REMOTE_TIP empty and silently turning the divergence guard
 # into a no-op. Capture stderr alongside stdout and check the exit code
 # explicitly so a genuine ls-remote failure is surfaced. An empty
 # REMOTE_TIP now unambiguously means "branch doesn't exist on origin"
 # rather than "we couldn't tell".
-# FIX #05 MF-1: the previous `2>&1` capture mixed SSH banners / MOTD /
+# The previous `2>&1` capture mixed SSH banners / MOTD /
 # known_hosts warnings / X11-forwarding warnings into REMOTE_TIP_OUTPUT
 # on *successful* ls-remote runs. `awk '{print $1}'` then emitted the
 # first column of every line → REMOTE_TIP became multi-line garbage,
@@ -534,7 +534,7 @@ REMOTE_TIP="$(echo "$REMOTE_TIP_OUTPUT" | awk '{print $1}')"
 # Empty REMOTE_TIP now genuinely means "branch doesn't exist on origin",
 # not "ls-remote failed" and not "stderr contaminated the SHA pipeline".
 
-# FIX #05 SF-6: when this run rebuilt the worktree, the local ${BRANCH}
+# When this run rebuilt the worktree, the local ${BRANCH}
 # may have been recreated from origin/<base> (if refs/heads/${BRANCH} was
 # also deleted before the rerun). If origin/${BRANCH} has commits not in
 # origin/<base>, the divergence check below would refuse-and-loop forever:
@@ -572,9 +572,9 @@ if [ -n "$REMOTE_TIP" ]; then
         # not a real error worth surfacing.
         if ! git -C "$WORKTREE_DIR" cat-file -e "${REMOTE_TIP}^{commit}" 2>/dev/null; then
             echo "Fetching origin/${BRANCH} to compare ancestry..."
-            # FIX #05 SF-1: previously `2>/dev/null` swallowed the
-            # `fatal: …` line the same way ls-remote did before fix #04
-            # SF-4. Capture stderr and surface it on failure.
+            # Previously `2>/dev/null` swallowed the
+            # `fatal: …` line the same way. Capture stderr and surface
+            # it on failure.
             FETCH_STDERR="$(mktemp -t worktree-setup.XXXXXX)"
             TMPFILES+=("$FETCH_STDERR")
             if ! git -C "$WORKTREE_DIR" fetch origin "$BRANCH" 2>"$FETCH_STDERR"; then
@@ -585,14 +585,14 @@ if [ -n "$REMOTE_TIP" ]; then
                 exit 1
             fi
         fi
-        # FIX #05 SF-2: previously a boolean `if ! merge-base …` and
+        # Previously a boolean `if ! merge-base …` and
         # `2>/dev/null` collapsed rc=1 ("not ancestor", i.e. genuine
         # non-fast-forward) with rc>1 ("real git error": bad ref, broken
         # repo, etc.) into the same misleading "rebase manually"
         # message. Capture rc and stderr explicitly so each path gets
         # the right diagnostic. `set +e … set -e` around the bare call
         # is safest — pipefail / -e interactions in command-sub form are
-        # subtle (the same reason fix #04 spelled this out for ls-remote).
+        # subtle.
         MB_STDERR="$(mktemp -t worktree-setup.XXXXXX)"
         TMPFILES+=("$MB_STDERR")
         set +e
@@ -637,7 +637,7 @@ echo "Publishing ${BRANCH} to origin and setting upstream..."
 # Wrap the push with explicit failure handling: under bare `set -e` the
 # script aborts with no actionable hint on auth expiry, network drop,
 # pre-push hook reject, or credential prompt hang.
-# FIX #04 SF-2: previous wording said "Worktree IS fully set up locally
+# The previous wording said "Worktree IS fully set up locally
 # — only the publish step failed", which misled operators into thinking
 # a re-run would skip straight past setup. In fact the partial-state
 # recovery arm rebuilds the worktree from scratch on the next run.

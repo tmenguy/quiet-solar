@@ -1,4 +1,4 @@
-"""Launcher for Claude Code: the phase pin, and the next phase's session (QS-466).
+"""Launcher for Claude Code: the phase pin, and the next phase's session.
 
 A hand-off ends with one question; on the user's yes, ``build_payload``
 starts the next phase's session in the background::
@@ -19,7 +19,7 @@ can run by hand. The output parsed (``backgrounded · <id>``,
 ``claude agents --json``, ``No session matching``) is that of Claude Code
 2.1.335; it is read here only.
 
-The sweep (QS-498) removes the background sessions the pipeline started
+The sweep removes the background sessions the pipeline started
 whose worktree is gone, and gives back the notices of the sessions the
 archive guard (``session_guard.py``) found archived.
 
@@ -78,17 +78,16 @@ def check_cli_floor(
     (e.g. ``"2.1.278 (Claude Code)"`` — deliberately below the floor) into a
     tuple and compares it to ``floor`` — default
     :data:`models.CLAUDE_CLI_FLOOR`, the ``deep`` ``claude-opus-5-5``
-    requires (QS-367 S4/E8), referenced from there so the floor and the
+    requires, referenced from there so the floor and the
     model needing it cannot drift. A triple *tagged* as the build version —
     either suffixed ``(Claude Code)`` or prefixed ``Claude Code`` — wins
     over any earlier bare triple, so an ``"Update available: 2.1.290"``
     banner cannot mask the real build version printed as
-    ``"2.1.278 (Claude Code)"`` or ``"Claude Code 2.1.278"``
-    (QS-367 S2/N8); absent any tag the first bare triple is used. The scan
-    tolerates a leading ``v`` and a banner line before the version. Each
-    digit group is bounded to nine digits so a pathological run cannot
-    overflow ``int`` (QS-367 N1). Returns a one-line warning string when
-    strictly below the floor, else ``None``.
+    ``"2.1.278 (Claude Code)"`` or ``"Claude Code 2.1.278"``; absent any
+    tag the first bare triple is used. The scan tolerates a leading ``v``
+    and a banner line before the version. Each digit group is bounded to
+    nine digits so a pathological run cannot overflow ``int``. Returns a
+    one-line warning string when strictly below the floor, else ``None``.
 
     Pure and total: unparseable input (no dotted triple) returns ``None``
     rather than raising — a best-effort guard must never itself break a
@@ -133,10 +132,10 @@ def _warn_if_cli_below_floor() -> None:
     ``stdin`` is closed (``DEVNULL``) so the child cannot inherit the
     caller's stdin, and both streams are concatenated and scanned (some
     builds print the version to ``stderr``, or a banner to ``stdout`` ahead
-    of it, so scanning only the first non-empty stream would miss it —
-    QS-367 S2). Only a successfully parsed, below-floor version prints, and
-    only to ``sys.stderr`` (``stdout`` carries the JSON payload), matching
-    how the render warnings behave.
+    of it, so scanning only the first non-empty stream would miss it). Only
+    a successfully parsed, below-floor version prints, and only to
+    ``sys.stderr`` (``stdout`` carries the JSON payload), matching how the
+    render warnings behave.
     """
     try:
         proc = subprocess.run(
@@ -152,7 +151,7 @@ def _warn_if_cli_below_floor() -> None:
         # Inside the ``try`` on purpose: ``check_cli_floor`` is pure and total
         # for sane input, but a pathological version string could still make
         # ``int()`` raise — the widened ``except`` keeps even that from
-        # breaking the handoff (QS-367 N1).
+        # breaking the handoff.
         warning = check_cli_floor(f"{proc.stdout or ''}\n{proc.stderr or ''}")
     except OSError, ValueError, subprocess.SubprocessError:
         return
@@ -246,7 +245,7 @@ def _read_settings(target: Path) -> dict | None:
 def _render(settings: dict, agent: str, effort: str | None) -> str:
     """Return the on-disk form of ``settings`` with ``agent`` (and effort) pinned.
 
-    The writer owns exactly two keys (QS-358): ``agent``, and
+    The writer owns exactly two keys: ``agent``, and
     ``effortLevel`` — set to ``effort``, or removed when ``effort`` is
     ``None`` so a ``fast`` phase never inherits the previous phase's level.
     It never writes ``model``; a ``model`` already in the file is the
@@ -285,15 +284,15 @@ def _late_render(target: Path, agent: str, effort: str | None) -> str | None:
 
 
 def _write_phase_agent(work_dir: str, agent: str, effort: str | None) -> bool:
-    """Pin ``agent`` into ``<work_dir>/.claude/settings.local.json`` (QS-311).
+    """Pin ``agent`` into ``<work_dir>/.claude/settings.local.json``.
 
-    QS-358: the pin also carries the phase's ``effortLevel`` (``effort``;
+    The pin also carries the phase's ``effortLevel`` (``effort``;
     removed when ``None``). Frontmatter ``effort:`` reaches sub-agents but
     not the main session, so this key is the main session's only path. The
     settings pin fixes the **agent**, not the model: frontmatter decides the
     model on the CLI surface (and for sub-agents), while the Claude GUI's
     model picker decides the main session's and must be set by hand — the
-    handoff names it as ``phase_model`` (QS-367 E7). A settings ``model``
+    handoff names it as ``phase_model``. A settings ``model``
     key loses to the GUI picker, so this writer never sets one.
 
     The Claude Code **GUI** has no ``--agent`` flag, so the only way to
@@ -436,7 +435,7 @@ def _write_phase_agent(work_dir: str, agent: str, effort: str | None) -> bool:
 
 
 # --------------------------------------------------------------------------- #
-# QS-466 — starting the next phase's session
+# Starting the next phase's session
 # --------------------------------------------------------------------------- #
 
 LAUNCH_TIMEOUT_S = 60
@@ -448,12 +447,12 @@ _MAY_HAVE_STARTED = "It may have started anyway: look for it with claude agents 
 
 
 def session_title(issue: int | str, next_cmd: str, short_name: str) -> str:
-    """``<prefix>_<N> <phase word> <short name>`` (QS-466 C2, C3)."""
+    """``<prefix>_<N> <phase word> <short name>``."""
     return task_names.names().session_name(issue, phase_word(next_cmd), short_name)
 
 
 def launch_argv(agent: str, title: str, next_cmd: str) -> list[str]:
-    """The launch command of QS-466 C1: no model, no permission flag."""
+    """The launch command: no model, no permission flag."""
     return [
         "claude",
         "--bg",
@@ -574,7 +573,7 @@ def build_payload(
     short_name: str | None = None,
     launch: bool = False,
 ) -> dict:
-    """Pin the next phase's agent and, with ``launch``, start its session (QS-466 C5).
+    """Pin the next phase's agent and, with ``launch``, start its session.
 
     Order: the agent (an unknown phase raises ``UnknownPhaseError``, a
     ``ValueError``, before anything runs), the CLI floor warning, the model
@@ -609,7 +608,7 @@ def build_payload(
 
     path = sessions.record_path(work_dir, issue)
     # Load, check, launch and save under the record's lock: a second hand-off
-    # of the task waits, then sees the session this one started (review F-016).
+    # of the task waits, then sees the session this one started.
     with sessions.locked(path):
         record = sessions.load(path)
         name = sessions.resolve_short_name(record, short_name, title)
@@ -619,7 +618,7 @@ def build_payload(
 
         started = running = error = None
         if launch:
-            # D21: one session per phase word — the two implement phases share one worktree.
+            # One session per phase word — the two implement phases share one worktree.
             word = phase_word(phase)
             mine = [entry["id"] for entry in record["sessions"] if PHASE_WORD.get(entry["phase"]) == word]
             listed = listed_sessions() if mine else {}
@@ -651,16 +650,16 @@ def build_payload(
 
 
 # --------------------------------------------------------------------------- #
-# QS-498 — the sweep of the ghost sessions, and the guard's removal
+# The sweep of the ghost sessions, and the guard's removal
 # --------------------------------------------------------------------------- #
 
 # The sweep runs at the end of a finish, under the caller's 300 s command
-# timeout (R2-23): its listing and its removals get less than the usual 30 s.
+# timeout: its listing and its removals get less than the usual 30 s.
 SWEEP_TIMEOUT_S = 15
-# At most this many ``claude rm`` at once: a sweep may find dozens of ghosts (F-003).
+# At most this many ``claude rm`` at once: a sweep may find dozens of ghosts.
 REMOVE_WORKERS = 6
 # What introduces, in the notice of an archived session, the command that starts its phase again. The finish
-# reads it: a report that holds one keeps its session open (QS-614 D8).
+# reads it: a report that holds one keeps its session open.
 RESTART_HINT = "To start that phase again: "
 
 
@@ -717,12 +716,12 @@ def is_current_session(short_id: str) -> bool:
 
     A background session's ``$CLAUDE_JOB_DIR`` ends with that id and keeps
     it across ``/clear``, which gives the session a new
-    ``CLAUDE_CODE_SESSION_ID`` (review F-017); otherwise that id starts the
+    ``CLAUDE_CODE_SESSION_ID``; otherwise that id starts the
     session id, as it does until a ``/clear``.
 
     A ``claude`` started from that session's shell inherits its
     ``$CLAUDE_JOB_DIR`` and is taken for the session too, on purpose: the
-    finish and the sweep then spare its parent (QS-510 D5). The archive
+    finish and the sweep then spare its parent. The archive
     guard uses the stricter :func:`is_guarded_session`.
     """
     by_job, by_id, _current = _session_match(short_id)
@@ -730,7 +729,7 @@ def is_current_session(short_id: str) -> bool:
 
 
 def is_guarded_session(short_id: str, directory: Path) -> bool:
-    """The archive guard's test of "this process is the pipeline session ``short_id``" (QS-510 C1).
+    """The archive guard's test of "this process is the pipeline session ``short_id``".
 
     The session id starts with ``short_id``; or ``$CLAUDE_JOB_DIR`` is named
     ``short_id`` and ``directory/guard/<short_id>.cleared`` holds the
@@ -745,13 +744,13 @@ def is_guarded_session(short_id: str, directory: Path) -> bool:
 
 
 def is_clearing_session(short_id: str, directory: Path) -> bool:
-    """A ``/clear`` (``SessionStart`` with ``source: clear``) is the pipeline session ``short_id``'s own (QS-510 C3).
+    """A ``/clear`` (``SessionStart`` with ``source: clear``) is the pipeline session ``short_id``'s own.
 
     ``$CLAUDE_JOB_DIR`` is named ``short_id`` and ``CLAUDE_PID`` is set and
     is the process the session's hooks recorded in
     ``directory/guard/<short_id>.pid``: a ``/clear`` keeps the session's
-    process, and a ``claude`` started from its shell runs in another one
-    (review F-004). Never raises.
+    process, and a ``claude`` started from its shell runs in another
+    one. Never raises.
     """
     by_job, _by_id, _current = _session_match(short_id)
     process = os.environ.get("CLAUDE_PID", "")
@@ -759,15 +758,14 @@ def is_clearing_session(short_id: str, directory: Path) -> bool:
 
 
 def ghosts(main_dir: str | Path, entries: list[dict[str, Any]]) -> list[tuple[dict[str, Any], int]]:
-    """The entries of ``entries`` that are ghosts (QS-498 C1), each with its issue.
+    """The entries of ``entries`` that are ghosts, each with its issue.
 
     A background session named ``<prefix>_<N> <phase word> …`` whose ``cwd`` is
     a directory named ``<prefix>_<N>`` that no longer exists, in one of the
     worktrees directories of ``main_dir`` (:func:`_worktrees_dirs`), and
     that is not the session this runs in. The directories are compared
     through their parent, resolved: the worktree itself is gone. An entry
-    that cannot be read (a number too long, a path with a NUL) is no ghost
-    (review F-012).
+    that cannot be read (a number too long, a path with a NUL) is no ghost.
     """
     known = _worktrees_dirs(main_dir)
     found = []
@@ -782,7 +780,7 @@ def ghosts(main_dir: str | Path, entries: list[dict[str, Any]]) -> list[tuple[di
 
 
 def _worktrees_dirs(main_dir: str | Path) -> set[str]:
-    """The worktrees directories of ``main_dir``, resolved (QS-514): the default one, where the worktrees made
+    """The worktrees directories of ``main_dir``, resolved: the default one, where the worktrees made
     before the settings are, and the one the settings give now — left out when they cannot be read."""
     known = {os.path.realpath(project_settings.default_worktrees_dir(main_dir))}
     try:
@@ -807,7 +805,7 @@ def _ghost_issue(known: set[str], entry: dict[str, Any]) -> int | None:
 
 
 def _gone(path: Path) -> bool:
-    """``path`` does not exist; one that cannot be looked at (EACCES, an I/O error) is not gone (review F-014)."""
+    """``path`` does not exist; one that cannot be looked at (EACCES, an I/O error) is not gone."""
     try:
         os.stat(path)
     except FileNotFoundError, NotADirectoryError:
@@ -818,7 +816,7 @@ def _gone(path: Path) -> bool:
 
 
 def _notice_line(main_dir: str | Path, notice: dict[str, Any]) -> str:
-    """C2's third line: the archived session, and the command that starts its phase again while it is not over.
+    """The line of a notice: the archived session, and the command that starts its phase again while it is not over.
 
     The phase is over when the worktree is gone, or when the task's record
     does not end with this session: it is gone (the task was finished), it
@@ -844,30 +842,30 @@ def _notice_line(main_dir: str | Path, notice: dict[str, Any]) -> str:
 
 
 def _notice_lines(main_dir: str | Path, notices: list[dict[str, Any]]) -> list[str]:
-    """The notices' lines; one that cannot be written out (a date out of range) is skipped with a warning (F-012)."""
+    """The notices' lines; one that cannot be written out (a date out of range) is skipped with a warning."""
     lines = []
     for notice in notices:
         try:
             lines.append(_notice_line(main_dir, notice))
-        except Exception as exc:  # noqa: BLE001 — a notice must never stop the sweep (review F-012)
+        except Exception as exc:  # noqa: BLE001 — a notice must never stop the sweep
             print(f"warning: a notice of an archived session could not be shown ({exc}): {notice}", file=sys.stderr)
     return lines
 
 
 def sweep(main_dir: str | Path | None) -> dict[str, Any]:
-    """Remove the ghost sessions of the repository of ``main_dir`` and take the pending notices (QS-498 C2).
+    """Remove the ghost sessions of the repository of ``main_dir`` and take the pending notices.
 
-    Returns ``lines`` (C2's lines, in order: removed, not removed, notices)
+    Returns ``lines`` (in order: removed, not removed, notices)
     and ``listing_error`` (why the listing could not be read, else
     ``None``). Each session removed leaves its task's record and loses its
     guard state. With no ``main_dir`` nothing runs. Never raises: what
-    goes wrong inside is a warning line (review F-012).
+    goes wrong inside is a warning line.
     """
     if main_dir is None:
         return {"lines": [], "listing_error": None}
     try:
         return _sweep(main_dir)
-    except Exception as exc:  # noqa: BLE001 — the sweep never fails the script that calls it (C2)
+    except Exception as exc:  # noqa: BLE001 — the sweep never fails the script that calls it
         return {
             "lines": [f"Warning: the sweep of the ghost sessions stopped ({type(exc).__name__}: {exc})."],
             "listing_error": None,
@@ -904,7 +902,7 @@ def _sweep(main_dir: str | Path) -> dict[str, Any]:
 
 
 def sweep_and_warn(main_dir: str | Path | None) -> list[str]:
-    """:func:`sweep` for a script (QS-498 C7): its lines; a listing that cannot be read is a ``warning:`` on stderr."""
+    """:func:`sweep` for a script: its lines; a listing that cannot be read is a ``warning:`` on stderr."""
     result = sweep(main_dir)
     if result["listing_error"] is not None:
         print(

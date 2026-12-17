@@ -1,4 +1,4 @@
-"""A task's base branch: the setting, the issue's ``base:<branch>`` label, the protected branches (QS-540).
+"""A task's base branch: the setting, the issue's ``base:<branch>`` label, the protected branches.
 
 Every task starts from a base branch and its PR goes back to it. The
 project's default is the setting ``base_branch`` of the tracked
@@ -44,7 +44,7 @@ def label(base: str) -> str:
 
 
 def problem(value: object, names: task_names.TaskNames) -> str | None:
-    """``None`` when ``value`` may be a task's base, else one line saying what is wrong (D2)."""
+    """``None`` when ``value`` may be a task's base, else one line saying what is wrong."""
     found = project_settings.base_problem(value)
     if found is None and isinstance(value, str):
         found = _task_branch_problem(value, names)
@@ -52,7 +52,7 @@ def problem(value: object, names: task_names.TaskNames) -> str | None:
 
 
 def _task_branch_problem(value: str, names: task_names.TaskNames) -> str | None:
-    """The task-branch part of D2: a task's finish deletes its own branch, which must never be a base."""
+    """No base is a task's branch: a task's finish deletes its own branch, which must never be a base."""
     if names.issue_from_branch(value) is not None:
         return f"{value} is shaped like a task branch of this project"
     return None
@@ -85,7 +85,7 @@ def require_setting(main: str | Path | None, names: task_names.TaskNames) -> str
 
 
 def is_base_label(name: str) -> bool:
-    """``name`` is a ``base:`` label, its prefix in any case: GitHub label names ignore case (review F-012)."""
+    """``name`` is a ``base:`` label, its prefix in any case: GitHub label names ignore case."""
     return name[: len(LABEL_PREFIX)].lower() == LABEL_PREFIX
 
 
@@ -205,7 +205,7 @@ def _git(where: str | Path, args: list[str]) -> subprocess.CompletedProcess[str]
 
 
 def remote_heads(where: str | Path, branches: list[str]) -> set[str] | str:
-    """Which of ``branches`` exist on ``origin``, in one ``git ls-remote`` (review F-009); or git's error text."""
+    """Which of ``branches`` exist on ``origin``, in one ``git ls-remote``; or git's error text."""
     result = _git(where, ["ls-remote", "--heads", "origin", *(f"refs/heads/{branch}" for branch in branches)])
     if isinstance(result, str):
         return result

@@ -9,7 +9,7 @@ lane axes (``kind``/``target``/``lane``) and ``declaration_complete``.
 The axis parsing and the declaration truth table live in :mod:`targets`.
 
 Exit codes: 0 = done; 2 = bad arguments, the issue could not be read, or
-the project settings cannot give the prefix (QS-521, ``bad project
+the project settings cannot give the prefix (``bad project
 settings``) — an ``{"error", "detail"}`` object.
 """
 

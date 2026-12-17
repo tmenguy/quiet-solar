@@ -1,7 +1,7 @@
 # Project settings
 
 What is specific to this project, as opposed to the generic pipeline,
-is read from a settings file (QS-514). Read this when you change the
+is read from a settings file. Read this when you change the
 project's paths, where the task worktrees go, the prefix of the task
 names or the base branch of the tasks, or add a setting. The project's checks, tests and steps
 are not settings but scripts at fixed places:
@@ -46,7 +46,7 @@ back on the default directory.
 
 ## `paths`
 
-The project's paths by class (QS-620): which files are the product's and
+The project's paths by class: which files are the product's and
 which are the factory's ([lane-model.md](lane-model.md)). Required.
 
 ```json
@@ -111,7 +111,7 @@ which are the factory's ([lane-model.md](lane-model.md)). Required.
 
 ## `project_prefix`
 
-The prefix of every task name (QS-521), required: the branch and worktree
+The prefix of every task name, required: the branch and worktree
 directory `<prefix>_<N>`, the story `docs/stories/<prefix>-<N>.story.md`,
 the ledger, the commit subjects, the session names and records. The names
 are built by `SPHarness/scripts/task_names.py` from this value.
@@ -192,11 +192,11 @@ are built by `SPHarness/scripts/task_names.py` from this value.
 
 ## `base_branch`
 
-The branch every task starts from and goes back to, by default
-(QS-540). The setup cuts a task's branch and worktree from
-`origin/<base>`, its PR targets `<base>`, the finish fast-forwards the
-main checkout to it, the agents diff against `origin/<base>`, and the
-quality gate measures the change set against it.
+The branch every task starts from and goes back to, by default. The
+setup cuts a task's branch and worktree from `origin/<base>`, its PR
+targets `<base>`, the finish fast-forwards the main checkout to it,
+the agents diff against `origin/<base>`, and the quality gate measures
+the change set against it.
 
 - **The value**: a branch name of at most 45 characters (GitHub's
   50-character label limit, minus `base:`), holding no `,` (a label
@@ -226,8 +226,8 @@ Every task carries its base as the label `base:<branch>` of its issue,
 the default base included (`base:main`). Every phase reads it, in any
 session and any clone: the render (`base_branch`, `base_ref`),
 `create_pr.py` (`gh pr create --base`) and the local quality gate. An
-issue with no `base:` label — a task set up before QS-540 — has the
-setting's base.
+issue with no `base:` label — one set up before tasks had a base of
+their own — has the setting's base.
 
 `/sph-setup-task --base <branch>` gives a task another base than the
 setting (a bug fixed on an `integration` branch). The setup creates the label
@@ -259,10 +259,11 @@ labels cannot be read, or hold two `base:` labels or an invalid one.
 A split's slices and a task's dependents take no base from their parent
 or blockers: their own setup takes the setting, or a `--base`.
 
-**A base must already hold the change QS-540 made.** The worktree runs
-the base's own scripts and templates: on a base that predates this
-change they ignore the label and `--base`, and the setup's render (the
-main checkout's renderer on the base's templates) may fail.
+**A base must already hold the change that gave tasks their base.** The
+worktree runs the base's own scripts and templates: on a base that
+predates this change they ignore the label and `--base`, and the
+setup's render (the main checkout's renderer on the base's templates)
+may fail.
 
 ### After the merge
 
@@ -279,7 +280,7 @@ label says where it went. A failure of any of these calls is a
 `Warning:` line that names the command to run by hand. The release
 suggestion is printed only for a merge into the setting's base, the
 branch `release.py` ships, whose diff holds a path that a release ships,
-as `Classes.is_shipped` of `targets.py` says (QS-579 D3, QS-612): a PR that
+as `Classes.is_shipped` of `targets.py` says: a PR that
 changes only the product's tests or docs brings none. It does not depend
 on the project having a `release.sh`: a project with none that follows it
 gets the release's refusal, which names the file to write.
@@ -299,7 +300,7 @@ takes the new setting.
 
 ## `project_terms`
 
-The words that name the project in the pipeline's files (QS-545): its
+The words that name the project in the pipeline's files: its
 names, its package path, its platform, its domain words.
 `SPHarness/scripts/project_traces.py` fails when a file of the pipeline
 holds one of them, or the prefix of the task names
@@ -312,15 +313,14 @@ holds one of them, or the prefix of the task names
   only terms that are found as written — it folds ASCII case only, a
   space in a term matches any run of ASCII whitespace but another
   whitespace character matches only itself, and a term of digits, or one that
-  starts with digits, would count inside past-task references. A term
-  outside this rule is refused with an error that names the term,
-  escaped as JSON writes it (`"Big\tCorp"`, `"\u00e9nergie"`), and the
-  file. Each also does not hold the prefix of the task names, in any case,
-  where no ASCII letter or digit touches it (the check counts the
-  prefix already, past-task references set apart: such a term would
-  count it twice; a word that only contains its letters is fine); no
-  two are equal ignoring case. The error names the term, the prefix it
-  holds and the file.
+  starts with digits, would count on every ordinary occurrence of that
+  number. A term outside this rule is refused with an error that names
+  the term, escaped as JSON writes it (`"Big\tCorp"`,
+  `"\u00e9nergie"`), and the file. Each also does not hold the prefix of
+  the task names, in any case, where no ASCII letter or digit touches it (the check counts the
+  prefix already: such a term would count it twice; a word that only
+  contains its letters is fine); no two are equal ignoring case. The
+  error names the term, the prefix it holds and the file.
 - **How a term matches**: in any ASCII case, where no ASCII letter or
   digit touches it on either side — `_`, `-`, `.` and `/` delimit it, so
   a term counts in a path or an identifier, not inside a longer word nor
@@ -387,7 +387,7 @@ moves it, and a session running in it is tied to its directory. A
 setup re-run on a task whose worktree git already lists, under the name
 `<prefix>_<N>`, keeps that worktree wherever it is — **while it holds its
 `.git`**; whether the settings directory can be created is then not
-checked (QS-518), since the re-run does not use it.
+checked, since the re-run does not use it.
 
 A worktree whose directory was deleted by hand (`rm -rf`, no
 `git worktree prune`) is still listed by git. A setup re-run of its

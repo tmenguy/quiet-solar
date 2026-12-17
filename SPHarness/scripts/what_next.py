@@ -32,7 +32,7 @@ merge, before GitHub closes the issue).
 Output: JSON ``{"unblocked", "roots", "still_blocked", "pick", "table",
 "warnings"}`` — or, with ``--text``, the ``table`` alone. Exit codes: 0 =
 done; 2 = bad arguments, the issues could not be read, or the project
-settings cannot give the prefix (QS-521, ``bad project settings``) — each
+settings cannot give the prefix (``bad project settings``) — each
 prints an ``{"error", "detail"}`` object, whatever the flags.
 """
 
@@ -91,7 +91,7 @@ def _date(timestamp: str | None) -> str:
 
 
 def _numbers(numbers: Sequence[int]) -> str:
-    """``#1``, ``#1 and #2``, ``#1, #2 and #3``."""
+    """The numbers as a sentence lists them: commas, then ``and`` before the last one."""
     refs = [f"#{n}" for n in numbers]
     return refs[0] if len(refs) == 1 else ", ".join(refs[:-1]) + " and " + refs[-1]
 

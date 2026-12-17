@@ -35,7 +35,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 KINDS = ("bug", "feature")
 TARGETS = ("product", "factory")
 
-# --- the places of the docs (QS-617) ----------------------------------------
+# --- the places of the docs ------------------------------------------------
 
 # The same in every project. ``docs/product/`` says what the product is and
 # how it works: product. A page there with a ``covers:`` list in its
@@ -57,7 +57,7 @@ OPTIONAL_PAGES = (
     f"{PROJECT_DOCS_ROOT}quality-gate.md",
 )
 
-# --- Classes: the closest entry decides (QS-620) ----------------------------
+# --- Classes: the closest entry decides -------------------------------------
 
 # The places the harness has in every project, and their class; no setting lists them. The agents' entry files are
 # among them: each tool looks for its own at the root.
@@ -102,7 +102,7 @@ class Classes:
 
         ``"neutral"`` is *enumerated* neutrality (silent); ``"unknown"`` is
         fallthrough (no entry covers the path), which the gate prints as an
-        FYI line so the fail-open set stays visible (review N-5/PC-09).
+        FYI line so the fail-open set stays visible.
         """
         found = self._closest(path)
         return "product" if found == "shipped" else found or "unknown"
@@ -136,8 +136,7 @@ def parse_axes(labels: list[str]) -> dict[str, str]:
     Best-effort and never-raising: an absent or ambiguous (multi-label)
     axis yields ``""``, and so does a single label holding an unknown
     value. ``lane`` is ``{kind}-{target}`` when both axes are set, ``""``
-    otherwise. Any other label is never read (QS-473: a former third
-    axis is an unknown label like any other).
+    otherwise. Any other label is never read.
     """
     kind = _single_axis_value(labels, "kind", KINDS)
     target = _single_axis_value(labels, "target", TARGETS)
@@ -145,7 +144,7 @@ def parse_axes(labels: list[str]) -> dict[str, str]:
     return {"kind": kind, "target": target, "lane": lane}
 
 
-# --- validate_declaration(): THE truth table (story D1) --------------------
+# --- validate_declaration(): THE truth table --------------------------------
 
 
 def validate_declaration(labels: list[str]) -> tuple[bool, list[str], str]:
@@ -153,11 +152,11 @@ def validate_declaration(labels: list[str]) -> tuple[bool, list[str], str]:
 
     Rules (exactly one place — three consumers): exactly one
     ``target:*`` and exactly one ``kind:*``, each holding a known value,
-    whatever other labels are present (QS-473).
+    whatever other labels are present.
 
     ``missing`` lists the invalid-or-missing axis names (``"target"``
     and/or ``"kind"``). ``message``'s remediation is **executable
-    verbatim** (review-fix #01): every printed ``gh issue edit`` command
+    verbatim**: every printed ``gh issue edit`` command
     contains only concrete labels — ``--remove-label`` for duplicate-axis
     labels (remove all, then re-add the chosen one) and for a single
     label holding an unknown value. Axes whose value is the user's choice
@@ -185,7 +184,7 @@ def validate_declaration(labels: list[str]) -> tuple[bool, list[str], str]:
         elif not axes[axis]:
             missing.append(axis)
             problems.append(f"exactly one {axis}:* label is required")
-            # Review-fix #02: a single NON-CANONICAL value (`kind:chore`,
+            # A single NON-CANONICAL value (`kind:chore`,
             # `target:banana`) lands here — len==1 but `parse_axes`
             # yields "". Without removing the stray label, obeying the
             # printed remediation produced a duplicate-axis failure on
@@ -209,7 +208,7 @@ def validate_declaration(labels: list[str]) -> tuple[bool, list[str], str]:
     return False, missing, "\n".join(lines)
 
 
-# --- ad-hoc classification query (AC-10) -----------------------------------
+# --- ad-hoc classification query --------------------------------------------
 
 
 def main(argv: list[str]) -> None:

@@ -67,7 +67,7 @@ def _durable(text: str) -> str:
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_a_durable_decision_goes_to_the_owner_of_its_doc(tmp_path: Path, labels: list[str]) -> None:
-    """QS-487 AC-4: the owner of a doc comes from ``targets.py``; no label is hard-coded."""
+    """The owner of a doc comes from ``targets.py``; no label is hard-coded."""
     for stem, text in _render(tmp_path, labels).items():
         section = _durable(text)
         assert "SPHarness/scripts/targets.py" in section, stem
@@ -81,7 +81,7 @@ def test_a_durable_decision_goes_to_the_owner_of_its_doc(tmp_path: Path, labels:
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_the_durable_route_names_both_rule_files(tmp_path: Path, labels: list[str]) -> None:
-    """QS-546 AC-6: a rule of the method goes to ``rules.md``, a rule of this project to ``docs/project/rules.md``."""
+    """A rule of the method goes to ``rules.md``, a rule of this project to ``docs/project/rules.md``."""
     for stem, text in _render(tmp_path, labels).items():
         durable = _durable(text)
         assert "`SPHarness/docs/rules.md` (a rule of the method)" in durable, stem
@@ -90,7 +90,7 @@ def test_the_durable_route_names_both_rule_files(tmp_path: Path, labels: list[st
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_a_diagnosis_never_records_a_durable_decision_in_the_fix(tmp_path: Path, labels: list[str]) -> None:
-    """QS-487 AC-5: a diagnosis offers a follow-up only; a plan may record the decision in its own story."""
+    """A diagnosis offers a follow-up only; a plan may record the decision in its own story."""
     rendered = _render(tmp_path, labels)
     diagnosis = _durable(rendered["sph-diagnose-task"])
     assert "follow-up" in diagnosis
@@ -102,7 +102,7 @@ def test_a_diagnosis_never_records_a_durable_decision_in_the_fix(tmp_path: Path,
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_a_doc_criterion_is_a_manual_check_in_a_product_story(tmp_path: Path, labels: list[str]) -> None:
-    """QS-487 AC-6: a product (or unlabelled) plan verifies a doc criterion by a named manual check."""
+    """A product (or unlabelled) plan verifies a doc criterion by a named manual check."""
     text = _render(tmp_path, labels)["sph-create-plan"]
     if "target:factory" in labels:
         assert "a doc is not code" not in collapsed(text)
@@ -130,7 +130,7 @@ def _in_order(text: str, fragments: list[str]) -> None:
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_no_next_step_question_is_left(tmp_path: Path, labels: list[str]) -> None:
-    """QS-614 AC-1: the question, its options and its "once per version" bookkeeping are gone."""
+    """The question, its options and its "once per version" bookkeeping are gone."""
     for stem, text in _render(tmp_path, labels).items():
         flat = collapsed(text)
         assert "next-step question" not in flat.lower(), stem
@@ -140,7 +140,7 @@ def test_no_next_step_question_is_left(tmp_path: Path, labels: list[str]) -> Non
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_the_planner_goes_on_by_itself(tmp_path: Path, labels: list[str]) -> None:
-    """QS-614 AC-1: a stable story is reviewed, a clean round opens the alignment check, both without asking."""
+    """A stable story is reviewed, a clean round opens the alignment check, both without asking."""
     for stem, text in _render(tmp_path, labels).items():
         opening = collapsed(text[: text.index("## Start")])
         assert "It goes on by itself where nothing is left to decide" in opening, stem
@@ -167,7 +167,7 @@ def test_the_planner_goes_on_by_itself(tmp_path: Path, labels: list[str]) -> Non
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_what_stops_the_automatic_steps(tmp_path: Path, labels: list[str]) -> None:
-    """QS-614 AC-1, D3, D4: an open `critical` or `discuss` finding, a discussion in progress; a change the user sends
+    """An open `critical` or `discuss` finding, a discussion in progress; a change the user sends
     while a review runs is taken in before the alignment check."""
     for stem, text in _render(tmp_path, labels).items():
         steps = collapsed(section(text, "**The automatic steps.**", "## REVIEW"))
@@ -192,7 +192,7 @@ def test_what_stops_the_automatic_steps(tmp_path: Path, labels: list[str]) -> No
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_the_status_line_keeps_its_state(tmp_path: Path, labels: list[str]) -> None:
-    """QS-614 D12: the version label goes, the rest of the block stays."""
+    """The version label goes, the rest of the block stays."""
     for stem, text in _render(tmp_path, labels).items():
         status = collapsed(section(text, "**Status line.**", "**The automatic steps.**"))
         assert (
@@ -203,7 +203,7 @@ def test_the_status_line_keeps_its_state(tmp_path: Path, labels: list[str]) -> N
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_triage_ends_on_the_second_step(tmp_path: Path, labels: list[str]) -> None:
-    """QS-523 AC-3, QS-572 AC-5, QS-614 AC-2: a round's `discuss` questions, then the check, then step 2; no
+    """A round's `discuss` questions, then the check, then step 2; no
     automatic round 2."""
     for stem, text in _render(tmp_path, labels).items():
         triage = collapsed(section(text, "## TRIAGE", "## FINALIZE"))
@@ -221,7 +221,7 @@ def test_triage_ends_on_the_second_step(tmp_path: Path, labels: list[str]) -> No
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_the_advisory_questions_stand_alone(tmp_path: Path, labels: list[str]) -> None:
-    """QS-523 AC-7, QS-572 AC-5, QS-614 AC-2: the advisory review question is asked only when no round has run, with
+    """The advisory review question is asked only when no round has run, with
     no skip left; a contract changed at the alignment check runs the check."""
     for stem, text in _render(tmp_path, labels).items():
         advisory = collapsed(section(text, "### Advisory questions", "### Commit and hand off"))
@@ -241,7 +241,7 @@ def test_the_advisory_questions_stand_alone(tmp_path: Path, labels: list[str]) -
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_every_alignment_question_can_follow_the_plan(tmp_path: Path, labels: list[str]) -> None:
-    """QS-523 AC-8: every alignment question ends with `Don't care, follow the plan`; `Explain first` is gone."""
+    """Every alignment question ends with `Don't care, follow the plan`; `Explain first` is gone."""
     for stem, text in _render(tmp_path, labels).items():
         question = collapsed(section(text, "**The question.**", "**An answer that differs from the story**"))
         for fragment in ("Don't care, follow the plan", "whatever it is", "2 to 3 options"):
@@ -251,7 +251,7 @@ def test_every_alignment_question_can_follow_the_plan(tmp_path: Path, labels: li
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_a_failed_commit_or_push_stops_before_the_launch(tmp_path: Path, labels: list[str]) -> None:
-    """QS-523 review F-003: without the launch question, a failed commit or push is a stop, before the banner."""
+    """Without the launch question, a failed commit or push is a stop, before the banner."""
     for stem, text in _render(tmp_path, labels).items():
         handoff = collapsed(text[text.index("### Commit and hand off") :])
         _in_order(handoff, ["the commit or the push fails", "show the error and stop", "✅", "--launch"])
@@ -262,7 +262,7 @@ def test_a_failed_commit_or_push_stops_before_the_launch(tmp_path: Path, labels:
 def test_a_session_that_did_not_run_the_last_review_counts_the_story_as_changed(
     tmp_path: Path, labels: list[str]
 ) -> None:
-    """QS-523 review F-013: a resumed session cannot tell a change from the status line."""
+    """A resumed session cannot tell a change from the status line."""
     for text in _render(tmp_path, labels).values():
         status = collapsed(section(text, "**Status line.**", "**The automatic steps.**"))
         _in_order(status, ["A story never reviewed counts as changed", "did not run the last review"])
@@ -270,7 +270,7 @@ def test_a_session_that_did_not_run_the_last_review_counts_the_story_as_changed(
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_the_review_record_is_committed_whenever_it_exists(tmp_path: Path, labels: list[str]) -> None:
-    """QS-523 review F-017: the alignment check writes the record even without a review; it ships with the story."""
+    """The alignment check writes the record even without a review; it ships with the story."""
     for text in _render(tmp_path, labels).values():
         commit = collapsed(section(text, "### Commit and hand off", "When there is nothing to commit"))
         assert "when the record does not exist" in commit
@@ -279,7 +279,7 @@ def test_the_review_record_is_committed_whenever_it_exists(tmp_path: Path, label
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_following_the_plan_still_routes_the_follow_ups(tmp_path: Path, labels: list[str]) -> None:
-    """QS-523 review F-018: `Don't care, follow the plan` asks nothing more, but drops no durable route nor follow-up."""
+    """`Don't care, follow the plan` asks nothing more, but drops no durable route nor follow-up."""
     for text in _render(tmp_path, labels).values():
         question = collapsed(section(text, "**The question.**", "**An answer that differs from the story**"))
         _in_order(question, ["no follow-up question", "still marked and routed", "`Follow-ups` entries"])
@@ -287,7 +287,7 @@ def test_following_the_plan_still_routes_the_follow_ups(tmp_path: Path, labels: 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_triage_drops_what_does_not_matter(tmp_path: Path, labels: list[str]) -> None:
-    """QS-560 AC-3: triage rejects hypothetical cases and implementation details, asks only the forks that matter,
+    """Triage rejects hypothetical cases and implementation details, asks only the forks that matter,
     settles the others as a planner's call, and checks the correction at the cap."""
     for stem, text in _render(tmp_path, labels).items():
         triage = collapsed(section(text, "## TRIAGE", "## FINALIZE"))
@@ -305,11 +305,10 @@ def test_triage_drops_what_does_not_matter(tmp_path: Path, labels: list[str]) ->
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_the_planner_judges_a_reviewers_discuss(tmp_path: Path, labels: list[str]) -> None:
-    """QS-592 AC-1, AC-2, AC-3: a `discuss` finding is a reviewer's proposal the planner judges; three cases never
+    """A `discuss` finding is a reviewer's proposal the planner judges; three cases never
     reach the user (already answered, an option shown broken, no behaviour/scope/contract change); only what is left
-    is asked; the old filter and the cheap-revert clause are gone; the in-place list covers case 1's row. Review
-    F-003: evidence against the user's own choice goes to the user. F-002: a contract changed by case 1 or 2 is
-    checked."""
+    is asked; the old filter and the cheap-revert clause are gone; the in-place list covers case 1's row. Evidence
+    against the user's own choice goes to the user. A contract changed by case 1 or 2 is checked."""
     for stem, text in _render(tmp_path, labels).items():
         triage = collapsed(section(text, "## TRIAGE", "## FINALIZE"))
         _in_order(
@@ -351,9 +350,9 @@ def test_the_planner_judges_a_reviewers_discuss(tmp_path: Path, labels: list[str
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_the_check_is_announced_and_finalize_goes_on(tmp_path: Path, labels: list[str]) -> None:
-    """QS-560 review F-002, F-003: the delta auditor's prompt announces the check, and a check run from FINALIZE
-    goes on to the advisory questions instead of going back to step 2. QS-572 D5: the check follows any round, not
-    only the third. QS-614 AC-2: it runs at the same moments, said without the next-step question."""
+    """The delta auditor's prompt announces the check, and a check run from FINALIZE
+    goes on to the advisory questions instead of going back to step 2. The check follows any round, not
+    only the third. It runs at the same moments, said without the next-step question."""
     for stem, text in _render(tmp_path, labels).items():
         check = collapsed(section(text, "**The check.**", "## FINALIZE"))
         _in_order(check, ["It is due, once a round has run", "when the last round accepted a `critical` or `redesign`"])
@@ -376,7 +375,7 @@ def _roster(text: str) -> str:
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_the_round_1_roster_follows_the_lane(tmp_path: Path, labels: list[str]) -> None:
-    """QS-572 AC-5: factory plans get two reviewers, product (and unknown) plans the dev proxy too; diagnoses
+    """Factory plans get two reviewers, product (and unknown) plans the dev proxy too; diagnoses
     their two; the slice auditor only for a split, never for a bug; no critic, no premise checker."""
     rendered = _render(tmp_path, labels)
     plan, diagnosis = _roster(rendered["sph-create-plan"]), _roster(rendered["sph-diagnose-task"])
@@ -400,7 +399,7 @@ def test_the_round_1_roster_follows_the_lane(tmp_path: Path, labels: list[str]) 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_the_check_needs_a_round(tmp_path: Path, labels: list[str]) -> None:
-    """QS-572 review F-004: with no review round, there is nothing to check — FINALIZE asks for a review instead."""
+    """With no review round, there is nothing to check — FINALIZE asks for a review instead."""
     for stem, text in _render(tmp_path, labels).items():
         check = collapsed(section(text, "**The check.**", "## FINALIZE"))
         assert "once a round has run" in check, stem
@@ -413,7 +412,7 @@ _MODE = {"sph-create-plan": "## DISCUSS", "sph-diagnose-task": "## DIAGNOSE"}
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_the_planner_settles_its_own_calls_at_every_moment(tmp_path: Path, labels: list[str]) -> None:
-    """QS-586 AC-1, AC-2, AC-3: a choice that changes neither behaviour, scope nor a contract is the planner's own
+    """A choice that changes neither behaviour, scope nor a contract is the planner's own
     call at every moment, never asked; TRIAGE points to that rule; the alignment check lists the calls, asks none
     of them but a durable one."""
     for stem, text in _render(tmp_path, labels).items():

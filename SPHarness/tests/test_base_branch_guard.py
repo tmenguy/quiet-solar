@@ -1,4 +1,4 @@
-"""The guard of the base branch's literals (QS-540 D8, AC-8).
+"""The guard of the base branch's literals.
 
 ``main`` and ``master`` are written in ``SPHarness/scripts/project_settings.py`` only
 (``DEFAULT_BASE_BRANCH``, ``ALWAYS_PROTECTED``): no other script under
@@ -63,7 +63,7 @@ def guarded() -> list[tuple[Path, bool]]:
 
 
 def test_the_tree_names_no_base_branch() -> None:
-    """AC-8: the guard passes on the tree."""
+    """The guard passes on the tree."""
     found = [line for path, shell in guarded() for line in offences(path, shell=shell)]
     assert found == []
 
@@ -74,7 +74,7 @@ def test_the_guard_reads_what_it_must() -> None:
     assert "SPHarness/scripts/launchers/claude.py" in files
     assert "SPHarness/scripts/agent_templates/_implement.md.j2" in files
     assert "SPHarness/scripts/worktree-setup.sh" in files
-    assert "SPHarness/scripts/release.py" in files  # QS-579 AC-11: no longer exempt
+    assert "SPHarness/scripts/release.py" in files  # no longer exempt
     assert "SPHarness/scripts/project_settings.py" not in files
 
 

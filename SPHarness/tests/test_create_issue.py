@@ -1,9 +1,6 @@
 """Tests for ``SPHarness/scripts/create_issue.py`` — the ``--labels`` passthrough.
 
-QS-332 (review R2-06): the passthrough existed untested; the setup
-agent's declare-at-birth path (D3 path 3) now depends on it, so it gets
-its first pin. No script change was needed — these are characterization
-tests.
+The setup agent depends on it to declare an issue's lane when it files it.
 """
 
 from __future__ import annotations
@@ -58,7 +55,7 @@ def test_no_labels_means_no_label_flag(monkeypatch: pytest.MonkeyPatch, capsys: 
 
 
 # ---------------------------------------------------------------------------
-# QS-467 — `--parent` / `--blocked-by`: the issue is created, then linked
+# `--parent` / `--blocked-by`: the issue is created, then linked
 # ---------------------------------------------------------------------------
 
 
@@ -70,7 +67,7 @@ def _run_linked(
 ) -> tuple[int, dict[str, Any]]:
     """Drive ``create_issue.main()`` on the stateful fake; return ``(exit code, JSON)``.
 
-    Success must be an implicit return (AC-5, review round 1 F-014): a
+    Success must be an implicit return: a
     ``sys.exit(0)`` fails here instead of passing as code 0.
     """
     import create_issue
@@ -235,7 +232,7 @@ def test_a_vanishing_gh_mid_linking_keeps_the_added_link(
 def test_repeated_blocked_by_flags_accumulate(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Review round 2 F-023: a repeated ``--blocked-by`` keeps every value."""
+    """A repeated ``--blocked-by`` keeps every value."""
     fake = _fake()
     fake.add(472)
     code, out = _run_linked(monkeypatch, capsys, ["--title", "t", "--blocked-by", "471", "--blocked-by", "472"], fake)
@@ -245,7 +242,7 @@ def test_repeated_blocked_by_flags_accumulate(
 
 
 # ---------------------------------------------------------------------------
-# QS-472 — `create_linked`: the function `split_task.py` files a slice with
+# `create_linked`: the function `split_task.py` files a slice with
 # ---------------------------------------------------------------------------
 
 

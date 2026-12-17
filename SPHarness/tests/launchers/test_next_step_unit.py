@@ -135,7 +135,7 @@ def test_next_step_exits_zero_on_happy_path(
 
 
 # --------------------------------------------------------------------------- #
-# QS-498 C7 — the hand-off sweeps the repository of --work-dir
+# The hand-off sweeps the repository of --work-dir
 # --------------------------------------------------------------------------- #
 
 
@@ -191,7 +191,7 @@ def _main_with(
 def test_the_sweep_lines_follow_the_launch_text(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path, launch: bool
 ) -> None:
-    """AC-8: with and without ``--launch``, the lines follow the launch text after a blank line."""
+    """With and without ``--launch``, the lines follow the launch text after a blank line."""
     seen: list = []
     _sweep_returns(
         monkeypatch, ["Removed a session whose worktree is gone: SMP_9 sph-plan x (aaaa1111).", "second"], seen
@@ -213,7 +213,7 @@ def test_no_sweep_line_leaves_the_message_as_it_is(
 def test_the_sweep_uses_the_repository_of_the_work_dir(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path
 ) -> None:
-    """AC-8: the main checkout of ``--work-dir``, whatever the current directory; none outside a repository."""
+    """The main checkout of ``--work-dir``, whatever the current directory; none outside a repository."""
     repo = _repo(tmp_path)
     (repo / "sub").mkdir()
     elsewhere = tmp_path / "elsewhere"
@@ -244,7 +244,7 @@ def test_an_unknown_phase_runs_no_sweep(
 def test_a_sweep_that_cannot_list_does_not_fail_the_hand_off(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path, fake_claude
 ) -> None:
-    """AC-10: exit 0, the message unchanged; the listing is a ``warning:`` on stderr."""
+    """Exit 0, the message unchanged; the listing is a ``warning:`` on stderr."""
     import json
 
     import next_step  # type: ignore[import-not-found]

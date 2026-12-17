@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Split a task into linked issues, from its story's ``## Split`` section (QS-472).
+"""Split a task into linked issues, from its story's ``## Split`` section.
 
 The agent writes the story — a narrowed slice 1, and a ``## Split``
 section holding one table row and one brief per later slice. This script
@@ -14,7 +14,7 @@ does the GitHub side, and never writes the story::
   the ones already filed), **then** retitles the task and marks its body,
   and **last** hands over the issues the task blocks.
 
-The section (story QS-472, contract C2)::
+The section::
 
     ## Split
 
@@ -50,7 +50,7 @@ or a ``kind:bug`` task — nothing written; 3 = something was written in
 this run and something failed — a re-run is safe. An argument error is
 argparse's: exit 2, usage on stderr, no JSON. Project settings that cannot
 give the prefix are exit 2 too, before anything is read or written
-(QS-521: the JSON stop ``bad project settings``, its line on stderr).
+(the JSON stop ``bad project settings``, its line on stderr).
 
 Every real-run output carries ``started``: ``true`` when the split exists
 on GitHub (a ``#X`` in a later row of the story, a slice found or created
@@ -105,7 +105,7 @@ class SplitError(Exception):
 
 
 def marker(issue: int) -> str:
-    """The line put on top of the body of a task narrowed to its slice 1 (D11)."""
+    """The line put on top of the body of a task narrowed to its slice 1."""
     return f"{MARKER_START}the later slices are its sub-issues (story {task_names.names().ref(issue)}, section Split)."
 
 
@@ -406,7 +406,7 @@ def _detail(exc: BaseException) -> str:
 
 
 def _opening(body: str) -> tuple[str, str]:
-    """The first line of ``body``, and its first line after a leading D11 marker.
+    """The first line of ``body``, and its first line after a leading marker line.
 
     A slice that was itself split later starts with its own marker line,
     then a blank line, then the line it was filed with.
@@ -450,7 +450,7 @@ class _Run:
         self.retitled = False
         self.marked = False
         self.wrote = False
-        # What `started` is made of (D15).
+        # What `started` is made of.
         self.in_story = any(entry["issue"] is not None for entry in plan["slices"])
         self.marker: bool | None = None
         self.scanned = False
@@ -648,7 +648,7 @@ def run_split(issue: int, plan: dict[str, Any]) -> tuple[dict[str, Any], int]:
 
 
 def handover(issue: int, story: Path | None) -> tuple[dict[str, Any], int]:
-    """Preview the hand-over of ``issue`` (D6); read-only.
+    """Preview the hand-over of ``issue``; read-only.
 
     Works without a story, and with a story that has no ``## Split``
     section: no slice is left out then.

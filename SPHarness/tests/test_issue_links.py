@@ -15,9 +15,6 @@ import pytest
 
 from SPHarness.tests._fake_github import STDERR_422, FakeGitHub, flag_of
 
-START = "<!-- qs-links:start -->"
-END = "<!-- qs-links:end -->"
-
 
 @pytest.fixture
 def gh(monkeypatch: pytest.MonkeyPatch) -> FakeGitHub:
@@ -49,16 +46,16 @@ def _statuses(out: dict[str, Any]) -> list[tuple[str, int, str]]:
 
 
 # ---------------------------------------------------------------------------
-# AC-1 / AC-2 — reading
+# Reading
 # ---------------------------------------------------------------------------
 
 
 def test_read_reports_parent_and_blockers(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    gh.add(467, title="Native links", state="CLOSED")
-    gh.add(471, title="Follow-ups", state="OPEN")
+    gh.add(467, title="Recipe search", state="CLOSED")
+    gh.add(471, title="Shopping list", state="OPEN")
     gh.add(
         470,
-        title="What's next",
+        title="Grandma's recipes",
         labels=["kind:feature", "target:factory"],
         parent=467,
         blocked_by=[471, 467],
@@ -69,18 +66,18 @@ def test_read_reports_parent_and_blockers(gh: FakeGitHub, capsys: pytest.Capture
 
     assert out == {
         "issue": 470,
-        "title": "What's next",
+        "title": "Grandma's recipes",
         "labels": ["kind:feature", "target:factory"],
         "parent": {"number": 467, "state": "closed"},
         "blocked_by": [
             {
                 "number": 467,
-                "title": "Native links",
+                "title": "Recipe search",
                 "state": "closed",
                 "state_reason": "completed",
                 "closed_at": "2026-01-02T00:00:00Z",
             },
-            {"number": 471, "title": "Follow-ups", "state": "open", "state_reason": "", "closed_at": None},
+            {"number": 471, "title": "Shopping list", "state": "open", "state_reason": "", "closed_at": None},
         ],
     }
     [read] = gh.select("read")
@@ -194,7 +191,7 @@ def test_read_links_lets_a_subprocess_exception_propagate(monkeypatch: pytest.Mo
 
 
 # ---------------------------------------------------------------------------
-# AC-3 / AC-4 — writing the links
+# Writing the links
 # ---------------------------------------------------------------------------
 
 
@@ -493,12 +490,12 @@ def test_an_error_on_the_whole_blocker_list_is_fatal(gh: FakeGitHub, path: list[
 
 
 # ---------------------------------------------------------------------------
-# QS-470 — blocker titles and close reasons; the bulk read of open issues
+# Blocker titles and close reasons; the bulk read of open issues
 # ---------------------------------------------------------------------------
 
 
 def test_read_links_blocker_carries_title_and_state_reason(gh: FakeGitHub) -> None:
-    """AC-9: ``state_reason`` is lower case for a closed blocker, ``""`` for
+    """``state_reason`` is lower case for a closed blocker, ``""`` for
     an open one whatever GitHub sends, and ``""`` for a closed one GitHub
     answers ``null`` for (an old issue — it counts as done)."""
     import issue_links  # type: ignore[import-not-found]
@@ -551,7 +548,7 @@ def test_read_links_blocker_node_is_read_strictly(gh: FakeGitHub, node: dict[str
 
 
 def test_read_open_issues_pages(gh: FakeGitHub) -> None:
-    """AC-8: page 1 without a cursor, then ``-f cursor=<endCursor>`` until
+    """Page 1 without a cursor, then ``-f cursor=<endCursor>`` until
     ``hasNextPage`` is false; newest first; owner/name as ``-F``."""
     import issue_links  # type: ignore[import-not-found]
 
@@ -583,7 +580,7 @@ def test_read_open_issues_pages(gh: FakeGitHub) -> None:
 
 
 def test_read_open_issues_other_repo(gh: FakeGitHub) -> None:
-    """AC-8: a parent or blocker in another repository is not a link of
+    """A parent or blocker in another repository is not a link of
     this pipeline; blockers are sorted by number."""
     import issue_links  # type: ignore[import-not-found]
 
@@ -634,7 +631,7 @@ def _open_node(number: int, **extra: Any) -> dict[str, Any]:
 
 
 def test_read_open_issues_hidden_links_are_not_fatal(gh: FakeGitHub) -> None:
-    """AC-8 / W15: a hidden parent is dropped; a hidden blocker is counted
+    """A hidden parent is dropped; a hidden blocker is counted
     and kept out of ``blocked_by`` — the numbered blocker next to it stays."""
     import issue_links  # type: ignore[import-not-found]
 
@@ -715,7 +712,7 @@ def test_read_open_issues_lets_a_subprocess_exception_propagate(gh: FakeGitHub) 
 
 
 def test_read_open_issues_normalises_state(gh: FakeGitHub) -> None:
-    """AC-8: raw GitHub casing (``CLOSED``, ``NOT_PLANNED``) is normalised
+    """Raw GitHub casing (``CLOSED``, ``NOT_PLANNED``) is normalised
     as in ``read_links``; an open blocker's reason is ``""``."""
     import issue_links  # type: ignore[import-not-found]
 
@@ -747,7 +744,7 @@ def test_read_open_issues_normalises_state(gh: FakeGitHub) -> None:
 
 
 # ---------------------------------------------------------------------------
-# QS-472 — fenced lines, retitle-and-mark, removing a link
+# Fenced lines, retitle-and-mark, removing a link
 # ---------------------------------------------------------------------------
 
 MARKER = "> Narrowed to slice 1 — the later slices are its sub-issues (story SMP-10, section Split)."
@@ -962,115 +959,6 @@ def test_remove_refuses_bad_arguments(gh: FakeGitHub, argv: list[str]) -> None:
 
     assert exc.value.code == 2
     assert gh.calls == []
-
-
-# ---------------------------------------------------------------------------
-# strip-text-copy — the block older runs wrote into the issue's body
-# ---------------------------------------------------------------------------
-
-
-def _block(*lines: str, eol: str = "\n") -> str:
-    return eol.join([START, "**Links** — kept by the pipeline; GitHub's own links are the truth.", *lines, END])
-
-
-@pytest.mark.parametrize(
-    ("body", "stripped"),
-    [
-        pytest.param("Text\n\n" + _block("- Born from: #11"), "Text", id="at-the-end"),
-        pytest.param(_block("- Born from: #11") + "\n", "", id="alone"),
-        pytest.param(
-            "intro\n\n" + _block("- Blocked by: #12") + "\n\ntrailer kept\n",
-            "intro\n\ntrailer kept\n",
-            id="in-the-middle",
-        ),
-        pytest.param("intro\r\n\r\n" + _block("- Born from: #11", eol="\r\n") + "\r\n", "intro", id="crlf"),
-        pytest.param(
-            "log:\n````text\ntruncated\n````\n\n   " + _block("- Born from: #11"),
-            "log:\n````text\ntruncated\n````",
-            id="indented-marker",
-        ),
-    ],
-)
-def test_strip_text_copy_removes_the_block(body: str, stripped: str) -> None:
-    import issue_links  # type: ignore[import-not-found]
-
-    text, removed = issue_links.strip_text_copy(body)
-
-    assert text == stripped
-    assert len(removed) == 1
-    assert removed[0].lstrip().startswith(START)
-    assert removed[0].endswith(END)
-
-
-@pytest.mark.parametrize(
-    "body",
-    [
-        pytest.param("no block at all\n", id="no-block"),
-        pytest.param("The format:\n\n```text\n" + _block("- Born from: #99") + "\n```\n", id="quoted-in-a-fence"),
-        pytest.param("- step\n- ~~~\n  " + START + "\n  " + END + "\n  ~~~\n", id="quoted-in-a-list-item-fence"),
-        pytest.param("    " + START + "\n    - Born from: #1\n    " + END + "\n", id="indented-code"),
-        pytest.param(f"intro\n{START}\n- Born from: #11\n", id="start-without-end"),
-        pytest.param(f"intro\n- Born from: #11\n{END}\n", id="end-without-start"),
-    ],
-)
-def test_strip_text_copy_leaves_everything_else_alone(body: str) -> None:
-    import issue_links  # type: ignore[import-not-found]
-
-    assert issue_links.strip_text_copy(body) == (body, [])
-
-
-def test_strip_text_copy_prints_and_writes_nothing_without_apply(
-    gh: FakeGitHub, capsys: pytest.CaptureFixture[str]
-) -> None:
-    body = "Text\n\n" + _block("- Born from: #11", "- Blocked by: #12")
-    gh.add(10, body=body)
-
-    rc, out = _main(capsys, ["strip-text-copy", "--issue", "10"])
-
-    assert rc == 0
-    assert out == {"issue": 10, "removed": [_block("- Born from: #11", "- Blocked by: #12")], "applied": False}
-    assert gh.select("patch") == []
-    assert gh.issue(10).body == body
-
-
-def test_strip_text_copy_apply_edits_the_body(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    gh.add(10, body="Text\n\n" + _block("- Born from: #11"))
-
-    rc, out = _main(capsys, ["strip-text-copy", "--issue", "10", "--apply"])
-
-    assert rc == 0
-    assert out["applied"] is True
-    [patch] = gh.select("patch")
-    assert flag_of(patch, "body=") == "-f"
-    assert gh.issue(10).body == "Text"
-
-
-def test_strip_text_copy_apply_without_a_block_writes_nothing(
-    gh: FakeGitHub, capsys: pytest.CaptureFixture[str]
-) -> None:
-    gh.add(10, body="Text")
-
-    rc, out = _main(capsys, ["strip-text-copy", "--issue", "10", "--apply"])
-
-    assert rc == 0
-    assert out == {"issue": 10, "removed": [], "applied": False}
-    assert gh.select("patch") == []
-
-
-@pytest.mark.parametrize("key", ["body", "patch"])
-@pytest.mark.parametrize("how", ["refuse", "explode"])
-def test_strip_text_copy_github_failure_exits_2(
-    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], how: str, key: str
-) -> None:
-    body = "Text\n\n" + _block("- Born from: #11")
-    gh.add(10, body=body)
-    setattr(gh, how, {key})
-
-    rc, out = _main(capsys, ["strip-text-copy", "--issue", "10", "--apply"])
-
-    assert rc == 2
-    assert set(out) == {"error", "detail"}
-    assert gh.issue(10).body == body
 
 
 def test_filed_already_adopts_by_title_parent_and_opening(monkeypatch: pytest.MonkeyPatch) -> None:

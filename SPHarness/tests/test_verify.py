@@ -1,4 +1,4 @@
-"""``verify.py``: the harness's one entry point to verify a tree (QS-580, QS-616 AC-1 to AC-3).
+"""``verify.py``: the harness's one entry point to verify a tree.
 
 The project's part is the brick ``scripts/project/verify.sh`` of the tree
 ``verify.py`` checks. Here that tree is a directory of the test whose brick is
@@ -79,7 +79,7 @@ def vf(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
 
 @pytest.fixture
 def tree(vf: Any) -> Tree:
-    write_harness_python(vf.REPO_ROOT)  # QS-589: the tree's harness interpreter
+    write_harness_python(vf.REPO_ROOT)  # the tree's harness interpreter
     write_settings(vf.REPO_ROOT, SAMPLE_SETTINGS)  # doc drift, a script of its own, reads its paths
     tree = Tree(vf.REPO_ROOT)
     tree.brick()
@@ -145,7 +145,7 @@ RERUN = "[verify] rerun the failing tests: python SPHarness/scripts/verify.py --
 ALL_HARNESS = "SPHarness/docs/x.md"
 
 # --------------------------------------------------------------------------- #
-# AC-1 — --quick
+# --quick
 # --------------------------------------------------------------------------- #
 
 
@@ -211,7 +211,7 @@ def test_quick_without_the_harness_environment_could_not_run(
 
 
 # --------------------------------------------------------------------------- #
-# AC-1 — --full
+# --full
 # --------------------------------------------------------------------------- #
 
 
@@ -235,7 +235,7 @@ def test_full_fails_when_one_of_the_two_harness_runs_does(
 
 
 def test_full_hands_no_change_set(vf: Any, tree: Tree, fake_pytest: _Pytest, monkeypatch: pytest.MonkeyPatch) -> None:
-    """D9: nothing to choose the checks by, even when the caller has the variables."""
+    """Nothing to choose the checks by, even when the caller has the variables."""
     monkeypatch.setenv("SPH_BASE", "theirs")
     monkeypatch.setenv("SPH_CHANGED_FILES", "/theirs")
     monkeypatch.setattr(vf.change_set, "fetched_changes", lambda: pytest.fail("no change set in the full run"))
@@ -272,7 +272,7 @@ def test_a_failed_check_stops_before_any_test(
 
 
 # --------------------------------------------------------------------------- #
-# AC-1 — no verify.sh, --after-merge, the usage
+# No verify.sh, --after-merge, the usage
 # --------------------------------------------------------------------------- #
 
 
@@ -359,7 +359,7 @@ def test_quick_refuses_a_path_outside_the_tree(vf: Any, tree: Tree, path: str) -
 def test_the_brick_is_the_checked_trees_own(
     vf: Any, sample: Sample, sample_worktree: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """QS-580 D6: a worktree is checked by its own brick, not by the main checkout's."""
+    """A worktree is checked by its own brick, not by the main checkout's."""
     Tree(sample.main).brick(test=1)
     wt = Tree(sample_worktree)
     wt.brick(test=0)
@@ -382,7 +382,7 @@ def test_verify_loads_on_a_bare_interpreter() -> None:
 
 
 # --------------------------------------------------------------------------- #
-# AC-2 — which side a path of --quick goes to
+# Which side a path of --quick goes to
 # --------------------------------------------------------------------------- #
 
 
@@ -442,7 +442,7 @@ def test_absolute_paths_split_alike(sides: Any, tree: Tree) -> None:
 def test_a_link_goes_where_it_leads(
     sides: Any, tree: Tree, target: str, given: str, project: list[str], harness: list[str]
 ) -> None:
-    """QS-547 review F-006: pytest matches ``--ignore`` and its conftest cut-off by spelling, so the canonical path is
+    """pytest matches ``--ignore`` and its conftest cut-off by spelling, so the canonical path is
     handed over, absolute."""
     (tree.root / "link").symlink_to(tree.root / target)
 
@@ -461,7 +461,7 @@ def test_another_letter_case_is_the_same_path(sides: Any, tree: Tree) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# AC-1 — --commit: the lane check, doc drift, check, test-impacted, the harness's tests
+# --commit: the lane check, doc drift, check, test-impacted, the harness's tests
 # --------------------------------------------------------------------------- #
 
 DOC = "docs/product/concepts/foo.md"
@@ -480,7 +480,7 @@ def _docs(tree: Tree) -> None:
 def test_commit_runs_everything_in_order_on_one_change_set(
     vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """D6: the base is fetched and the change set computed once, before the first check."""
+    """The base is fetched and the change set computed once, before the first check."""
     _docs(tree)
     real_lane = vf.lane_check.run
 
@@ -574,7 +574,7 @@ def test_the_selected_harness_modules_run(
 def test_the_bricks_get_the_merge_base_and_the_real_change_set(
     sample: Sample, sample_worktree: Path, vf: Any, fake_pytest: _Pytest, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """AC-3, on a real repository: the base moved on; a commit, a deleted and an untracked file."""
+    """On a real repository: the base moved on; a commit, a deleted and an untracked file."""
     import change_set  # type: ignore[import-not-found]
 
     monkeypatch.undo()
@@ -604,7 +604,7 @@ def test_the_bricks_get_the_merge_base_and_the_real_change_set(
         if call["verb"] != "harness":
             assert call["base"] == fork
             assert call["listed"].startswith(".gitignore|README.md|new é.txt|scripts/project/verify.sh|/")
-    # A path that holds a newline: neither variable (D8).
+    # A path that holds a newline: neither variable.
     (tree.root / "calls.jsonl").unlink()
     (sample_worktree / "two\nlines.txt").write_text("n\n")
     assert vf.main(["--commit"]) == 0
@@ -614,7 +614,7 @@ def test_the_bricks_get_the_merge_base_and_the_real_change_set(
 def test_the_checker_runs_on_the_trees_harness_interpreter(
     vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """QS-589 AC-5: the checker needs PyYAML; the tree's harness environment has it, whatever ``venv`` holds."""
+    """The checker needs PyYAML; the tree's harness environment has it, whatever ``venv`` holds."""
     (tree.root / "venv" / "bin").mkdir(parents=True)
     (tree.root / "venv" / "bin" / "python").write_text("")
     cmds: list[list[str]] = []
@@ -632,7 +632,7 @@ def test_the_checker_runs_on_the_trees_harness_interpreter(
 def test_commit_fails_on_doc_drift_without_the_harness_environment(
     vf: Any, tree: Tree, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """QS-589 AC-5, D11: the doc-drift check fails with the message; the project's checks do not start."""
+    """The doc-drift check fails with the message; the project's checks do not start."""
     Path(_python(tree)).unlink()
     _changes(vf, monkeypatch, SOURCE)
     assert vf.main(["--commit"]) == 1
@@ -713,7 +713,7 @@ def test_doc_drift_fails_closed_when_git_cannot_give_the_change_set(
 def test_doc_drift_without_the_harness_environment_exits_2(
     vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """QS-589 AC-5, D11: the run cannot start: the message, exit 2."""
+    """The run cannot start: the message, exit 2."""
     (tree.root / ".sph" / "venv" / "bin" / "python").unlink()
     monkeypatch.setattr(vf.change_set, "paths", lambda: [SOURCE])
     assert vf.main(["--doc-drift"]) == 2
@@ -723,7 +723,7 @@ def test_doc_drift_without_the_harness_environment_exits_2(
 
 
 # --------------------------------------------------------------------------- #
-# QS-582 AC-1 — all of the harness's tests, measured (CI's SPH Harness tests job)
+# All of the harness's tests, measured (CI's SPH Harness tests job)
 # --------------------------------------------------------------------------- #
 
 
@@ -762,9 +762,9 @@ def _runs(run: _Pytest) -> tuple[str, str]:
 def test_the_first_run_is_in_a_copy_of_the_harness_alone(
     vf: Any, tree: Tree, fake_pytest: _Pytest, tmp_path: Path
 ) -> None:
-    """QS-621 AC-2: the copy of the checked tree's ``SPHarness/``, without what is not the harness's; the directory goes
+    """The copy of the checked tree's ``SPHarness/``, without what is not the harness's; the directory goes
     once the run passed. The tree is as it was. A link is copied as it is: one that leads nowhere, such as an editor's
-    lock file, stops no run (review F-001)."""
+    lock file, stops no run."""
     for name in (
         "SPHarness/tests/test_a.py",
         "SPHarness/tests/__pycache__/test_a.pyc",
@@ -804,7 +804,7 @@ def test_the_second_run_is_the_project_checks_in_the_tree_whatever_the_first_gav
     checks: int,
     expected: int,
 ) -> None:
-    """QS-621 AC-2: not measured; the exit code is the first that is not 0; a red second run keeps today's line."""
+    """Not measured; the exit code is the first that is not 0; a red second run keeps today's line."""
     _floor(tree)
     run = _Pytest(tree, code, checks=checks)
     monkeypatch.setattr(vf.subprocess, "run", run)
@@ -877,7 +877,7 @@ def test_a_green_measured_run_checks_the_floor(
     code: int,
     line: str,
 ) -> None:
-    """AC-4: the total read at four decimals, rounded down to two, held in a band of 0.5 point above the floor. It is
+    """The total read at four decimals, rounded down to two, held in a band of 0.5 point above the floor. It is
     read in the copy, which a figure outside the band keeps."""
     _floor(tree, f"[run]\nsource = SPHarness/scripts\n\n[harness]\nfloor = {floor}\n")
     run = _Pytest(tree, total=f"{total}\n")
@@ -949,7 +949,7 @@ def test_a_bad_floor_exits_2_before_any_run(
 def test_harness_tests_without_the_harness_environment_exit_2(
     vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """QS-589 AC-5, D11: no fallback to the running interpreter."""
+    """No fallback to the running interpreter."""
     (tree.root / ".sph" / "venv" / "bin" / "python").unlink()
     _floor(tree)
     run = _Pytest(tree)
@@ -960,7 +960,7 @@ def test_harness_tests_without_the_harness_environment_exit_2(
 
 
 # --------------------------------------------------------------------------- #
-# QS-590 AC-5 — the harness's coverage settings
+# The harness's coverage settings
 # --------------------------------------------------------------------------- #
 
 
@@ -974,7 +974,7 @@ def test_the_coverage_settings_measure_the_harness_with_its_children() -> None:
     assert settings["run"]["patch"] == "subprocess"
     assert settings["run"]["data_file"].startswith(".sph/coverage/")
     assert re.fullmatch(r"\d{2,3}\.\d{2}", settings["harness"]["floor"])
-    # The floor is verify.py's alone: neither coverage nor pytest-cov fails the run (D7).
+    # The floor is verify.py's alone: neither coverage nor pytest-cov fails the run.
     assert [section for section in settings.sections() if "fail_under" in settings[section]] == []
 
 
@@ -992,7 +992,7 @@ def test_harness_tests_are_in_the_manual() -> None:
 
 
 def test_the_harness_tests_path_and_flag_have_one_definition() -> None:
-    """QS-582 review F-001: verify.py takes them from gate_helpers."""
+    """``verify.py`` takes them from gate_helpers."""
     import gate_helpers  # type: ignore[import-not-found]
     import verify  # type: ignore[import-not-found]
 

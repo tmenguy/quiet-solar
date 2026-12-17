@@ -112,11 +112,10 @@ def _settle(future: Future | None, default: Any) -> tuple[Any, BaseException | N
 
     Draining *both* futures before anything propagates is the point:
     ``concurrent.futures`` does not log an unretrieved future exception, so
-    a sibling failure would otherwise be discarded without a trace
-    (review fix #01 S1). Prior art: the project's gate runs its cheap checks
-    in parallel the same way, catching ``Exception``; this catches ``BaseException`` deliberately, because a
-    worker's ``BaseException`` would otherwise skip the drain and reopen
-    that exact hole on a narrow path (review fix #02 R1). The caller
+    a sibling failure would otherwise be discarded without a trace. Prior art: the project's gate runs its
+    cheap checks in parallel the same way, catching ``Exception``; this catches ``BaseException``
+    deliberately, because a worker's ``BaseException`` would otherwise skip the drain and reopen
+    that exact hole on a narrow path. The caller
     re-raises, so nothing is swallowed.
 
     The ``done()``/``exception()`` guard separates the two things a
@@ -124,7 +123,7 @@ def _settle(future: Future | None, default: Any) -> tuple[Any, BaseException | N
     an interrupt landing in *our own* ``result()`` wait (propagate it). The
     latter must not be settled — doing so swallowed the interrupt,
     discarded the worker's real failure, and mislabelled the interrupt as a
-    concurrent ``gh`` failure (review fix #03 A). ``exception(timeout=0)``
+    concurrent ``gh`` failure. ``exception(timeout=0)``
     does not block on a done future and returns ``None`` for a successful
     one.
     """
@@ -170,23 +169,23 @@ def build_context() -> dict:
     # Thread-pool exhaustion (low ``ulimit -u`` / pids cgroup) is an
     # accepted risk: ``submit`` queues the work item *before* the thread
     # start that raises, so an "inline fallback" cannot un-queue it and
-    # double-executes the call (review fix #02 M1). Do not add one.
+    # double-executes the call. Do not add one.
     with ThreadPoolExecutor(max_workers=2) as pool:
         title_future = pool.submit(fetch_issue_fields, issue) if has_issue else None
         pr_future: Future | None = None
         try:
             # Inside the ``try`` so the drain below covers it: if this
             # ``submit`` raises (thread exhaustion), ``title_future`` is
-            # already in flight and would otherwise never be settled
-            # (review fix #03 C). The window *before* the ``try`` — the
-            # title submit itself — is not covered.
+            # already in flight and would otherwise never be settled.
+            # The window *before* the ``try`` — the title submit itself
+            # — is not covered.
             pr_future = pool.submit(find_pr_for_branch, branch, stdin=subprocess.DEVNULL) if branch else None
             # Local git work runs while both gh calls are in flight.
             story_path: Path | None = find_story_file(issue) if has_issue else None
         except BaseException as local_exc:
             # The local work failed with both children still running: drain
             # them so neither exception is discarded, then let the local
-            # error propagate as the primary one (review fix #01 S1).
+            # error propagate as the primary one.
             for _value, exc in (
                 _settle(title_future, _empty_issue_fields()),
                 _settle(pr_future, None),
@@ -205,14 +204,14 @@ def build_context() -> dict:
     if pr_exc is not None:
         raise pr_exc
 
-    # QS-332: the lane axes are APPENDED after the existing keys, in this
+    # The lane axes are APPENDED after the existing keys, in this
     # order — labels, kind, target, lane, then parent, parent_story,
-    # open_blockers and links_state (QS-467). That order is the emission
+    # open_blockers and links_state. That order is the emission
     # contract `SPHarness/tests/test_context.py`'s byte-identity pin is written
     # against; do not reorder.
     axes = targets.parse_axes(fields["labels"])
     repo_root = get_repo_root()
-    # QS-467: the native links, appended after `lane` in this order.
+    # The native links, appended after `lane` in this order.
     parent = fields["parent"]
     parent_story = find_story_file(parent) if parent is not None else None
     return {

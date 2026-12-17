@@ -34,9 +34,6 @@ summary or the `is:blocked` search, which lag after a write.
 - `python SPHarness/scripts/context.py` reports the current task's `parent`,
   `parent_story`, `open_blockers` and `links_state` (`github`, or
   `unknown` when the links could not be read).
-- `python SPHarness/scripts/issue_links.py strip-text-copy --issue <N>` prints
-  the obsolete `qs-links` block an old issue may carry in its body;
-  `--apply` removes it. Nothing reads that block.
 
 ## Follow-ups
 

@@ -49,7 +49,7 @@ def test_settings_allow_the_script_from_any_directory(script: str) -> None:
 
 
 def test_settings_allow_every_script_a_rendered_agent_runs() -> None:
-    """QS-620 AC-11: in both forms; the rules of the check of the traces are exact, and no agent runs it."""
+    """In both forms; the rules of the check of the traces are exact, and no agent runs it."""
     called = {
         script
         for path in agents_dir().glob("*.md")
@@ -71,7 +71,7 @@ def test_settings_allow_every_script_a_rendered_agent_runs() -> None:
     ],
 )
 def test_no_rule_allows_a_module_of_the_harness(command: str) -> None:
-    """QS-620 AC-11: an agent runs the harness by its scripts only."""
+    """An agent runs the harness by its scripts only."""
     assert [rule for rule in _allow() if _allows(rule, command)] == []
     assert [
         rule for rule in _allow() if "SPHarness.scripts" in rule or rule.startswith(("Bash(python -", "Bash(python:"))
@@ -84,7 +84,7 @@ def test_settings_allow_git_show() -> None:
 
 
 def test_settings_allow_the_harness_setup_in_its_python3_form() -> None:
-    """QS-589 AC-4: the missing-environment message names ``python3 SPHarness/scripts/harness_env.py --setup``."""
+    """The missing-environment message names ``python3 SPHarness/scripts/harness_env.py --setup``."""
     allow = _allow()
     assert "Bash(python3 SPHarness/scripts/harness_env.py:*)" in allow
     assert "Bash(python3 **/SPHarness/scripts/harness_env.py:*)" in allow
@@ -102,7 +102,7 @@ GUARD = (
 
 
 def test_the_archive_guard_is_declared() -> None:
-    """QS-498 AC-15, QS-608 AC-6: one group with one command, the same for the three events; ``PreToolUse`` on
+    """One group with one command, the same for the three events; ``PreToolUse`` on
     ``Bash`` only."""
     assert (HARNESS_SCRIPTS / "session_guard.py").is_file()
     hooks = _settings()["hooks"]
@@ -113,7 +113,7 @@ def test_the_archive_guard_is_declared() -> None:
         assert group["hooks"] == [{"type": "command", "command": GUARD, "timeout": 10}], event
 
 
-# The check of the project's traces (<prefix>-545 D15) runs without a prompt, in these forms only.
+# The check of the project's traces runs without a prompt, in these forms only.
 TRACES_RULES = (
     f"Bash(python {TRACES})",
     f"Bash(python {TRACES} --json)",
@@ -135,7 +135,7 @@ def _hook_commands() -> list[str]:
 
 @pytest.mark.parametrize("built", [True, False], ids=["built", "missing"])
 def test_each_hook_runs_the_guard_on_the_harness_environment_or_says_it_is_missing(tmp_path: Path, built: bool) -> None:
-    """QS-589 AC-4, D6: the guard on ``.sph/venv``'s interpreter, no ``venv`` needed; without it, the message on
+    """The guard on ``.sph/venv``'s interpreter, no ``venv`` needed; without it, the message on
     stderr and exit 1, a non-blocking hook error."""
     project = tmp_path / "project"
     (project / "venv" / "bin").mkdir(parents=True)  # the project's venv is never run
@@ -159,7 +159,7 @@ def test_each_hook_runs_the_guard_on_the_harness_environment_or_says_it_is_missi
 
 
 def test_a_hook_in_a_removed_project_says_nothing(tmp_path: Path) -> None:
-    """QS-589 review F-010: after the finish removed the worktree, its session's hooks have nothing to guard and
+    """After the finish removed the worktree, its session's hooks have nothing to guard and
     no environment to ask for."""
     env = {"PATH": os.environ["PATH"], "CLAUDE_PROJECT_DIR": str(tmp_path / "removed")}
     for command in _hook_commands():

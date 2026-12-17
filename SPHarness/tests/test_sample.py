@@ -1,4 +1,4 @@
-"""The sample project (QS-556): what ``make_sample`` builds, and what the conftest's defaults answer."""
+"""The sample project: what ``make_sample`` builds, and what the conftest's defaults answer."""
 
 from __future__ import annotations
 
@@ -25,7 +25,9 @@ def _git(sample: Sample, *args: str, cwd: Path | None = None) -> str:
     return sample.git(*args, cwd=cwd).stdout.strip()
 
 
-# --------------------------------------------------------------------------- AC-1
+# ---------------------------------------------------------------------------
+# What make_sample builds
+# ---------------------------------------------------------------------------
 
 
 def test_the_constants_are_the_samples() -> None:
@@ -68,7 +70,7 @@ def test_project_settings_reads_the_sample(sample: Sample) -> None:
 
 @pytest.mark.real_paths
 def test_project_settings_reads_the_samples_paths(sample: Sample) -> None:
-    """QS-620: they are usable, and the sample holds no ``tools/``, one of them."""
+    """They are usable, and the sample holds no ``tools/``, one of them."""
     import targets  # type: ignore[import-not-found]
 
     assert targets.paths(sample.main) == SAMPLE_PATHS
@@ -128,7 +130,9 @@ def test_the_developers_global_config_is_read_by_neither(tmp_path: Path, monkeyp
     assert leak.returncode == 1
 
 
-# --------------------------------------------------------------------------- AC-2
+# ---------------------------------------------------------------------------
+# What the conftest's defaults answer
+# ---------------------------------------------------------------------------
 
 
 def test_the_conftest_answers_the_sample(sample: Sample) -> None:

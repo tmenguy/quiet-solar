@@ -14,7 +14,7 @@ the ``sample`` fixture. Import it only as
 - :func:`make_sample` isolates git in the returned ``env`` and in the
   process environment, so in-process code that runs ``git`` reads no
   configuration of the developer.
-- :data:`SAMPLE_BRICKS` are its bricks (QS-616), for ``files``: in ``sh``, with
+- :data:`SAMPLE_BRICKS` are its bricks, for ``files``: in ``sh``, with
   no Python behind them.
 """
 
@@ -43,7 +43,7 @@ SAMPLE_PREFIX = "SMP"
 SAMPLE_BASE = "trunk"
 SAMPLE_PRODUCT = "src/sample"
 SAMPLE_TESTS = "checks"
-# The sample's paths (QS-620), unlike a real project's: a factory file inside the product's tests, a build file at
+# The sample's paths, unlike a real project's: a factory file inside the product's tests, a build file at
 # the root, written with the trailing `/` that means nothing, and `tools/`, which no sample has.
 SAMPLE_PATHS: dict[str, list[str]] = {
     "shipped": [f"{SAMPLE_PRODUCT}/"],

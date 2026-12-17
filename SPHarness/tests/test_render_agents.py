@@ -9,7 +9,7 @@ Two layers:
   in both modes and checked against the registry, the frontmatter
   contract and the inlining partition.
 
-Invariant (story §7): never pass the repo root as ``work_dir`` /
+Invariant: never pass the repo root as ``work_dir`` /
 ``out_root`` for a render, and never derive the unbound context from the
 repo's current branch. The standard recipe below forces ``bound`` and
 passes an explicit ``templates_dir``.
@@ -158,7 +158,7 @@ def test_context_branch_number(tmp_path: Path, monkeypatch) -> None:
 
 
 def test_context_names_read_their_own_branches(tmp_path: Path, monkeypatch) -> None:
-    """QS-519: the issue is read from the branch by the names given, so another prefix binds its own branch only."""
+    """The issue is read from the branch by the names given, so another prefix binds its own branch only."""
     zz = task_names.TaskNames("ZZ")
     monkeypatch.setattr(r, "_current_branch", lambda wd: "ZZ_7")
     ctx = r.build_render_context(tmp_path, fetch=False, names=zz)
@@ -172,7 +172,7 @@ def test_context_names_read_their_own_branches(tmp_path: Path, monkeypatch) -> N
 
 
 def test_context_carries_every_task_name(tmp_path: Path) -> None:
-    """SMP-519: the seven name variables, bound and unbound, with the project's names by default."""
+    """The seven name variables, bound and unbound, with the project's names by default."""
     bound = r.build_render_context(tmp_path, bound=True, issue=519, title="T", labels=[], fetch=False)
     unbound = r.build_render_context(tmp_path, bound=False, fetch=False)
     assert {key: bound[key] for key in _NAME_KEYS} == {
@@ -202,7 +202,7 @@ def test_context_carries_every_task_name(tmp_path: Path) -> None:
 
 @pytest.mark.real_paths
 def test_every_context_carries_the_paths_of_the_work_dir(tmp_path: Path, monkeypatch) -> None:
-    """QS-581 AC-1, QS-620: bound, unbound and lookup-failed contexts carry the setting's paths with the harness's
+    """Bound, unbound and lookup-failed contexts carry the setting's paths with the harness's
     own places, as written, and apart those that exist."""
     write_settings(
         tmp_path, {"paths": {"shipped": ["lib", "gone.txt"], "product": ["t/"], "factory": ["ci/", "x.cfg"]}}
@@ -231,7 +231,7 @@ def test_every_context_carries_the_paths_of_the_work_dir(tmp_path: Path, monkeyp
 @pytest.mark.real_paths
 @pytest.mark.parametrize("content", [None, {"paths": {"others": []}}, {"paths": {"factory": [".sph/"]}}])
 def test_paths_that_cannot_be_used_stop_the_render(tmp_path: Path, capsys, content) -> None:
-    """QS-620 AC-2: the command exits 2 before it writes a file; a caller gets a RenderError, the same text in it."""
+    """The command exits 2 before it writes a file; a caller gets a RenderError, the same text in it."""
     write_sample_pages(tmp_path)
     tracked = tmp_path / ".sph" / "settings.json"
     if content is not None:
@@ -248,7 +248,7 @@ def test_paths_that_cannot_be_used_stop_the_render(tmp_path: Path, capsys, conte
 
 @pytest.mark.real_paths
 def test_the_render_reads_the_paths_of_the_worktree(sample: Sample, sample_worktree: Path) -> None:
-    """QS-620 AC-3: not those of the main checkout."""
+    """Not those of the main checkout."""
     write_settings(sample_worktree, {**sample.settings, "paths": {"shipped": ["other/"]}})
     assert r.build_render_context(sample_worktree, bound=False)["product_paths"] == ["other/", "docs/product/"]
     assert r.build_render_context(sample.main, bound=False)["product_paths"][0] == f"{SAMPLE_PRODUCT}/"
@@ -305,7 +305,7 @@ def test_context_title_none_bound_defaults(tmp_path: Path) -> None:
         labels=[],
         fetch=False,
     )
-    # labels=[] (not None) → lane None; title None → "Issue #42"
+    # labels=[] (not None) → lane None; title None → "Issue #<N>"
     assert ctx["title"] == "Issue #42"
     assert ctx["lane"] is None
 
@@ -428,7 +428,7 @@ def test_render_deterministic(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# QS-617 — the required and the optional pages
+# The required and the optional pages
 # ---------------------------------------------------------------------------
 
 
@@ -444,7 +444,7 @@ def test_render_deterministic(tmp_path: Path) -> None:
 )
 @pytest.mark.parametrize("directory", [False, True], ids=["absent", "a-directory"])
 def test_a_missing_required_page_stops_the_render(tmp_path: Path, missing: list[str], directory: bool) -> None:
-    """AC-5: one message names the tree and every missing page, a directory in a page's place included; no agent is
+    """One message names the tree and every missing page, a directory in a page's place included; no agent is
     written, and none is removed."""
     for page in missing:
         (tmp_path / page).unlink()
@@ -461,7 +461,7 @@ def test_a_missing_required_page_stops_the_render(tmp_path: Path, missing: list[
 
 
 def test_the_command_names_the_missing_page(tmp_path: Path, capsys) -> None:
-    """AC-5: ``error: `` on stderr and exit 1, as for the other render errors."""
+    """``error: `` on stderr and exit 1, as for the other render errors."""
     (tmp_path / "docs/project/rules.md").unlink()
     assert r.main(["--work-dir", str(tmp_path)]) == 1
     captured = capsys.readouterr()
@@ -584,7 +584,7 @@ def test_render_atomic_write_failure_leaves_no_temp(tmp_path: Path, monkeypatch)
 
 def test_render_context_none_defaults(tmp_path: Path, monkeypatch) -> None:
     # context=None → policy path (model=None); a stem with no policy row
-    # is a RenderError naming the stem and models.py (D8).
+    # is a RenderError naming the stem and models.py.
     tdir = _synthetic_templates(tmp_path)
     monkeypatch.setattr(r, "_current_branch", lambda wd: None)
     with pytest.raises(r.RenderError, match=r"sph-synthetic.*models\.py"):
@@ -593,7 +593,7 @@ def test_render_context_none_defaults(tmp_path: Path, monkeypatch) -> None:
 
 def test_policy_error_precedes_any_write(tmp_path: Path) -> None:
     # Two stems: sph-finish-task (has a row) sorts before sph-synthetic (none).
-    # The pre-pass must raise before ANY agent file is written (AC4).
+    # The pre-pass must raise before ANY agent file is written.
     tdir = _synthetic_templates(tmp_path)
     _write(
         tdir / "sph-finish-task.md.j2",
@@ -860,9 +860,9 @@ _RAW_PYTEST_RULE = (
     ],
 )
 def test_implement_prompts_fit_their_line_budget(tmp_path: Path, labels: list[str]) -> None:
-    """An implement prompt is read whole at every session: 520 lines at most, whatever the lane (QS-596 AC-7).
+    """An implement prompt is read whole at every session: 520 lines at most, whatever the lane.
 
-    QS-569 AC-6: each one also says raw `pytest` is for one test, by its node id.
+    Each one also says raw `pytest` is for one test, by its node id.
     """
     out = _render_real(tmp_path, bound=True, labels=labels)
     for stem in ("sph-implement-task", "sph-implement-setup-task"):
@@ -872,8 +872,8 @@ def test_implement_prompts_fit_their_line_budget(tmp_path: Path, labels: list[st
         assert _RAW_PYTEST_RULE in " ".join(text.split()), stem
 
 
-def test_render_with_another_prefix_writes_no_qs(tmp_path: Path, monkeypatch) -> None:
-    """QS-519 AC-5: with another prefix, every rendered agent writes it, and none writes the sample's prefix or the
+def test_render_with_another_prefix_writes_that_prefix_only(tmp_path: Path, monkeypatch) -> None:
+    """With another prefix, every rendered agent writes it, and none writes the sample's prefix or the
     default one.
 
     ``work_dir`` is outside any repository and the branch is patched away, so
@@ -926,7 +926,7 @@ def principles_readers(labels: list[str] | None) -> set[str]:
 
 @pytest.mark.parametrize("labels", [None, *_EVERY_LANE_LABELS], ids=str)
 def test_the_agents_that_read_the_principles(tmp_path: Path, labels: list[str] | None) -> None:
-    """QS-619 AC-3: in every lane and unbound, those that settle, report or judge a breach, and no other; the factory's
+    """In every lane and unbound, those that settle, report or judge a breach, and no other; the factory's
     implementer reads the project's context too."""
     agents = _render_real(tmp_path, bound=labels is not None, labels=labels) / ".claude" / "agents"
     texts = {path.stem: path.read_text(encoding="utf-8") for path in agents.glob("*.md")}
@@ -940,7 +940,7 @@ def test_the_agents_that_read_the_principles(tmp_path: Path, labels: list[str] |
 
 @pytest.mark.parametrize("labels", _EVERY_LANE_LABELS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_every_lane_renders_the_prefix_it_is_given(tmp_path: Path, monkeypatch, labels: list[str]) -> None:
-    """QS-520 F-009: rendered with another prefix than the project's, no agent holds the project's, on every branch
+    """Rendered with another prefix than the project's, no agent holds the project's, on every branch
     the task's labels choose."""
     monkeypatch.setattr(r, "_current_branch", lambda wd: None)
     agents = _render_real(tmp_path, bound=True, labels=labels, issue=7, names=task_names.TaskNames("ZZ"))
@@ -955,7 +955,7 @@ def test_every_lane_renders_the_prefix_it_is_given(tmp_path: Path, monkeypatch, 
     ids=lambda labels: "unbound" if labels is None else "+".join(labels) or "no-labels",
 )
 def test_an_optional_page_is_named_only_when_it_exists(tmp_path: Path, labels: list[str] | None) -> None:
-    """QS-617 AC-6: with the required pages alone no agent names an optional one; with them, the index and the
+    """With the required pages alone no agent names an optional one; with them, the index and the
     architecture are named, each by the agents that read it."""
     index, architecture, gate = targets.OPTIONAL_PAGES
 
@@ -973,7 +973,7 @@ def test_an_optional_page_is_named_only_when_it_exists(tmp_path: Path, labels: l
 
 
 def test_a_failed_lookup_renders_the_prefix_it_is_given(tmp_path: Path, monkeypatch) -> None:
-    """QS-520 F-009: the third ``facts_state``, ``lookup_failed``, rendered with another prefix."""
+    """The third ``facts_state``, ``lookup_failed``, rendered with another prefix."""
     monkeypatch.setattr(r, "_current_branch", lambda wd: None)
     monkeypatch.setattr(r, "_fetch_fields", lambda issue: ({}, False))
     ctx = r.build_render_context(tmp_path, bound=True, issue=7, names=task_names.TaskNames("ZZ"))
@@ -986,8 +986,8 @@ def test_a_failed_lookup_renders_the_prefix_it_is_given(tmp_path: Path, monkeypa
 
 
 def test_leaked_prefixes_bites_through_the_renderer(tmp_path: Path) -> None:
-    """<prefix>-556 AC-6: rendered with another prefix, a past-task reference of the sample's outside a Jinja
-    comment is a leak, the same inside one is none, and the sample's prefix in a template's text is one."""
+    """The tests of the rendered agents can fail: rendered with another prefix, the sample's prefix is a leak
+    in a task's name as in a sentence, and none in a Jinja comment, which reaches no agent."""
     reference = f"{SAMPLE_PREFIX}-466"
     tdir = tmp_path / "templates"
     tdir.mkdir()
@@ -1011,7 +1011,7 @@ def test_leaked_prefixes_bites_through_the_renderer(tmp_path: Path) -> None:
 
 
 def test_the_product_implement_agent_stages_and_edits_the_sample_product(tmp_path: Path) -> None:
-    """QS-581 AC-2: rendered for the sample, the product implement agent stages exactly the sample's product paths and
+    """Rendered for the sample, the product implement agent stages exactly the sample's product paths and
     the story directory, and its edit scope names each product path."""
     text = (_render_real(tmp_path, bound=False) / ".claude" / "agents" / "sph-implement-task.md").read_text()
     product = [*SAMPLE_PATHS["shipped"], "docs/product/", *SAMPLE_PATHS["product"]]
@@ -1022,7 +1022,7 @@ def test_the_product_implement_agent_stages_and_edits_the_sample_product(tmp_pat
 
 
 def test_the_factory_implement_agent_may_edit_every_factory_path(tmp_path: Path) -> None:
-    """QS-620 AC-6: the harness's places, the setting's factory paths, the one that does not exist included, and
+    """The harness's places, the setting's factory paths, the one that does not exist included, and
     ``docs/``."""
     agents = _render_real(tmp_path, bound=False) / ".claude" / "agents"
     text = (agents / "sph-implement-setup-task.md").read_text()
@@ -1034,7 +1034,7 @@ def test_the_factory_implement_agent_may_edit_every_factory_path(tmp_path: Path)
 
 @pytest.mark.parametrize("labels", [None, *_EVERY_LANE_LABELS], ids=str)
 def test_no_agent_names_a_tool_of_the_projects_gate(tmp_path: Path, labels: list[str] | None) -> None:
-    """QS-620 AC-9: the two reviewers leave to the project's gate what it checks, and name its page."""
+    """The two reviewers leave to the project's gate what it checks, and name its page."""
     agents = _render_real(tmp_path, bound=labels is not None, labels=labels) / ".claude" / "agents"
     texts = {path.stem: path.read_text(encoding="utf-8") for path in agents.glob("*.md")}
     assert [stem for stem, text in texts.items() if re.search(r"\b(?:ruff|mypy)\b", text, re.IGNORECASE)] == []
@@ -1057,7 +1057,7 @@ def test_unbound_render_prints_placeholders(tmp_path: Path) -> None:
 
 
 def test_render_load_time_template_error_wrapped(tmp_path: Path) -> None:
-    """QS-357 review-fix #02 S3: a Jinja error at template *load* time is
+    """A Jinja error at template *load* time is
     wrapped as RenderError, not left to escape as a raw TemplateError."""
     tdir = tmp_path / "t"
     tdir.mkdir()
@@ -1077,7 +1077,7 @@ def test_render_load_time_template_error_wrapped(tmp_path: Path) -> None:
 
 
 def test_render_non_utf8_template_wrapped(tmp_path: Path) -> None:
-    """QS-357 review-fix #03 M1: a non-UTF-8 byte in a template raises
+    """A non-UTF-8 byte in a template raises
     UnicodeDecodeError (a ValueError) at load — wrap it as RenderError."""
     tdir = tmp_path / "t"
     tdir.mkdir()
@@ -1096,7 +1096,7 @@ def test_render_non_utf8_template_wrapped(tmp_path: Path) -> None:
     hasattr(__import__("os"), "geteuid") and __import__("os").geteuid() == 0, reason="root bypasses file permissions"
 )
 def test_render_unreadable_template_wrapped(tmp_path: Path) -> None:
-    """QS-357 review-fix #03 M1: an unreadable template file (mode 000)
+    """An unreadable template file (mode 000)
     raises PermissionError (an OSError) at load — wrap it as RenderError."""
     tdir = tmp_path / "t"
     tdir.mkdir()
@@ -1117,7 +1117,7 @@ def test_render_unreadable_template_wrapped(tmp_path: Path) -> None:
 
 
 def test_render_unreadable_templates_dir_wrapped(tmp_path: Path) -> None:
-    """QS-357 review-fix #03 N9: an unreadable / empty templates dir is a
+    """An unreadable / empty templates dir is a
     RenderError degradation, not a silent no-op or uncaught PermissionError."""
     empty = tmp_path / "empty_templates"
     empty.mkdir()
@@ -1131,7 +1131,7 @@ def test_render_unreadable_templates_dir_wrapped(tmp_path: Path) -> None:
 
 
 def test_render_discover_oserror_wrapped(tmp_path: Path, monkeypatch) -> None:
-    """QS-357 review-fix #03 N9: an OSError from template discovery (e.g. an
+    """An OSError from template discovery (e.g. an
     unreadable dir on a platform whose glob raises) is wrapped as RenderError."""
 
     def _boom(_dir):
@@ -1148,7 +1148,7 @@ def test_render_discover_oserror_wrapped(tmp_path: Path, monkeypatch) -> None:
 
 
 def test_atomic_write_parent_is_file_wrapped(tmp_path: Path) -> None:
-    """QS-357 review-fix #04 M2: mkdir/mkstemp OSError (parent occupied by a
+    """An ``OSError`` of mkdir or mkstemp (parent occupied by a
     file) is wrapped as RenderError, not left to escape."""
     blocker = tmp_path / "blk"
     blocker.write_text("x")
@@ -1157,14 +1157,14 @@ def test_atomic_write_parent_is_file_wrapped(tmp_path: Path) -> None:
 
 
 def test_atomic_write_surrogate_wrapped(tmp_path: Path) -> None:
-    """QS-357 review-fix #04 S6: a lone surrogate raises UnicodeEncodeError
+    """A lone surrogate raises UnicodeEncodeError
     (a ValueError) on write — wrap it as RenderError."""
     with pytest.raises(r.RenderError, match="could not write"):
         r._atomic_write(tmp_path / "out.md", "lone \ud800 surrogate")
 
 
 def test_render_parent_load_error_wrapped(tmp_path: Path) -> None:
-    """QS-357 review-fix #04 N15: a non-UTF-8 byte in the extends *parent*
+    """A non-UTF-8 byte in the extends *parent*
     (_base.md.j2, resolved lazily during render) is wrapped as RenderError —
     exercising the render-time boundary independently of the child."""
     tdir = tmp_path / "t"
@@ -1181,7 +1181,7 @@ def test_render_parent_load_error_wrapped(tmp_path: Path) -> None:
 
 
 def test_render_context_carries_the_phase_words(tmp_path) -> None:
-    """QS-466: the templates name a phase's session with the launcher's own word."""
+    """The templates name a phase's session with the launcher's own word."""
     import render_agents
     from launchers.phases import PHASE_WORD
 
@@ -1191,13 +1191,13 @@ def test_render_context_carries_the_phase_words(tmp_path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# QS-521 — the names of the work dir's project
+# The names of the work dir's project
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.real_task_names
 def test_the_render_reads_the_prefix_of_the_work_dirs_project(git_main: Path, tmp_path: Path) -> None:
-    """AC-5: ``names=None`` is the project of ``work_dir``, read through its main checkout."""
+    """``names=None`` is the project of ``work_dir``, read through its main checkout."""
     from SPHarness.tests.conftest import git_commit_all, write_settings
 
     write_settings(git_main, {"project_prefix": "ZZ"})
@@ -1219,7 +1219,7 @@ def test_the_render_reads_the_prefix_of_the_work_dirs_project(git_main: Path, tm
 
 @pytest.mark.real_task_names
 def test_bad_settings_are_a_render_error(git_main: Path) -> None:
-    """AC-8: the message holds the file's path."""
+    """The message holds the file's path."""
     from SPHarness.tests.conftest import write_settings
 
     path = write_settings(git_main, "not json")
@@ -1229,12 +1229,12 @@ def test_bad_settings_are_a_render_error(git_main: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# QS-540 — the task's base branch
+# The task's base branch
 # ---------------------------------------------------------------------------
 
 
 def test_the_default_base_is_main(tmp_path: Path) -> None:
-    """AC-1: the project's setting and no label give ``origin/<setting>`` (the sample's ``trunk``)."""
+    """The project's setting and no label give ``origin/<setting>`` (the sample's ``trunk``)."""
     bound = r.build_render_context(tmp_path, bound=True, issue=7, title="T", labels=["kind:bug"], fetch=False)
     unbound = r.build_render_context(tmp_path, bound=False, fetch=False)
     for ctx in (bound, unbound):
@@ -1242,7 +1242,7 @@ def test_the_default_base_is_main(tmp_path: Path) -> None:
 
 
 def test_the_label_gives_the_base(tmp_path: Path) -> None:
-    """AC-3: a bound render reads the issue's ``base:`` label."""
+    """A bound render reads the issue's ``base:`` label."""
     ctx = r.build_render_context(
         tmp_path, bound=True, issue=7, title="T", labels=["kind:bug", "base:integration"], fetch=False
     )
@@ -1250,7 +1250,7 @@ def test_the_label_gives_the_base(tmp_path: Path) -> None:
 
 
 def test_the_setting_gives_the_base(tmp_path: Path) -> None:
-    """AC-2: the setting, given or read, is the base of a task with no label and of an unbound render."""
+    """The setting, given or read, is the base of a task with no label and of an unbound render."""
     bound = r.build_render_context(
         tmp_path, bound=True, issue=7, title="T", labels=[], fetch=False, setting="beta-test"
     )
@@ -1278,7 +1278,7 @@ def test_a_failed_lookup_uses_the_setting(tmp_path: Path, monkeypatch) -> None:
 
 
 def test_a_bound_render_reads_the_base_from_the_fetched_labels(tmp_path: Path, monkeypatch) -> None:
-    """AC-3, review F-015: the path next_step.py takes — no labels given, the issue's labels fetched."""
+    """The path next_step.py takes — no labels given, the issue's labels fetched."""
     monkeypatch.setattr(r, "_current_branch", lambda wd: "SMP_7")
     monkeypatch.setattr(
         r.context_mod,
@@ -1324,7 +1324,7 @@ def test_a_bad_setting_is_a_render_error(git_main: Path, content: dict) -> None:
 
 
 def test_the_real_templates_name_the_base(tmp_path: Path) -> None:
-    """AC-2, AC-3: every rendered agent names the task's base, none the default's or the project's setting for
+    """Every rendered agent names the task's base, none the default's or the project's setting for
     another base."""
     ctx = r.build_render_context(
         tmp_path,
@@ -1356,7 +1356,7 @@ def test_the_real_templates_name_main_by_default(tmp_path: Path) -> None:
 
 
 def test_the_release_agent_names_the_base_and_the_release_step(tmp_path: Path) -> None:
-    """QS-579 AC-12 (R1-8): rendered with the sample's base, the release agent releases from ``trunk`` through the
+    """Rendered with the sample's base, the release agent releases from ``trunk`` through the
     project's release step; it names no manifest and no ``main`` but "the main checkout"."""
     import re
 
@@ -1397,7 +1397,7 @@ def test_the_bound_render_inlines_no_lane_file(tmp_path: Path, labels: list[str]
 _CONTEXT = "`docs/project/context.md`"
 _RULES = "`docs/project/rules.md`"
 
-# QS-581 AC-6: (agent, the passage's first line, the line after it, the pages it names).
+# (agent, the passage's first line, the line after it, the pages it names).
 _PAGES_READ = [
     ("sph-diagnose-task", "**Intake questions.**", "**Evidence.**", (_CONTEXT,)),
     ("sph-diagnose-task", "**Evidence.**", "**Root cause.**", (_CONTEXT,)),
@@ -1419,7 +1419,7 @@ _PAGES_READ = [
 def test_each_moved_passage_names_its_page(
     tmp_path: Path, stem: str, start: str, end: str, pages: tuple[str, ...]
 ) -> None:
-    """QS-581 AC-6: rendered in the bug-product lane, the pointer is inside the passage."""
+    """Rendered in the bug-product lane, the pointer is inside the passage."""
     out = _render_real(tmp_path, bound=True, labels=["kind:bug", "target:product"])
     passage = collapsed(section((out / ".claude" / "agents" / f"{stem}.md").read_text(encoding="utf-8"), start, end))
     assert [page for page in pages if page not in passage] == []

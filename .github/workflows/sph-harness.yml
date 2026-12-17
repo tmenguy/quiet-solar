@@ -6,8 +6,7 @@ name: SPH harness checks
 # project's, and the project's checks are its own workflow's. No `branches`
 # or path filter and no `if:` on a job: a skipped check would read as
 # passing. These checks are not required by branch protection: they block
-# through the finish, which merges a PR only once every check passed
-# (QS-582 D3).
+# through the finish, which merges a PR only once every check passed.
 on:
   pull_request:
     types: [opened, synchronize, reopened]
@@ -80,15 +79,15 @@ jobs:
           --branch "$HEAD_REF"
 
   # The harness's tests, `SPHarness/tests`, in their own pytest run, which never
-  # loads the project's conftest (QS-547), through the harness's own command
-  # (QS-582 D4), on the harness's environment: its requirements only
-  # (SPHarness/scripts/requirements.txt), none of the project's (QS-589). They
-  # run in a copy of SPHarness/ alone, which proves that they need no project;
-  # then the checks of this project run in the checkout. The first run measures
+  # loads the project's conftest, through the harness's own command, on the
+  # harness's environment: its requirements only
+  # (SPHarness/scripts/requirements.txt), none of the project's. They run in a
+  # copy of SPHarness/ alone, which proves that they need no project; then the
+  # checks of this project run in the checkout. The first run measures
   # SPHarness/scripts, child processes included, and fails when the figure
-  # leaves its band: below the floor of SPHarness/scripts/coverage.ini, or more than
-  # 0.5 point above it, which names the floor to set (QS-590). About 6
-  # minutes: the timeout holds it.
+  # leaves its band: below the floor of SPHarness/scripts/coverage.ini, or more
+  # than 0.5 point above it, which names the floor to set. About 6 minutes: the
+  # timeout holds it.
   harness:
     name: SPH Harness tests
     runs-on: ubuntu-latest

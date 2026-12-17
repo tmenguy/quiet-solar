@@ -83,7 +83,7 @@ project with no ``verify.sh`` could not run: the message names the file.
 The doc-drift checker and the harness tests run on the tree's harness
 interpreter, ``<tree>/.sph/venv/bin/python`` (``harness_env.py``): with none,
 ``--doc-drift`` and ``--harness-tests`` print the missing-environment message
-and exit 2 (QS-589 D11). ``--lane-check`` needs no package and runs on the
+and exit 2. ``--lane-check`` needs no package and runs on the
 running interpreter.
 
 Standard library only, with its siblings: CI's lane-check job runs it on a
@@ -123,10 +123,10 @@ HARNESS_TESTS = gate_helpers.HARNESS_TESTS
 HARNESS_CONFCUTDIR = gate_helpers.HARNESS_CONFCUTDIR
 HARNESS_SETTINGS = gate_helpers.HARNESS_SETTINGS
 HARNESS_RERUN = f"[harness] {gate_helpers.HARNESS_RERUN_HINT}"
-# What the measured run measures, its settings and its floor (QS-590 D7), relative to the checked tree.
+# What the measured run measures, its settings and its floor, relative to the checked tree.
 HARNESS_CODE = gate_helpers.HARNESS_CODE
 COVERAGE_SETTINGS = f"{HARNESS_CODE}/coverage.ini"
-# How far above the floor the figure may go before the floor must be raised (QS-590 D4).
+# How far above the floor the figure may go before the floor must be raised.
 FLOOR_BAND = Decimal("0.5")
 _CENTS = Decimal("0.01")
 _FLOOR_SHAPE = re.compile(r"\d{1,3}\.\d{2}")
@@ -235,7 +235,7 @@ def _commit_doc_drift(changes: change_set.Changes | None) -> bool:
 
 def commit() -> int:
     """``--commit``: the lane check, doc drift, ``check``, ``test-impacted``, then the harness's tests for the
-    change set. One base and one change set for all of them, computed first, after the fetch (QS-616 D6)."""
+    change set. One base and one change set for all of them, computed first, after the fetch."""
     changes = change_set.fetched_changes()
     run = _Run()
     with bricks.handed(changes) as variables:
@@ -254,7 +254,7 @@ def commit() -> int:
 
 
 def full() -> int:
-    """``--full``: ``check``, ``test-all``, then all the harness's tests, in their two runs; no change set (QS-616 D9)."""
+    """``--full``: ``check``, ``test-all``, then all the harness's tests, in their two runs; no change set."""
     run = _Run()
     if not run.part("check", _project("check")):
         return run.verdict(stopped=True)
@@ -308,7 +308,7 @@ def _split(paths: list[str]) -> tuple[list[str], list[str]]:
         absolute = Path(os.path.normpath(REPO_ROOT / file_part))
         canonical = _harness_path_on_disk(absolute)
         # A spelling matched on disk is passed as its canonical path: pytest matches `--ignore` and its conftest
-        # cut-off by spelling (QS-547 review F-006).
+        # cut-off by spelling.
         spelled = raw if canonical is None else f"{canonical}{sep}{node}"
         path = canonical or absolute
         if path.is_relative_to(tests):
@@ -327,7 +327,7 @@ def _harness_path_on_disk(absolute: Path) -> Path | None:
     them; ``None`` when the spelling already says it, or when ``absolute`` is neither.
 
     A link, or another letter case on a case-insensitive volume, goes to
-    the side of the file it names (QS-547 review F-006).
+    the side of the file it names.
     """
     tests = REPO_ROOT / HARNESS_TESTS
     if absolute.is_relative_to(tests) or tests.is_relative_to(absolute):

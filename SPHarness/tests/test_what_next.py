@@ -1,4 +1,4 @@
-"""Tests for ``SPHarness/scripts/what_next.py`` — the issues worth starting, and why (QS-470).
+"""Tests for ``SPHarness/scripts/what_next.py`` — the issues worth starting, and why.
 
 The ranking and the table are tested through ``rank`` / ``render_table``
 on hand-built issues (the shape of ``issue_links.read_open_issues``);
@@ -83,7 +83,7 @@ def _main(capsys: pytest.CaptureFixture[str], argv: list[str]) -> tuple[int, str
 
 
 # ---------------------------------------------------------------------------
-# AC-1 — Unblocked, still blocked, hidden blockers
+# Unblocked, still blocked, hidden blockers
 # ---------------------------------------------------------------------------
 
 
@@ -132,7 +132,7 @@ def test_hidden_blocker_keeps_issue_blocked() -> None:
 
 
 # ---------------------------------------------------------------------------
-# AC-2 — Roots
+# Roots
 # ---------------------------------------------------------------------------
 
 
@@ -140,7 +140,7 @@ def test_roots_cap_and_in_progress() -> None:
     import what_next  # type: ignore[import-not-found]
 
     assert what_next.ROOTS_CAP == 5
-    parent = {"number": 467, "title": "Native links"}
+    parent = {"number": 467, "title": "Recipe search"}
     issues = [_issue(n, created=f"2026-11-{n:02d}T00:00:00Z") for n in range(1, 10)]
     issues.append(_issue(30, created="2026-11-30T00:00:00Z", parent=parent))
 
@@ -167,7 +167,7 @@ def test_roots_cap_and_in_progress() -> None:
 
 
 def test_no_issue_left_out_for_its_labels() -> None:
-    """QS-473 (AC-10, C11): an open issue is listed whatever its labels —
+    """An open issue is listed whatever its labels —
     a former ``scale:epic`` one, an undeclared one."""
     issues = [
         _issue(321, labels=["scale:epic", "target:product"]),
@@ -182,7 +182,7 @@ def test_no_issue_left_out_for_its_labels() -> None:
 
 
 # ---------------------------------------------------------------------------
-# AC-3 — abandoned blockers
+# Abandoned blockers
 # ---------------------------------------------------------------------------
 
 
@@ -204,7 +204,7 @@ def test_abandoned_marker() -> None:
 
 
 # ---------------------------------------------------------------------------
-# AC-4 — pick
+# Pick
 # ---------------------------------------------------------------------------
 
 
@@ -235,7 +235,7 @@ def test_pick_null_when_branches_unread() -> None:
 
 
 # ---------------------------------------------------------------------------
-# AC-5 — --unblocked-by
+# --unblocked-by
 # ---------------------------------------------------------------------------
 
 
@@ -294,7 +294,7 @@ def test_unblocked_by_warnings_scope() -> None:
 
 
 # ---------------------------------------------------------------------------
-# AC-6 — the table
+# The table
 # ---------------------------------------------------------------------------
 
 HEADER = "| # | Issue | Type | Parent | Why now |\n|---|---|---|---|---|"
@@ -303,10 +303,10 @@ HEADER = "| # | Issue | Type | Parent | Why now |\n|---|---|---|---|---|"
 def test_table_format() -> None:
     import what_next  # type: ignore[import-not-found]
 
-    parent = {"number": 467, "title": "Native links | order"}
+    parent = {"number": 467, "title": "Recipe search | order"}
     issues = [
         _issue(
-            471, title="Follow-ups | linked", parent=parent, blockers=[_blocker(470, closed="2026-12-08T09:00:00Z")]
+            471, title="Shopping list | printed", parent=parent, blockers=[_blocker(470, closed="2026-12-08T09:00:00Z")]
         ),
         _issue(
             480,
@@ -314,7 +314,7 @@ def test_table_format() -> None:
             blockers=[_blocker(479, closed="2026-12-07T00:00:00Z"), _blocker(478, reason="not_planned")],
         ),
         _issue(482, labels=["target:product"], created="2026-12-06T00:00:00Z", parent={"number": 475, "title": "P"}),
-        _issue(466, title="Sessions", created="2026-12-03T00:00:00Z"),
+        _issue(466, title="Week menu", created="2026-12-03T00:00:00Z"),
     ]
     result = _rank(issues, in_progress={466})
 
@@ -323,13 +323,13 @@ def test_table_format() -> None:
     assert table == (
         "### Unblocked\n"
         f"{HEADER}\n"
-        "| #471 | Follow-ups \\| linked | feature · factory | #467 Native links \\| order | unblocked by #470 on 2026-12-08 |\n"
+        "| #471 | Shopping list \\| printed | feature · factory | #467 Recipe search \\| order | unblocked by #470 on 2026-12-08 |\n"
         "| #480 | Issue 480 | bug · product | — | unblocked by #479 on 2026-12-07 · ⚠ blocker #478 closed as not planned |\n"
         "\n"
         "### Roots\n"
         f"{HEADER}\n"
         "| #482 | Issue 482 | ? | #475 P | free follow-up, filed 2026-12-06 |\n"
-        "| #466 | Sessions | feature · factory | — | filed 2026-12-03 · 🔧 in progress (branch SMP_466) |"
+        "| #466 | Week menu | feature · factory | — | filed 2026-12-03 · 🔧 in progress (branch SMP_466) |"
     )
     # entry.why is the "Why now" cell, unescaped.
     for entry in result["unblocked"] + result["roots"]:
@@ -398,7 +398,7 @@ def test_text_flag(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
 
 
 # ---------------------------------------------------------------------------
-# AC-7 — failures, branches, arguments
+# Failures, branches, arguments
 # ---------------------------------------------------------------------------
 
 
@@ -539,7 +539,7 @@ def test_a_blocker_without_a_close_time() -> None:
 
 
 def test_table_cell_escapes_a_backslash_before_a_pipe() -> None:
-    """F-002: ``a\\|b`` must not turn into ``a\\\\|b`` — an escaped backslash
+    """``a\\|b`` must not turn into ``a\\\\|b`` — an escaped backslash
     followed by a real column separator."""
     import what_next  # type: ignore[import-not-found]
 
@@ -550,7 +550,7 @@ def test_table_cell_escapes_a_backslash_before_a_pipe() -> None:
 
 
 def test_why_parts_order_with_every_marker() -> None:
-    """F-007: reason, then the ⚠ markers, then 🔧 in progress."""
+    """Reason, then the ⚠ markers, then 🔧 in progress."""
     issues = [_issue(90, blockers=[_blocker(1, reason="not_planned", closed="2026-12-02T00:00:00Z")])]
 
     [entry] = _rank(issues, in_progress={90})["unblocked"]

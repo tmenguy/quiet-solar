@@ -71,7 +71,7 @@ def check_the_close(prompt: str) -> None:
     text = collapsed(prompt)
     assert finish_task.SHELL_RESET in text
     done = text[text.index(finish_task.SHELL_RESET) + len(finish_task.SHELL_RESET) :]
-    # Review F-003: a message sent while the finish ran is answered, and the session stays open for it.
+    # A message sent while the finish ran is answered, and the session stays open for it.
     assert done.startswith(
         " Then, when `close_session` is `null`, stop. When the user wrote to this session while the finish ran, answer "
         "them, and stop: the session stays open. Otherwise run `close_session`, without asking."
@@ -134,7 +134,7 @@ def test_every_rostered_reviewer_is_a_rendered_agent() -> None:
 
 @pytest.mark.parametrize("stem", IMPLEMENT_AGENTS)
 def test_implement_agents_pass_create_pr_only_the_flags_it_accepts(stem: str) -> None:
-    """QS-572 AC-4: every flag the agent passes to ``create_pr.py`` is one of its parser's."""
+    """Every flag the agent passes to ``create_pr.py`` is one of its parser's."""
     import create_pr  # type: ignore[import-not-found]
 
     accepted = {opt for action in create_pr.build_parser()._actions for opt in action.option_strings}
@@ -175,7 +175,7 @@ FINISH_OFFERERS = (*IMPLEMENT_AGENTS, "sph-diagnose-task")
 
 
 def test_the_planners_can_launch_the_implement_phase() -> None:
-    """QS-466 AC-11, QS-523 AC-9: FINALIZE calls next_step.py with --launch, without asking; the user may opt out."""
+    """FINALIZE calls next_step.py with --launch, without asking; the user may opt out."""
     from launchers.phases import PHASE_WORD  # type: ignore[import-not-found]
 
     for stem in PLANNERS:
@@ -189,7 +189,7 @@ def test_the_planners_can_launch_the_implement_phase() -> None:
 
 
 def test_the_finish_is_offered_not_handed_off() -> None:
-    """QS-466 AC-11: no agent hands off to finish-task with next_step.py; the finish runs as a sub-agent."""
+    """No agent hands off to finish-task with next_step.py; the finish runs as a sub-agent."""
     prompts = agent_prompts()
     assert finish_handoffs(prompts) == []
     for stem in FINISH_OFFERERS:
@@ -200,18 +200,18 @@ def test_the_finish_is_offered_not_handed_off() -> None:
 
 
 def test_no_agent_asks_to_close_the_session() -> None:
-    """QS-614 AC-7: the question has one sensible answer; the session closes itself, or stays open."""
+    """The question has one sensible answer; the session closes itself, or stays open."""
     assert asks_to_close(agent_prompts()) == []
 
 
 @pytest.mark.parametrize("stem", FINISH_OFFERERS)
 def test_the_session_resets_its_shell_then_closes_itself(stem: str) -> None:
-    """QS-536 AC-1, AC-2, QS-614 AC-7."""
+    """The report, the shell reset, then the close."""
     check_the_close(agent_prompts()[f"{stem}.md"])
 
 
 def test_the_finish_agent_never_closes_a_session() -> None:
-    """QS-614 AC-7, D14: a sub-agent leaves the reset and the close to the session that spawned it; run by hand, it
+    """A sub-agent leaves the reset and the close to the session that spawned it; run by hand, it
     resets its shell and stops."""
     import finish_task  # type: ignore[import-not-found]
 
@@ -226,7 +226,7 @@ def test_the_finish_agent_never_closes_a_session() -> None:
 
 @pytest.mark.parametrize("stem", FINISH_OFFERERS)
 def test_the_finish_statuses_are_known_to_its_callers(stem: str) -> None:
-    """QS-466 AC-21: every status finish_task.py ends a sub-agent's run on is acted on by the caller."""
+    """Every status finish_task.py ends a sub-agent's run on is acted on by the caller."""
     import finish_task  # type: ignore[import-not-found]
 
     final = set(finish_task.EXIT_CODES) - {"waiting"}
@@ -239,7 +239,7 @@ def test_the_finish_statuses_are_known_to_its_callers(stem: str) -> None:
 
 
 def test_the_finish_states_its_answer_format() -> None:
-    """QS-466 AC-21: sph-finish-task, run as a sub-agent, ends with the JSON object in one fenced block."""
+    """sph-finish-task, run as a sub-agent, ends with the JSON object in one fenced block."""
     text = (agents_dir() / "sph-finish-task.md").read_text(encoding="utf-8")
     assert "## Run as a sub-agent" in text
     assert "fenced `json` block" in text
@@ -255,7 +255,7 @@ def _staged_paths(stem: str) -> list[str]:
 
 
 def test_the_product_implement_agent_stages_every_product_tree() -> None:
-    """QS-487 AC-1: the product agent stages product or neutral paths, and the product's docs, which every project
+    """The product agent stages product or neutral paths, and the product's docs, which every project
     has; the trees of the setting ``paths`` are staged in ``test_chain.py``."""
     staged = _staged_paths("sph-implement-task")
     classes = targets.Classes(rendered_root())
@@ -264,7 +264,7 @@ def test_the_product_implement_agent_stages_every_product_tree() -> None:
 
 
 def test_the_product_implement_agent_may_edit_what_it_stages() -> None:
-    """QS-487 AC-2: every product tree the product agent stages is in its edit scope."""
+    """Every product tree the product agent stages is in its edit scope."""
     text = (agents_dir() / "sph-implement-task.md").read_text(encoding="utf-8")
     scope = section(text, "**Edit scope.**", "**Docs.**")
     classes = targets.Classes(rendered_root())
@@ -274,14 +274,14 @@ def test_the_product_implement_agent_may_edit_what_it_stages() -> None:
 
 
 def test_the_factory_implement_agent_keeps_docs() -> None:
-    """QS-487 AC-3: the factory agent still stages ``docs/`` and still may edit it."""
+    """The factory agent still stages ``docs/`` and still may edit it."""
     assert "docs/" in _staged_paths("sph-implement-setup-task")
     text = (agents_dir() / "sph-implement-setup-task.md").read_text(encoding="utf-8")
     assert "`docs/`" in section(text, "**Edit scope.**", "**Discoveries.**")
 
 
 def test_the_setup_agent_passes_the_base_through() -> None:
-    """QS-540 AC-10: ``--base`` reaches the script, and the one question names the base."""
+    """``--base`` reaches the script, and the one question names the base."""
     text = (agents_dir() / "sph-setup-task.md").read_text(encoding="utf-8")
     calls = [rest for script, rest in _CALL_RE.findall(text) if script == "setup_task"]
     assert any("--base" in _FLAG_RE.findall(rest) for rest in calls)
@@ -290,7 +290,7 @@ def test_the_setup_agent_passes_the_base_through() -> None:
 
 @pytest.mark.parametrize("stem", IMPLEMENT_AGENTS)
 def test_fix_then_finish_never_opens_a_round(stem: str) -> None:
-    """QS-572 review F-005: a factory task's last fix that leaves no commit goes straight to ``cap --decision fixed``:
+    """A factory task's last fix that leaves no commit goes straight to ``cap --decision fixed``:
     ``start-round`` would refuse the round ``--fixed-no-commit`` asks for."""
     text = collapsed((agents_dir() / f"{stem}.md").read_text(encoding="utf-8"))
     finish = text[text.index("Action `fix-then-finish`") :]

@@ -17,7 +17,7 @@ launcher or the model policy.
 ## A task in two sessions
 
 The pipeline starts the sessions of a task, and the user drives it with
-buttons (QS-466):
+buttons:
 
 1. In a session on the main checkout, the user types `/sph-setup-task …`.
    The command runs in that session (it does not spawn a sub-agent), so
@@ -30,7 +30,7 @@ buttons (QS-466):
    directory.
 2. At the end of the plan (or of a diagnosis that leads to a fix): no
    button — the plan reviews itself, then asks the alignment check, and
-   its answers start the implem session (QS-523, QS-614).
+   its answers start the implem session.
 3. At the end of the implementation: "Finish the task? It merges the PR
    as soon as CI is green." The finish runs inside the implement session,
    as an `sph-finish-task` sub-agent ("The finish" below).
@@ -124,7 +124,7 @@ forgotten by a setup that creates a fresh worktree, each named with its
 
 When the finish ends `done`, it has removed every recorded session but
 the one it runs in (`claude rm <id>`, which never touches the worktree)
-and deleted the record (QS-521 D15): it removes the sessions before the
+and deleted the record: it removes the sessions before the
 worktree, then deletes the record, then sweeps. A removal that fails is
 a warning in the report, with its `claude rm <id>`; a record that cannot
 be read is kept, and the report says that no session was removed. When
@@ -133,7 +133,7 @@ sessions already removed and the record kept, holding only the sessions
 not removed: the rerun removes no session twice and still finds the one
 it runs in. The JSON of a `done` run carries `close_session`, the
 command that removes that last session, which runs it after printing the
-report: the session closes itself, without asking (QS-614).
+report: the session closes itself, without asking.
 `close_session` is `null`, and the session stays open, with no question,
 when the report holds a warning, or the notice of an archived session
 with the command that starts its phase again, which is shown only once:
@@ -210,10 +210,10 @@ that starts its phase again while the phase is not over. Limits:
   the session's hooks records its process in `guard/<id>.pid`; at a
   `/clear` (`SessionStart` with `source: clear`) in the session's job and
   from that process, the guard records the new id in
-  `guard/<id>.cleared`, and from then on knows the session by that id
-  (QS-510). A session `/clear`ed before its worktree had this rule, or
-  before any of its hooks ran with it, recorded nothing: it is unguarded
-  until it ends — a later `/clear` does not bring the guard back.
+  `guard/<id>.cleared`, and from then on knows the session by that id. A
+  session `/clear`ed before its worktree had this rule, or before any of
+  its hooks ran with it, recorded nothing: it is unguarded until it ends
+  — a later `/clear` does not bring the guard back.
 - A `claude` started from a pipeline session's shell (`claude -p …`, or
   an interactive `claude`) inherits that session's job directory, but
   has its own session id and its own process: the guard does not take

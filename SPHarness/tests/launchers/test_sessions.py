@@ -1,4 +1,4 @@
-"""QS-466 C3/C4 — the record of the sessions a task's hand-offs started."""
+"""The record of the sessions a task's hand-offs started."""
 
 from __future__ import annotations
 
@@ -88,11 +88,11 @@ def test_save_and_load_round_trip(tmp_path: Path) -> None:
     sessions = _sessions()
     path = tmp_path / "deep" / "sph-sessions" / "SMP_7.json"
     record = sessions.empty()
-    sessions.resolve_short_name(record, "launch agents auto", "ignored")
+    sessions.resolve_short_name(record, "import old recipes", "ignored")
     sessions.add_session(record, phase="create-plan", id="d689aff2", session_id="d689aff2-full", title="T")
     assert sessions.save(path, record) is True
     assert json.loads(path.read_text()) == {
-        "short_name": "launch agents auto",
+        "short_name": "import old recipes",
         "sessions": [{"phase": "create-plan", "id": "d689aff2", "session_id": "d689aff2-full", "title": "T"}],
     }
     assert sessions.load(path) == record
@@ -110,21 +110,21 @@ def test_a_save_that_fails_warns_and_returns_false(tmp_path: Path, capsys: pytes
 def test_short_name_precedence() -> None:
     sessions = _sessions()
     record = sessions.empty()
-    assert sessions.resolve_short_name(record, None, "Claude Code automatic sessions start") == "claude code automatic"
+    assert sessions.resolve_short_name(record, None, "Weekly Menu printer paper sizes") == "weekly menu printer"
     # the stored one wins over the title
-    assert sessions.resolve_short_name(record, "", "Other Title Words Here") == "claude code automatic"
+    assert sessions.resolve_short_name(record, "", "Other Title Words Here") == "weekly menu printer"
     # the argument wins over the stored one
-    assert sessions.resolve_short_name(record, "launch agents", "Other") == "launch agents"
-    assert record["short_name"] == "launch agents"
+    assert sessions.resolve_short_name(record, "import recipes", "Other") == "import recipes"
+    assert record["short_name"] == "import recipes"
     # a blank argument does not count
-    assert sessions.resolve_short_name(record, "   ", "Other") == "launch agents"
+    assert sessions.resolve_short_name(record, "   ", "Other") == "import recipes"
 
 
 def test_short_name_is_normalized_and_stored() -> None:
     sessions = _sessions()
     record = sessions.empty()
-    name = sessions.resolve_short_name(record, "  launch \t agents\n auto  ", "x")
-    assert name == "launch agents auto"
+    name = sessions.resolve_short_name(record, "  import \t old\n recipes  ", "x")
+    assert name == "import old recipes"
     assert record["short_name"] == name
     long = "word " * 20
     cut = sessions.resolve_short_name(record, long, "x")
@@ -152,7 +152,7 @@ def test_locked_is_exclusive_and_released(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("code", [errno.ENOLCK, errno.ENOTSUP, errno.EOPNOTSUPP])
 def test_locked_runs_unlocked_when_flock_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int) -> None:
-    """QS-500 AC-1: a filesystem where ``flock`` fails runs the body unlocked, and never unlocks."""
+    """A filesystem where ``flock`` fails runs the body unlocked, and never unlocks."""
     import fcntl
 
     sessions = _sessions()
@@ -172,7 +172,7 @@ def test_locked_runs_unlocked_when_flock_fails(tmp_path: Path, monkeypatch: pyte
 
 
 def test_a_body_error_propagates_when_flock_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """QS-500 Contract: on the unlocked fallback, an error raised by the body still reaches the caller."""
+    """On the unlocked fallback, an error raised by the body still reaches the caller."""
     import fcntl
 
     sessions = _sessions()
@@ -198,7 +198,7 @@ def test_locked_without_a_path_or_a_usable_directory_does_not_lock(tmp_path: Pat
 
 
 # --------------------------------------------------------------------------- #
-# QS-498 C5 — the sessions directory, the guard state, the notices
+# The sessions directory, the guard state, the notices
 # --------------------------------------------------------------------------- #
 
 
@@ -215,7 +215,7 @@ def test_the_sessions_directory_is_under_the_git_common_dir(
 
 
 def test_the_sessions_directory_can_be_set(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """AC-23: ``SPH_SESSIONS_DIR`` holds the records, the guard states and the notices; not outside a repository."""
+    """``SPH_SESSIONS_DIR`` holds the records, the guard states and the notices; not outside a repository."""
     sessions = _sessions()
     chosen = tmp_path / "chosen"
     monkeypatch.setenv("SPH_SESSIONS_DIR", str(chosen))
@@ -261,7 +261,7 @@ def test_a_guard_state_that_cannot_be_used(tmp_path: Path, capsys: pytest.Captur
 
 
 def test_the_move_to_archived_is_made_once(tmp_path: Path) -> None:
-    """R2-25: of two hooks that both saw ``connected``, only the first one moves the state (and writes the notice)."""
+    """Of two hooks that both saw ``connected``, only the first one moves the state (and writes the notice)."""
     sessions = _sessions()
     sessions.write_guard_state(tmp_path, "abcd1234", "connected")
     assert sessions.claim_archive(tmp_path, "abcd1234") is True
@@ -276,7 +276,7 @@ def test_the_move_to_archived_is_made_once(tmp_path: Path) -> None:
 
 
 def test_the_cleared_id_round_trips(tmp_path: Path) -> None:
-    """QS-510 AC-4: written then read gives the id back, with no temporary file left; missing reads ``None``."""
+    """Written then read gives the id back, with no temporary file left; missing reads ``None``."""
     sessions = _sessions()
     assert sessions.read_cleared_session(tmp_path, "abcd1234") is None
     assert sessions.write_cleared_session(tmp_path, "abcd1234", "8106c72e-de71")
@@ -289,7 +289,7 @@ def test_the_cleared_id_round_trips(tmp_path: Path) -> None:
 def test_a_cleared_id_that_cannot_be_written_or_read_is_silent(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """QS-510 AC-4: a ``.cleared`` path that is a directory reads ``None`` and cannot be written; no temporary left."""
+    """A ``.cleared`` path that is a directory reads ``None`` and cannot be written; no temporary left."""
     sessions = _sessions()
     (tmp_path / "guard" / "abcd1234.cleared").mkdir(parents=True)
     assert sessions.read_cleared_session(tmp_path, "abcd1234") is None
@@ -298,7 +298,7 @@ def test_a_cleared_id_that_cannot_be_written_or_read_is_silent(
     blocker = tmp_path / "file"
     blocker.write_text("x")
     assert sessions.write_cleared_session(blocker, "abcd1234", "8106c72e-de71") is False
-    # A session id that cannot be encoded (review F-001): False, and no temporary file left.
+    # A session id that cannot be encoded: False, and no temporary file left.
     (tmp_path / "guard" / "abcd1234.cleared").rmdir()
     assert sessions.write_cleared_session(tmp_path, "abcd1234", "8106c72e-\udcff") is False
     assert list((tmp_path / "guard").iterdir()) == []
@@ -306,7 +306,7 @@ def test_a_cleared_id_that_cannot_be_written_or_read_is_silent(
 
 
 def test_the_session_process_round_trips(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """Review F-004, F-012: ``guard/<id>.pid`` holds the session's process; kept with ``cleared=False``."""
+    """``guard/<id>.pid`` holds the session's process; kept with ``cleared=False``."""
     sessions = _sessions()
     assert sessions.read_session_process(tmp_path, "abcd1234") is None
     assert sessions.write_session_process(tmp_path, "abcd1234", "64004")
@@ -325,7 +325,7 @@ def test_the_session_process_round_trips(tmp_path: Path, capsys: pytest.CaptureF
 
 
 def test_forget_guard_state_keeps_the_cleared_id_on_request(tmp_path: Path) -> None:
-    """QS-510 AC-4: ``cleared=False`` keeps the ``.cleared`` file; the default deletes it with the rest."""
+    """``cleared=False`` keeps the ``.cleared`` file; the default deletes it with the rest."""
     sessions = _sessions()
     sessions.write_guard_state(tmp_path, "abcd1234", "connected")
     assert sessions.claim_archive(tmp_path, "abcd1234")
@@ -338,7 +338,7 @@ def test_forget_guard_state_keeps_the_cleared_id_on_request(tmp_path: Path) -> N
 
 
 def test_a_move_that_cannot_be_recorded_is_still_made(tmp_path: Path) -> None:
-    """C4: a state that cannot be written does not stop the archive from being reported."""
+    """A state that cannot be written does not stop the archive from being reported."""
     sessions = _sessions()
     blocker = tmp_path / "file"
     blocker.write_text("x")
@@ -351,8 +351,8 @@ def _notice(**changes: object) -> dict:
         "issue": 498,
         "id": "7e61b548",
         "phase": "implement-setup-task",
-        "title": "SMP_498 sph-implem ghost sessions sweep",
-        "short_name": "ghost sessions sweep",
+        "title": "SMP_498 sph-implem print menu twice",
+        "short_name": "print menu twice",
         "worktree": "/x/sample-worktrees/SMP_498",
     }
     notice.update(changes)
@@ -391,7 +391,7 @@ def test_a_notice_that_cannot_be_written(tmp_path: Path) -> None:
     ],
 )
 def test_a_broken_notice_line_is_skipped(tmp_path: Path, capsys: pytest.CaptureFixture[str], line: str) -> None:
-    """AC-14: a line that does not parse is skipped, with a warning on stderr; the others are taken."""
+    """A line that does not parse is skipped, with a warning on stderr; the others are taken."""
     sessions = _sessions()
     good = _notice()
     (tmp_path / "notices.jsonl").write_text(f"{json.dumps(good)}\n{line}\n\n", encoding="utf-8")
@@ -415,7 +415,7 @@ def test_a_notice_file_that_cannot_be_taken(tmp_path: Path) -> None:
 
 
 def test_drop_sessions_keeps_the_rest_of_the_record(tmp_path: Path) -> None:
-    """AC-5, in part: the removed ids leave the record; the short name and the other sessions stay."""
+    """The removed ids leave the record; the short name and the other sessions stay."""
     sessions = _sessions()
     path = tmp_path / "SMP_42.json"
     record = sessions.empty()
@@ -433,7 +433,7 @@ def test_drop_sessions_keeps_the_rest_of_the_record(tmp_path: Path) -> None:
 
 
 def test_drop_sessions_creates_no_file(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """AC-5, in part: no record, a record that cannot be used, no path: nothing is written, no lock either."""
+    """No record, a record that cannot be used, no path: nothing is written, no lock either."""
     sessions = _sessions()
     sessions.drop_sessions(None, ["aaaa1111"])
     sessions.drop_sessions(tmp_path / "SMP_1.json", ["aaaa1111"])

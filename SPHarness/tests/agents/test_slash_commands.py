@@ -46,7 +46,7 @@ def test_command_shape() -> None:
 
 
 def test_setup_runs_in_the_session_that_receives_it() -> None:
-    """QS-466 AC-20: /sph-setup-task runs the setup in this session, so that it can ask; no sub-agent."""
+    """/sph-setup-task runs the setup in this session, so that it can ask; no sub-agent."""
     text = (COMMANDS_DIR / "sph-setup-task.md").read_text(encoding="utf-8")
     assert ".claude/agents/sph-setup-task.md" in text
     assert "without the `Agent` tool" in text

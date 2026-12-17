@@ -56,24 +56,29 @@ import targets  # type: ignore[import-not-found]
 HARNESS_TESTS = gate_helpers.HARNESS_TESTS
 _SCRIPTS = gate_helpers.HARNESS_CODE
 
-# The guard that no module of the harness imports one of the project (QS-616 AC-8): it reads the scripts and the harness
+# The guard that no module of the harness imports one of the project: it reads the scripts and the harness
 # tests as text.
 _CALLER_GUARD_TESTS = f"{HARNESS_TESTS}/test_verify_project.py"
+# The check that no file of the harness cites a past task: it reads every file as text.
+_CITATION_TESTS = f"{HARNESS_TESTS}/test_no_past_task.py"
 # The modules that read every script as text: the base guard, the bricks' place, the prefix guard's scans, the main
-# guard (`test_only_a_main_stops`, review F-032) and the caller guard.
+# guard (`test_only_a_main_stops`), the caller guard and the check of the citations.
 SCRIPT_GUARD_TESTS = (
     f"{HARNESS_TESTS}/test_base_branch_guard.py",
     f"{HARNESS_TESTS}/test_bricks.py",
     f"{HARNESS_TESTS}/test_task_names.py",
     f"{HARNESS_TESTS}/test_task_names_project.py",
     _CALLER_GUARD_TESTS,
+    _CITATION_TESTS,
 )
-# The modules that read every harness test module as text: the project-check guard and the caller guard.
+# The modules that read every harness test module as text: the project-check guard, the caller guard and the
+# check of the citations.
 HARNESS_GUARD_TESTS = (
     f"{HARNESS_TESTS}/test_project_check_guard.py",
     _CALLER_GUARD_TESTS,
+    _CITATION_TESTS,
 )
-# The modules that read the project's code docs (QS-612), measured by recording every file access under their root in
+# The modules that read the project's code docs, measured by recording every file access under their root in
 # a run of the harness tests. `test_project_check_guard.py` fails when a marked module that names the root, or one
 # that imports it, is missing; the prompts' module names no root, and is here by hand.
 CODE_DOC_TESTS = (
@@ -187,7 +192,7 @@ def _texts(tree: ast.AST) -> _Texts:
 
 @functools.cache
 def _import_pattern(rel: str) -> re.Pattern[str]:
-    """The script ``rel`` (relative to ``SPHarness/scripts``) imported by name in code held by a string (review F-002).
+    """The script ``rel`` (relative to ``SPHarness/scripts``) imported by name in code held by a string.
 
     ``import <module>`` and ``from <module> import …``, and for a module in a
     package, ``from <package> import …, <name>, …``. An ``__init__.py`` is its
@@ -248,7 +253,7 @@ def _import_targets(
     package ``a/__init__.py`` as well, which Python runs first. A relative
     import counts from ``module``'s directory, wherever that is. A file of
     ``gone``, which the change set deletes, counts as present: a module
-    that still imports it is broken by the change (review F-009).
+    that still imports it is broken by the change.
     """
     found: set[Path] = set()
     prefix = package.split(".") if package else []
@@ -258,7 +263,7 @@ def _import_targets(
                 names = alias.name.split(".")
                 if names[: len(prefix)] == prefix:
                     parts = names[len(prefix) :]
-                    # `import a.b` runs `a/__init__.py` too (review F-021).
+                    # `import a.b` runs `a/__init__.py` too.
                     for depth in range(1, len(parts) + 1):
                         found.update(_module_files(root, parts[:depth], gone))
         elif isinstance(node, ast.ImportFrom):
@@ -308,7 +313,7 @@ def _carry(tests: _Tests, reached: set[Path], gone: frozenset[Path] = frozenset(
 
     A test module selects itself. Each reached file passes the selection on:
     a ``conftest.py`` or a package's ``__init__.py`` to every module below
-    its directory; any other file, test modules included (review F-001), to
+    its directory; any other file, test modules included, to
     the modules that import it, and so on through them.
     """
     selected: set[Path] = set()
@@ -347,10 +352,9 @@ def _closure_tests(changed: list[str], root: Path) -> list[str]:
     docstring, that names ``<script>.py`` at a word boundary), directly or
     not. A file of ``SPHarness/tests`` takes part when one of its string constants
     names one of those scripts, when it imports one in code a child process
-    runs (a string), or when it imports one in its own code (QS-590 D2, in
-    place of testmon); :func:`_carry` turns those files into test modules.
-    Pure: it reads the tree under ``root``, and returns repository-relative
-    paths, sorted.
+    runs (a string), or when it imports one in its own code; :func:`_carry`
+    turns those files into test modules. Pure: it reads the tree under
+    ``root``, and returns repository-relative paths, sorted.
     """
     scripts = root / _SCRIPTS
     prefix = _SCRIPTS + "/"

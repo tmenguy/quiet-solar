@@ -16,34 +16,33 @@ from ``--body-file``, the labels must declare the lane), or the one
 lane, unless ``--next-cmd`` names one.
 
 An unknown ``--next-cmd`` is refused before any ``gh`` or git call.
-With a worktree, the project settings (``.sph/settings.json``, QS-514) are
+With a worktree, the project settings (``.sph/settings.json``) are
 read and the worktrees directory checked next, before any issue, branch
-or worktree is created. The project's prefix (QS-521) is read from the
+or worktree is created. The project's prefix is read from the
 main checkout's tracked file by every setup: with a worktree, just before
 the worktrees directory is checked; without one, for ``--new`` before the
 issue is filed, and for an existing issue after the lane and blocker
 checks, before ``git fetch``. A tracked file that cannot give the prefix,
 or the key ``project_prefix`` in the local file, stops every setup there
-with exit 2 (``bad project settings``). So does the setting ``paths``
-(QS-620), which every setup's render needs and reads next. Otherwise bad settings never stop
-a branch-only setup (``--no-worktree``): it does not check the worktrees
-directory, and its sweep falls back on the default one. In a new or
-rebuilt worktree, ``worktree-setup.sh`` runs the project's brick
-``worktree.sh`` (``bricks.py``); it runs in the environment this script
+with exit 2 (``bad project settings``). So does the setting ``paths``, which every setup's
+render needs and reads next. Otherwise bad settings never stop a branch-only setup
+(``--no-worktree``): it does not check the worktrees directory, and its sweep falls back on
+the default one. In a new or rebuilt worktree, ``worktree-setup.sh`` runs the project's
+brick ``worktree.sh`` (``bricks.py``); it runs in the environment this script
 gives it, without the harness's. The worktree is
 ``<prefix>_<N>`` in the
 directory the settings give, unless git already lists one for branch
 ``<prefix>_<N>`` in a directory of that name: that one is kept, wherever it is,
-while it holds its ``.git`` (QS-517: one deleted, or recreated without it,
+while it holds its ``.git`` (one deleted, or recreated without it,
 is rebuilt in the settings' directory, ``worktree-setup.sh`` clearing its
 registration).
 Whether the directory the worktree is in, or will be created in, can be
-created is checked on that directory only (QS-518): with ``--new`` on the
+created is checked on that directory only: with ``--new`` on the
 settings directory, before the issue is filed; otherwise right after git
 is asked for the listed worktree, still before anything is created, on
 the kept worktree's parent when there is one, since the script may
 rebuild it there.
-The task's base branch (QS-540) is read with the prefix: the setting
+The task's base branch is read with the prefix: the setting
 ``base_branch`` (exit 2 ``bad project settings`` when it cannot be used).
 ``--base <branch>`` gives the task another base. The base is checked on
 origin before any issue is filed or labelled and before ``git fetch``,
@@ -64,8 +63,8 @@ Before any branch or worktree, the issue's blockers are checked: an open
 blocker, or one closed as "not planned", stops the setup for the user's
 decision, unless ``--despite-blockers``.
 
-After the fetch, before any branch or worktree, the repository is swept
-(QS-498): the background sessions whose worktree is gone are removed,
+After the fetch, before any branch or worktree, the repository is
+swept: the background sessions whose worktree is gone are removed,
 each said by a ``Sessions:`` line of the message (of an error's
 ``detail`` on a failure that follows).
 
@@ -231,10 +230,10 @@ def check_links(issue: int, despite: bool) -> str:
 
 
 def check_worktrees_dir(main_dir: Path) -> Path:
-    """The worktrees directory the settings of ``main_dir`` give, checked (QS-514); called before anything is
+    """The worktrees directory the settings of ``main_dir`` give, checked; called before anything is
     created. Stops with exit 2 when the settings cannot be read, or name a directory inside the main checkout
     that git does not ignore. Whether it can be created is checked only when a worktree is created in it
-    (:func:`check_creatable`, QS-518)."""
+    (:func:`check_creatable`)."""
     try:
         directory = project_settings.worktrees_dir(main_dir)
     except project_settings.SettingsError as exc:
@@ -248,7 +247,7 @@ def check_worktrees_dir(main_dir: Path) -> Path:
 
 
 def check_creatable(directory: Path) -> None:
-    """Stop with exit 2 when ``directory``, where a worktree will be created, cannot be created (review F-023)."""
+    """Stop with exit 2 when ``directory``, where a worktree will be created, cannot be created."""
     problem = project_settings.uncreatable_problem(directory)
     if problem is not None:
         output_json({"error": "worktrees directory not usable", "detail": problem})
@@ -303,13 +302,13 @@ def _bad_base(detail: str) -> None:
 
 
 def check_base_name(base: str | None, names: task_names.TaskNames) -> None:
-    """Exit 2 ``bad base branch`` when ``--base`` is given and is not a usable base name (D2)."""
+    """Exit 2 ``bad base branch`` when ``--base`` is given and is not a usable base name."""
     if base is not None and (problem := task_base.problem(base, names)) is not None:
         _bad_base(f"--base {base}: {problem}")
 
 
 def check_on_origin(main_dir: Path, base: str) -> None:
-    """Exit 2 when ``base`` is not a branch of origin, 1 when origin cannot be read (D6)."""
+    """Exit 2 when ``base`` is not a branch of origin, 1 when origin cannot be read."""
     heads = task_base.remote_heads(main_dir, [base])
     if isinstance(heads, str):
         output_json({"error": "could not read origin", "detail": heads})
@@ -327,9 +326,9 @@ def _labelled(error: str | None) -> None:
 def resolve_base(
     main_dir: Path, issue: int, branch: str, labels: list[str], given: str | None, setting: str, names: Any
 ) -> tuple[str, list[str]]:
-    """The base of an existing issue's task (D4), checked on origin and recorded as its label (D6); returns it and
-    the issue's labels as edited. Origin is asked once, for the task branch and every base D4 may pick (review
-    F-009). Every refusal comes before any change."""
+    """The base of an existing issue's task, checked on origin and recorded as its label; returns it and
+    the issue's labels as edited. Origin is asked once, for the task branch and every base it may take. Every
+    refusal comes before any change."""
     try:
         labelled, label_error = task_base.from_labels(labels, names), None
     except task_base.TaskBaseError as exc:
@@ -464,7 +463,7 @@ def _worktree_kept(stdout: str, branch: str) -> bool:
 
 
 def _holds_git(path: Path) -> bool:
-    """Whether ``path`` holds a worktree: its ``.git`` exists (QS-517). An unreadable directory cannot be told
+    """Whether ``path`` holds a worktree: its ``.git`` exists. An unreadable directory cannot be told
     and counts as holding one: ``worktree-setup.sh`` stops on its permissions, and nothing is taken for gone."""
     if path.is_dir() and not os.access(path, os.R_OK | os.X_OK):
         return True
@@ -539,7 +538,7 @@ def main() -> None:
         output_json({"error": "bad arguments", "detail": problem})
         sys.exit(2)
 
-    # QS-589 D5, D12: the task's sessions run on the harness's environment: build it when the main checkout has
+    # The task's sessions run on the harness's environment: build it when the main checkout has
     # none (once per machine), then, on an interpreter without jinja2, re-run on it — before anything is created,
     # since the render below is fatal once the worktree exists.
     problem = harness_env.ensure()
@@ -564,9 +563,9 @@ def main() -> None:
             )
             sys.exit(1)
 
-    # QS-514, QS-521: bad settings stop every setup that needs a worktree, before anything is created; a
+    # Bad settings stop every setup that needs a worktree, before anything is created; a
     # tracked file that cannot give the prefix stops every setup, a branch-only one before its first change.
-    # Whether the directory can be created is checked below, only where a worktree will be created (QS-518).
+    # Whether the directory can be created is checked below, only where a worktree will be created.
     main_dir: Path | None = None
     names: task_names.TaskNames | None = None
     setting: str | None = None
@@ -593,7 +592,7 @@ def main() -> None:
             check_creatable(worktrees)
         given = args.labels.split(",")
         body = read_new(args.body_file, [name for name in given if not task_base.is_base_label(name)])
-        # QS-540 D6: the base exists on origin and its label in the repository before the issue is filed.
+        # The base exists on origin and its label in the repository before the issue is filed.
         base = args.base or setting
         check_on_origin(main_dir, base)
         _labelled(task_base.ensure_label(base))
@@ -606,9 +605,9 @@ def main() -> None:
         assert names is not None  # read with main_dir when a worktree is wanted
         branch = names.branch(issue)
         # A worktree git already lists for the branch, under its own name, is the task's wherever it is, while
-        # it holds its .git: the settings place the new ones (QS-514) and those that lost it (QS-517: deleted,
+        # it holds its .git: the settings place the new ones and those that lost it (deleted,
         # or recreated since). Asked here, read-only, before anything is created: the directory the worktree
-        # is in, or will be created or rebuilt in, must be creatable (QS-518).
+        # is in, or will be created or rebuilt in, must be creatable.
         listed = worktree_of_branch(branch, main_dir)
         work = worktrees / branch
         if listed is not None and listed.name == branch and _holds_git(listed):
@@ -631,7 +630,7 @@ def main() -> None:
     assert names is not None and setting is not None
     branch = names.branch(issue)
     if base is None:
-        # QS-540 D4, D6: an existing issue's base, checked and labelled before git fetch.
+        # An existing issue's base, checked and labelled before git fetch.
         base, labels = resolve_base(main_dir, issue, branch, labels, args.base, setting, names)
     run_git(["fetch", "origin"], cwd=str(main_dir))
     # Before the worktree: a session left by an earlier setup of this issue
@@ -649,7 +648,7 @@ def main() -> None:
         # The worktree worked out, and its directory checked, before anything was created.
         assert work is not None  # set with main_dir when a worktree is wanted
         # Absent before the run, the worktree is fresh whatever the script answers:
-        # a path without .git held none (QS-517 F-011: the script may remove a
+        # a path without .git held none (the script may remove a
         # directory recreated there). A failed run also made it fresh when it had
         # removed it to rebuild it.
         worktree_absent = not _holds_git(work)

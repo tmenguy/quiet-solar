@@ -1,6 +1,6 @@
 """Tests for ``SPHarness/scripts/launchers/claude.py`` ``build_payload``.
 
-The phase pin, the CLI floor warning, and (QS-466) the launch of the next
+The phase pin, the CLI floor warning, and the launch of the next
 phase's session and its record. No test starts a real session: the
 launch tests fake ``subprocess.run``, and the conftest points the record
 under a temporary directory.
@@ -48,7 +48,7 @@ def test_build_payload_unknown_phase_raises() -> None:
 def test_is_worktree_semantics_are_not_containment(
     sample: Sample, sample_worktree: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """S4: ``utils.is_worktree`` means "not the main checkout" — nothing more.
+    """``utils.is_worktree`` means "not the main checkout" — nothing more.
 
     Documented rather than fixed: the launcher is its only caller, and the
     containment property the pin needs is supplied by guard 2's
@@ -65,19 +65,19 @@ def test_is_worktree_semantics_are_not_containment(
 
 
 def test_session_title() -> None:
-    """QS-466 C2: ``<prefix>_<N> <phase word> <short name>``."""
+    """``<prefix>_<N> <phase word> <short name>``."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
     assert (
-        claude_launcher.session_title(466, "/create-plan", "launch agents auto")
-        == "SMP_466 sph-plan launch agents auto"
+        claude_launcher.session_title(466, "/create-plan", "import old recipes")
+        == "SMP_466 sph-plan import old recipes"
     )
     assert claude_launcher.session_title(7, "diagnose-task", "x") == "SMP_7 sph-diag x"
     assert claude_launcher.session_title(7, "implement-setup-task", "x") == "SMP_7 sph-implem x"
 
 
 def test_launch_argv_has_no_model_and_no_permission_flag() -> None:
-    """QS-466 C1: the exact argv; no ``--model``, ``--permission-mode`` or skip flag."""
+    """The exact argv; no ``--model``, ``--permission-mode`` or skip flag."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
     argv = claude_launcher.launch_argv("sph-implement-task", "SMP_1 sph-implem a b", "/implement-task")
@@ -106,8 +106,8 @@ def test_manual_command_quotes_every_part() -> None:
 
 
 # --------------------------------------------------------------------------- #
-# build_payload-level rejection of invalid next_cmd values — review-fix #02
-# NTH10. Each input below should raise ``ValueError`` (or a subclass) so
+# build_payload-level rejection of invalid next_cmd values: each input
+# below should raise ``ValueError`` (or a subclass) so
 # the launcher contract stays end-to-end strict.
 # --------------------------------------------------------------------------- #
 
@@ -119,9 +119,9 @@ def test_manual_command_quotes_every_part() -> None:
 def test_claude_build_payload_rejects_invalid_next_cmd(bad_next_cmd: str) -> None:
     """``build_payload`` raises for invalid next_cmd at the public boundary.
 
-    ``""`` is included for parity with the CLI-layer check
-    (review-fix #03 NTH1): a direct caller importing ``build_payload``
-    must hit the same contract as a user passing ``--next-cmd ""``.
+    ``""`` is included for parity with the CLI-layer check: a direct
+    caller importing ``build_payload`` must hit the same contract as a
+    user passing ``--next-cmd ""``.
     """
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
@@ -135,7 +135,7 @@ def test_claude_build_payload_rejects_invalid_next_cmd(bad_next_cmd: str) -> Non
 
 
 # --------------------------------------------------------------------------- #
-# QS-311 AC2 — the per-worktree GUI phase pin.
+# The per-worktree GUI phase pin.
 #
 # ``build_payload`` writes ``{"agent": "sph-<phase>"}`` into
 # ``<work_dir>/.claude/settings.local.json`` so a Claude Code **GUI**
@@ -148,9 +148,9 @@ def test_claude_build_payload_rejects_invalid_next_cmd(bad_next_cmd: str) -> Non
 #   2. ``work_dir`` is a **linked git worktree**: its ``.git`` must be a
 #      *file* (``gitdir: …``), and it must not be the main checkout
 #
-# **Isolation invariant** (AC4): each guard *independently* rejects the
+# **Isolation invariant**: each guard *independently* rejects the
 # throwaway paths the tests above pass (``/tmp/work``, ``/tmp/wt``), so no
-# existing test writes into a real directory. Review-fix #01 S4: this was
+# existing test writes into a real directory. This was
 # only true of guard 1 while guard 2 was a bare ``utils.is_worktree``
 # call, which means "is not the main checkout" and therefore accepts any
 # throwaway path. The ``.git``-is-a-file containment check restores the
@@ -164,7 +164,7 @@ SETTINGS_REL = Path(".claude") / "settings.local.json"
 
 @pytest.fixture
 def in_sample(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Sample:
-    """The test runs in a sample's main checkout, as the launcher does in its project (QS-557 D8).
+    """The test runs in a sample's main checkout, as the launcher does in its project.
 
     Guard 2's ``utils.is_worktree`` finds the main checkout from the process's
     working directory: outside any repository it answers ``False`` whatever the
@@ -181,8 +181,7 @@ def _fake_worktree(tmp_path: Path, agent: str = "sph-create-plan") -> Path:
 
     A *linked* git worktree's ``.git`` is a FILE containing a ``gitdir:``
     pointer (the main checkout's — and any second clone's — is a
-    directory). Guard 2 checks exactly that, so the stub has to carry it
-    (review-fix #01 S4).
+    directory). Guard 2 checks exactly that, so the stub has to carry it.
     """
     agents_dir = tmp_path / ".claude" / "agents"
     agents_dir.mkdir(parents=True, exist_ok=True)
@@ -216,7 +215,7 @@ def test_writes_agent_key_into_new_settings_file(tmp_path: Path) -> None:
     assert payload["agent"] == "sph-create-plan"
     assert _settings(work_dir) == {"agent": "sph-create-plan", "effortLevel": "high"}
     # The atomic-write temp sibling must not survive the call. The name
-    # carries the writer's PID (review-fix #01 N5), so glob for it.
+    # carries the writer's PID, so glob for it.
     assert _tmp_siblings(work_dir) == []
 
 
@@ -293,8 +292,8 @@ def test_skips_when_agent_file_absent(tmp_path: Path) -> None:
     """Guard 1: no ``<agent>.md`` in the destination → nothing is written.
 
     A pin naming an agent that doesn't exist there would fall back to the
-    default agent *silently* (finding F3) and the GUI shows no agent name
-    (F6) — worse than no pin at all.
+    default agent *silently* and the GUI shows no agent name — worse than
+    no pin at all.
     """
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
@@ -341,12 +340,12 @@ def test_skips_without_invoking_git_when_agent_file_absent(
 
 
 # --------------------------------------------------------------------------- #
-# Review fix plan #03 B1 — a settings file we cannot parse is LEFT ALONE.
+# A settings file we cannot parse is LEFT ALONE.
 #
-# Rounds 1 and 2 rebuilt it and kept a `.bak`. Three must-fix findings in a
+# The launcher used to rebuild it and keep a `.bak`. Three defects in a
 # row came out of that safety net (a mode leak, a recoverability claim that
 # could be false, and a read-only target producing an EMPTY backup while the
-# original was discarded). Option B removes the destructive path outright:
+# original was discarded). The destructive path is gone:
 # warn, write nothing, report `phase_agent_pinned: False`. The only cost is
 # an unpinned GUI session on a worktree whose settings file is corrupt —
 # `--agent` already covers that, and it is strictly better than destroying
@@ -405,13 +404,13 @@ def test_bom_prefixed_settings_are_parsed_and_merged(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """D1: a UTF-8 BOM is not corruption — parse it and merge normally.
+    """A UTF-8 BOM is not corruption — parse it and merge normally.
 
     A BOM'd `settings.local.json` is perfectly valid JSON to most editors,
     and several write one by default on Windows. Decoding as plain
     ``utf-8`` leaves the BOM in the string, ``json.loads`` rejects it, and
-    under the review-fix #03 refusal that means the worktree is skipped
-    **permanently** — every future handoff re-reads the same file and
+    the launcher, which refuses a file it cannot parse, would skip the
+    worktree **permanently** — every future handoff re-reads the same file and
     re-refuses. ``utf-8-sig`` strips a leading BOM and is a no-op without
     one, so it is the correct codec for both.
     """
@@ -444,7 +443,7 @@ def test_corrupt_json_is_left_untouched_and_pin_skipped(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """AC2's named case: unparseable JSON. Named for the acceptance auditor."""
+    """Unparseable JSON: nothing is written."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
@@ -467,7 +466,7 @@ def test_non_object_json_is_left_untouched_and_pin_skipped(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """AC2's named case: valid JSON of the wrong shape.
+    """Valid JSON of the wrong shape.
 
     Without this branch the shallow merge would raise ``TypeError`` /
     ``AttributeError`` *outside* the read/parse guard.
@@ -494,7 +493,7 @@ def test_null_json_is_left_untouched_and_pin_skipped(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """AC2's named case: ``null`` parses, is not an object, and must not write."""
+    """``null`` parses, is not an object, and must not write."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
@@ -569,20 +568,20 @@ def test_second_write_is_byte_identical(tmp_path: Path) -> None:
 def test_no_write_for_non_worktree_path(tmp_path: Path) -> None:
     """The isolation invariant: throwaway paths never gain a settings file.
 
-    ``/tmp/work`` is the path this module's tests passed before QS-311.
+    ``/tmp/work`` is the path that many tests of this module pass.
     Both guards reject it — there is no
     ``.claude/agents/sph-create-plan.md`` there (guard 1) and no ``.git``
-    *file* either (guard 2) — which is why AC4 holds with zero edits to
-    those tests.
+    *file* either (guard 2) — which is why those tests write
+    nothing.
 
-    Review-fix #03 C5: the assertion runs against a ``tmp_path`` stand-in
+    The assertion runs against a ``tmp_path`` stand-in
     rather than the real global ``/tmp/work``. A leftover
     ``/tmp/work/.claude/agents/sph-create-plan.md`` on any machine — this
     module's own earlier runs could not create one, but a developer
     experimenting could — would have satisfied guard 1 and failed the test
     for a reason that has nothing to do with the invariant.
 
-    Review-fix #01 S4: guard 2 used to be a bare ``utils.is_worktree``
+    Guard 2 used to be a bare ``utils.is_worktree``
     call, which is a *not-the-main-checkout* test and therefore returned
     ``True`` for ``/tmp/work``. The two guards were consequently NOT
     independent; the ``.git``-is-a-file containment check makes them so.
@@ -621,17 +620,13 @@ def test_no_write_for_non_worktree_path(tmp_path: Path) -> None:
 # * A re-read immediately before the publish shrinks the race against a
 #   live Claude Code session rewriting the same file.
 #
-# Written as a statement of the contract rather than a changelog of the
-# five review rounds that arrived at it (review-fix #04 D4 / D12) — the
-# rounds are recorded in the story. Earlier revisions of this header
-# advertised a `.bak` rebuild path that no longer exists, which is the
-# first thing a reviewer reads.
+# There is no `.bak` and no rebuild of the file.
 # --------------------------------------------------------------------------- #
 
 
 @pytest.mark.usefixtures("in_sample")
 def test_payload_reports_pin_true_on_success(tmp_path: Path) -> None:
-    """M3: a successful write is reported as ``phase_agent_pinned: True``."""
+    """A successful write is reported as ``phase_agent_pinned: True``."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
@@ -646,7 +641,7 @@ def test_payload_reports_pin_true_on_success(tmp_path: Path) -> None:
 
 
 def test_payload_reports_pin_false_when_skipped(tmp_path: Path) -> None:
-    """M3: a skipped write is reported, so the handoff can stop asserting the pin.
+    """A skipped write is reported, so the handoff can stop asserting the pin.
 
     Every GUI handoff block claims the worktree "should now be pinned".
     Before this key the orchestrator had no signal at all — the claim was
@@ -670,7 +665,7 @@ def test_warns_on_stderr_when_agent_file_absent(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """M3: the guard-1 skip is observable — it was the one silent path."""
+    """The guard-1 skip is observable — it was the one silent path."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
     claude_launcher.build_payload(
@@ -692,7 +687,7 @@ def test_read_oserror_does_not_write(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """M1: a file we cannot READ is a file we must not replace.
+    """A file we cannot READ is a file we must not replace.
 
     ``EACCES`` / ``EINTR`` / a lock / ``EIO`` on a network mount are
     transient conditions; treating them like corrupt JSON would replace a
@@ -703,8 +698,7 @@ def test_read_oserror_does_not_write(
     decodes separately: ``UnicodeDecodeError`` is a ``ValueError``, not an
     ``OSError``. Both now end in the same place — leave the file alone and
     skip the pin — but only ``OSError`` is the transient case, so the two
-    keep distinct warning text. (Review-fix #04 D5: this said "must keep
-    routing to the rebuild path"; there is no rebuild path any more.)
+    keep distinct warning text.
     """
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
@@ -738,7 +732,7 @@ def test_unlink_failure_does_not_break_handoff(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """S1: the temp unlink is best-effort — ``EACCES`` there is not fatal.
+    """The temp unlink is best-effort — ``EACCES`` there is not fatal.
 
     The unlink sits in a bare ``finally`` outside any ``except``, so an
     ``OSError`` from it used to propagate and break the handoff — the exact
@@ -774,7 +768,7 @@ def test_write_failure_reports_unpinned_and_survives(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """S6: the ``except OSError`` write branch warns, returns, and is reported."""
+    """The ``except OSError`` write branch warns, returns, and is reported."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
@@ -810,7 +804,7 @@ def test_reread_before_replace_preserves_late_key(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """S2: a key that appears after the first read still survives the publish.
+    """A key that appears after the first read still survives the publish.
 
     The handoff normally runs from *inside* a live Claude Code session on
     the same worktree, and the app owns this file too. A read-modify-write
@@ -871,7 +865,7 @@ def test_temp_sibling_name_carries_the_pid(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """N5: a fixed temp name lets two concurrent handoffs clobber each other.
+    """A fixed temp name lets two concurrent handoffs clobber each other.
 
     With a shared name, A's ``os.replace`` can publish over B, or A's
     unlink can remove B's temp so B's ``os.replace`` raises
@@ -907,14 +901,12 @@ def test_temp_sibling_name_carries_the_pid(
 
 @pytest.mark.usefixtures("in_sample")
 def test_file_mode_is_preserved_across_replace(tmp_path: Path) -> None:
-    """N6: ``chmod 600`` survives the publish.
+    """``chmod 600`` survives the publish.
 
     ``Path.write_text`` creates the temp at ``0o666 & ~umask`` and
     ``os.replace`` keeps the *temp's* mode, so without an explicit
     ``shutil.copymode`` a user who tightened the file (it can carry an
     ``env`` block with a token) had it silently republished world-readable.
-    Verified rather than assumed (review-fix #04 D5): after C1 the writer
-    is back to ``write_text``, so this description is accurate again.
     """
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
@@ -935,7 +927,7 @@ def test_file_mode_is_preserved_across_replace(tmp_path: Path) -> None:
 
 @pytest.mark.usefixtures("in_sample")
 def test_second_clone_is_not_pinned(tmp_path: Path) -> None:
-    """S4: a second full clone is a main checkout — guard 2 must reject it.
+    """A second full clone is a main checkout — guard 2 must reject it.
 
     ``utils.is_worktree`` cannot see this: ``get_main_worktree()`` takes no
     ``cwd``, so run from a cwd inside a different repo it reports the other
@@ -976,15 +968,16 @@ def test_symlinked_target_is_refused_not_followed(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """B2: a symlinked pin file is refused, not resolved.
+    """A symlinked pin file is refused, not resolved.
 
-    Round 2 followed the link with ``target.resolve()`` and never re-applied
-    the containment guard, so every write destination became arbitrary: the
-    pin, its temp and its `.bak` could land in ``~/.claude/settings.json``
-    (user scope — every project, every headless run) or in the **main
-    checkout**, which `harness.md` simultaneously promises is never pinned.
-    Refusing keeps guard 2's invariant unconditional: every destination is a
-    literal path inside ``work_dir/.claude``.
+    An earlier version followed the link with ``target.resolve()`` and never
+    re-applied the containment guard, so every write destination became
+    arbitrary: the pin, its temp and its `.bak` could land in
+    ``~/.claude/settings.json`` (user scope — every project, every headless
+    run) or in the **main checkout**, which `harness.md` simultaneously
+    promises is never pinned. Refusing keeps guard 2's invariant
+    unconditional: every destination is a literal path inside
+    ``work_dir/.claude``.
     """
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
@@ -1017,7 +1010,7 @@ def test_symlinked_temp_is_refused(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """M2: a symlink at the **temp** name is refused too.
+    """A symlink at the **temp** name is refused too.
 
     The refusal covered ``.claude`` and the pin file but not the temp, and
     ``Path.write_text`` follows symlinks. Reachable without contrivance:
@@ -1064,13 +1057,13 @@ def test_symlinked_claude_dir_is_refused(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """C2: a symlinked ``.claude`` **directory** is refused too.
+    """A symlinked ``.claude`` **directory** is refused too.
 
-    The round-3 refusal checked only the pin file. With ``.claude`` itself a
-    link — pointing at the main checkout's ``.claude``, which is a plausible
-    way to share one agents dir — guard 1 passes (the agent file is there),
-    ``target.is_symlink()`` is ``False`` because the *file* is not a link,
-    and the write lands in the **main checkout** while reporting
+    A refusal that checks only the pin file is not enough. With ``.claude``
+    itself a link — pointing at the main checkout's ``.claude``, which is a
+    plausible way to share one agents dir — guard 1 passes (the agent file
+    is there), ``target.is_symlink()`` is ``False`` because the *file* is
+    not a link, and the write lands in the **main checkout** while reporting
     ``phase_agent_pinned: True``. That directly falsifies `harness.md` →
     Traps, which promises the main checkout is never pinned. The same shape
     reaches ``~/.claude``.
@@ -1110,35 +1103,26 @@ def test_symlinked_claude_dir_is_refused(
 def test_published_pin_carries_the_target_mode(tmp_path: Path) -> None:
     """The published pin keeps the mode the user chose — ``copymode``'s job.
 
-    Renamed and restored in review-fix #05 (S1 + S5). Two things were wrong
-    with the previous version:
-
-    * It was named ``test_temp_is_never_world_readable`` and asserted a
-      pre-publish privacy window. Review-fix #04's C1 deliberately gave that
-      window up: the temp is created by ``write_text`` at
-      ``0o666 & ~umask`` **already containing** the merged content, and
-      narrowed afterwards. The name promised a property the code no longer
-      has, and #05's M1 deletes the matching doc sentence.
-    * It had been narrowed until it could not fail — the fixture mode was
-      changed to ``0o600`` and the published-mode assertion dropped — which
-      is why nothing caught that stale claim.
+    The temp is not private before the publish, and no test says it is:
+    ``write_text`` creates it at ``0o666 & ~umask`` **already containing**
+    the merged content, and it is narrowed afterwards.
 
     No monkeypatching: the property is observable on the published file
-    after ``build_payload`` returns. The previous version hooked
+    after ``build_payload`` returns. Do not hook
     ``os.replace`` through ``claude_launcher.os``, which is the **real**
-    ``os`` module (the launcher keeps no alias), so the syscall was globally
-    replaced for the test's duration.
+    ``os`` module (the launcher keeps no alias), so the syscall would be
+    globally replaced for the test's duration.
 
-    The fixture is ``0o664`` and the **umask is pinned to 022** for the call
-    (review-fix #06 F3). Both halves matter:
+    The fixture is ``0o664`` and the **umask is pinned to 022** for the
+    call. Both halves matter:
 
-    * ``0o644`` — what the fix plan originally named — is exactly what
+    * ``0o644`` is exactly what
       ``write_text`` produces under ``umask 022``, so the assertion would
       pass whether or not ``copymode`` ran at all.
     * ``0o664`` alone is not enough either: under ``umask 002``, the default
       for regular users on Debian/Ubuntu-family images, ``write_text``
-      produces ``0o664`` and the assertion goes vacuous again. Verified
-      empirically by the reviewer — with ``copymode`` removed and
+      produces ``0o664`` and the assertion goes vacuous again. Verified:
+      with ``copymode`` removed and
       ``umask 002``, this test passed while its ``0o600`` neighbour failed.
 
     With the umask pinned, ``0o664`` is reliably *wider* than the temp's
@@ -1188,11 +1172,10 @@ def test_mode_failure_still_publishes_the_pin(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """S2: a ``copymode`` failure degrades the mode, it does not refuse the pin.
+    """A ``copymode`` failure degrades the mode, it does not refuse the pin.
 
-    Review-fix #04's C1 dropped the ``contextlib.suppress(OSError)`` that the
-    deleted ``_preserve_mode`` had around the mode call, so an ``EPERM`` from
-    ``shutil.copymode`` fell into the outer handler and the pin was skipped —
+    Without its own handler, an ``EPERM`` from ``shutil.copymode`` falls
+    into the outer one and the pin is skipped —
     even though the content was already written and ``os.replace`` needs only
     directory permission. On a chmod-hostile mount (exFAT, CIFS ``noperm``,
     some Docker volumes) or a settings file owned by another uid, that makes
@@ -1223,7 +1206,7 @@ def test_mode_failure_still_publishes_the_pin(
         "agent": "sph-create-plan",
         "effortLevel": "high",
     }
-    # Review-fix #06 F2: the degrade must be OBSERVABLE. Silence here is
+    # The degrade must be OBSERVABLE. Silence here is
     # sticky — one failure publishes at ``0o666 & ~umask``, Claude Code may
     # then persist an ``env`` token into that same file, and every later
     # handoff copies the widened mode forward, so a transient failure would
@@ -1239,7 +1222,7 @@ def test_late_non_object_keeps_the_first_render(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """S3: the late read yielding a non-object keeps the first render.
+    """The late read yielding a non-object keeps the first render.
 
     ``_late_render``'s ``isinstance`` arm was uncovered for two rounds. It is
     **reachable** — verified by this test: every *first*-read non-object is
@@ -1341,7 +1324,7 @@ def test_guard_two_rejects_when_agent_file_present_but_no_git(
 
 
 # --------------------------------------------------------------------------- #
-# QS-358 — the pin carries the phase's effortLevel (D19), never ``model`` (D20)
+# The pin carries the phase's effortLevel, never ``model``
 # --------------------------------------------------------------------------- #
 
 
@@ -1407,7 +1390,7 @@ def test_fast_phase_without_prior_effort_level(tmp_path: Path) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# QS-367 E7 (AC6) — the payload names the Claude model the GUI user must pick.
+# The payload names the Claude model the GUI user must pick.
 #
 # The GUI model picker decides the main session's model; neither frontmatter
 # nor a settings ``model`` key overrides it. So the payload emits
@@ -1468,10 +1451,9 @@ def test_payload_phase_model_follows_lane_class_even_when_rows_coincide(
     lane: str | None,
     cls: str,
 ) -> None:
-    """QS-453 fix #02 F-023: pin each class to a distinct sentinel and check
+    """Pin each class to a distinct sentinel and check
     ``create-plan`` resolves through the lane — independent of whether the
-    real ``frontier`` and ``deep`` rows happen to share a model (they did
-    under QS-453; they no longer do since QS-455 C-19)."""
+    real ``frontier`` and ``deep`` rows happen to share a model."""
     import models  # type: ignore[import-not-found]
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
@@ -1482,7 +1464,7 @@ def test_payload_phase_model_follows_lane_class_even_when_rows_coincide(
     assert payload["phase_model"] == f"sentinel-{cls}"
 
 
-# QS-367 N4: `phase_model` must be emitted regardless of whether the GUI pin
+# `phase_model` must be emitted regardless of whether the GUI pin
 # succeeded — the model handoff does not depend on the settings write. One
 # case with the agent file present (pinned True), one with it absent
 # (pinned False).
@@ -1525,7 +1507,7 @@ def test_phase_model_emitted_when_pin_skipped(tmp_path: Path) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# QS-367 S4 — best-effort Claude Code CLI floor guard.
+# Best-effort Claude Code CLI floor guard.
 #
 # ``deep``'s model (see ``models.CLAUDE_CLI_FLOOR``) needs Claude Code >= 2.1.280;
 # older builds 400 mid-fan-out. ``check_cli_floor`` is a pure parser; the
@@ -1545,7 +1527,7 @@ def test_phase_model_emitted_when_pin_skipped(tmp_path: Path) -> None:
         ("3.0.0", False),  # above (major)
         ("not a version", False),  # garbage -> None
         ("", False),  # empty -> None
-        # N1: a pathological 5000-digit run must not overflow ``int`` (Python
+        # A pathological 5000-digit run must not overflow ``int`` (Python
         # >= 3.11 raises on > 4300 digits) — the bounded ``\d{1,9}`` groups
         # decline to match it, so the parser stays total and returns ``None``.
         ("9" * 5000 + ".1.1", False),
@@ -1560,7 +1542,7 @@ def test_check_cli_floor(version_text: str, below: bool) -> None:
     if below:
         assert result is not None
         assert "2.1.280" in result
-        # S4: the model name is interpolated from the policy, not hardcoded.
+        # The model name is interpolated from the policy, not hardcoded.
         assert models.model_for("deep") in result
     else:
         assert result is None
@@ -1572,14 +1554,14 @@ def test_check_cli_floor(version_text: str, below: bool) -> None:
         "v2.1.279",  # leading ``v``
         "Update available\n2.1.278 (Claude Code)",  # banner line first
         "Claude Code 2.1.278",  # name prefix
-        # N8: the ``Claude Code X.Y.Z`` prefix form is a *tagged* triple and
+        # The ``Claude Code X.Y.Z`` prefix form is a *tagged* triple and
         # must win over an earlier bare higher triple, so this warns rather
         # than falling back to the above-floor ``2.1.290`` banner.
         "Update available: 2.1.290\nClaude Code 2.1.278",
     ],
 )
 def test_check_cli_floor_tolerates_prefixed_and_banner_output(version_text: str) -> None:
-    """N1/N8: the scan finds a below-floor triple past a ``v``/banner/name prefix."""
+    """The scan finds a below-floor triple past a ``v``/banner/name prefix."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
     result = claude_launcher.check_cli_floor(version_text)
@@ -1588,7 +1570,7 @@ def test_check_cli_floor_tolerates_prefixed_and_banner_output(version_text: str)
 
 
 def test_check_cli_floor_prefers_claude_code_tagged_triple() -> None:
-    """S2: an ``Update available`` banner's higher triple is ignored for the
+    """An ``Update available`` banner's higher triple is ignored for the
     ``(Claude Code)``-tagged build version below it — which decides the floor."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
@@ -1604,7 +1586,7 @@ def test_check_cli_floor_prefers_claude_code_tagged_triple() -> None:
 def test_check_cli_floor_message_follows_deep_row(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """S4: monkeypatching the ``deep`` model makes the warning name it too."""
+    """Monkeypatching the ``deep`` model makes the warning name it too."""
     import models  # type: ignore[import-not-found]
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
@@ -1627,9 +1609,9 @@ def _one_below(version: tuple[int, int, int]) -> tuple[int, int, int]:
 
     ``(M, m, p-1)``; when ``p == 0`` borrow through the minor to
     ``(M, m-1, 999)``; when ``m == 0`` too, borrow through the major to
-    ``(M-1, 999, 999)``. The old inline expression only handled ``p == 0``,
-    so a ``(M, 0, 0)`` floor would have produced ``(M, -1, 999)`` — a string
-    the regex rejects for the wrong reason (QS-367 N5). Assumes
+    ``(M, 999, 999)`` of the major before. The old inline expression only
+    handled ``p == 0``, so a ``(M, 0, 0)`` floor would have produced
+    ``(M, -1, 999)`` — a string the regex rejects for the wrong reason. Assumes
     ``version > (0, 0, 0)`` so a borrow always has somewhere to go.
     """
     major, minor, patch = version
@@ -1654,7 +1636,7 @@ def test_check_cli_floor_default_is_models_constant() -> None:
 
     default = inspect.signature(claude_launcher.check_cli_floor).parameters["floor"].default
     assert default is models.CLAUDE_CLI_FLOOR
-    # N5: a borrow always has somewhere to go, so "one below" is well-defined
+    # A borrow always has somewhere to go, so "one below" is well-defined
     # for any real floor. Derive the boundary strings from the constant itself.
     assert models.CLAUDE_CLI_FLOOR > (0, 0, 0)
     below_s = ".".join(str(part) for part in _one_below(models.CLAUDE_CLI_FLOOR))
@@ -1667,7 +1649,7 @@ class _FakeProc:
     def __init__(self, stdout: str, stderr: str = "", returncode: int = 0) -> None:
         self.stdout = stdout
         self.stderr = stderr
-        # N4: model the process's exit status so a params row can be a real
+        # Model the process's exit status so a params row can be a real
         # "non-zero exit" case rather than the comment claiming one that the
         # object never carried. The guard ignores it (it scans the streams),
         # so a non-zero code must still stay silent when the output is empty.
@@ -1687,8 +1669,8 @@ def _patch_claude_version(
 
     Returns a ``recorded`` dict, updated on each intercepted call: ``calls``
     (an int count, so a "silent" test can prove the real guard actually ran
-    it — N5) plus the last intercepted call's ``kwargs`` flattened in (so an
-    e2e test can assert ``stdin``/``encoding``/``errors`` — N4).
+    it) plus the last intercepted call's ``kwargs`` flattened in (so an
+    e2e test can assert ``stdin``/``encoding``/``errors``).
     """
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
@@ -1732,9 +1714,9 @@ def test_build_payload_warns_on_old_cli(
     )
     err = capsys.readouterr().err
     assert "2.1.280" in err
-    # S4: the warning names the ``deep`` model from the policy, not a literal.
+    # The warning names the ``deep`` model from the policy, not a literal.
     assert models.model_for("deep") in err
-    # N4: the guard closes stdin and decodes leniently — pin the kwargs so a
+    # The guard closes stdin and decodes leniently — pin the kwargs so a
     # regression that drops them (re-inheriting the caller's stdin, or a
     # strict decode that could raise) is caught.
     assert recorded["stdin"] is subprocess.DEVNULL
@@ -1767,7 +1749,7 @@ def test_build_payload_silent_when_cli_missing(
     )
     assert capsys.readouterr().err == ""
     assert payload["phase_model"] == _model("frontier")
-    # N5: prove the silence is the real guard swallowing the error, not the
+    # Prove the silence is the real guard swallowing the error, not the
     # guard being a no-op — it must have spawned ``claude --version`` once.
     assert recorded["calls"] == 1
 
@@ -1798,7 +1780,7 @@ def test_build_payload_silent_on_cli_timeout(
     )
     assert capsys.readouterr().err == ""
     assert payload["phase_model"] == _model("frontier")
-    # N5: the guard really ran and swallowed the timeout (not a silent no-op).
+    # The guard really ran and swallowed the timeout (not a silent no-op).
     assert recorded["calls"] == 1
 
 
@@ -1809,7 +1791,7 @@ def test_build_payload_silent_on_unicode_decode_error(
     capsys: pytest.CaptureFixture[str],
     real_cli_floor_guard: None,
 ) -> None:
-    """S2: a non-UTF-8 shim (``UnicodeDecodeError``) is swallowed — payload intact.
+    """A non-UTF-8 shim (``UnicodeDecodeError``) is swallowed — payload intact.
 
     ``subprocess.run(..., text=True)`` decodes strictly; a shim writing a
     non-UTF-8 byte raises ``UnicodeDecodeError`` (a ``ValueError``). The
@@ -1832,7 +1814,7 @@ def test_build_payload_silent_on_unicode_decode_error(
     )
     assert capsys.readouterr().err == ""
     assert payload["phase_model"] == _model("frontier")
-    # N5: the guard really ran and swallowed the decode error (not a no-op).
+    # The guard really ran and swallowed the decode error (not a no-op).
     assert recorded["calls"] == 1
 
 
@@ -1852,7 +1834,7 @@ def test_build_payload_silent_on_unhelpful_cli(
     capsys: pytest.CaptureFixture[str],
     real_cli_floor_guard: None,
 ) -> None:
-    """N6: a PermissionError, empty output, or garbage output all stay silent."""
+    """A PermissionError, empty output, or garbage output all stay silent."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
     recorded = _patch_claude_version(monkeypatch, result)
@@ -1866,7 +1848,7 @@ def test_build_payload_silent_on_unhelpful_cli(
     )
     assert capsys.readouterr().err == ""
     assert payload["phase_model"] == _model("frontier")
-    # N5: each unhelpful case still runs the real guard exactly once.
+    # Each unhelpful case still runs the real guard exactly once.
     assert recorded["calls"] == 1
 
 
@@ -1877,7 +1859,7 @@ def test_build_payload_reads_stderr_version(
     capsys: pytest.CaptureFixture[str],
     real_cli_floor_guard: None,
 ) -> None:
-    """N1: a build that prints the version to ``stderr`` still warns."""
+    """A build that prints the version to ``stderr`` still warns."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
     _patch_claude_version(monkeypatch, _FakeProc("", stderr="2.1.278 (Claude Code)"))
@@ -1899,7 +1881,7 @@ def test_build_payload_scans_stderr_behind_nonempty_stdout(
     capsys: pytest.CaptureFixture[str],
     real_cli_floor_guard: None,
 ) -> None:
-    """S2: a version on ``stderr`` is found even when ``stdout`` is non-empty.
+    """A version on ``stderr`` is found even when ``stdout`` is non-empty.
 
     A build that prints a version-less banner to ``stdout`` and the real
     version to ``stderr`` must still warn — scanning only the first non-empty
@@ -1928,9 +1910,9 @@ def test_unknown_next_cmd_raises_before_floor_guard(
     monkeypatch: pytest.MonkeyPatch,
     real_cli_floor_guard: None,
 ) -> None:
-    """N3: an unknown ``next_cmd`` raises before the floor guard can spawn.
+    """An unknown ``next_cmd`` raises before the floor guard can spawn.
 
-    Pins the plan #02 N2 ordering: ``resolve_agent_for_next_cmd`` runs first,
+    Pins the ordering: ``resolve_agent_for_next_cmd`` runs first,
     so a bad phase raises ``ValueError`` and ``claude --version`` never runs.
     The rigged guard raises ``AssertionError`` if reached — which would not be
     caught by ``pytest.raises(ValueError)`` and would fail the test.
@@ -1950,7 +1932,7 @@ def test_unknown_next_cmd_raises_before_floor_guard(
             next_cmd="not-a-phase",
             lane="feature-factory",
         )
-    # N2: prove the guard never spawned — otherwise widening its ``except`` to
+    # Prove the guard never spawned — otherwise widening its ``except`` to
     # ``Exception`` would swallow the rigged ``AssertionError`` and this test
     # would pass vacuously.
     assert recorded["calls"] == 0
@@ -1963,7 +1945,7 @@ def test_old_cli_payload_equals_stubbed_payload(
     capsys: pytest.CaptureFixture[str],
     real_cli_floor_guard: None,
 ) -> None:
-    """N6: the warning touches stderr only — the full payload dict is identical."""
+    """The warning touches stderr only — the full payload dict is identical."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path, agent="sph-create-plan")
@@ -1997,7 +1979,7 @@ def test_autouse_guard_prevents_claude_subprocess(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """S1 hermeticity: the autouse no-op means ``claude --version`` never spawns.
+    """Hermeticity: the autouse no-op means ``claude --version`` never spawns.
 
     No ``real_cli_floor_guard`` here, so the conftest autouse no-op is
     active. ``claude --version`` is rigged to raise ``AssertionError`` so any
@@ -2023,14 +2005,14 @@ def test_autouse_guard_prevents_claude_subprocess(
     assert payload["phase_agent_pinned"] is True
     assert _settings(work_dir)["model"] == "opus"
     assert "warning:" not in capsys.readouterr().err
-    # N2: prove hermeticity positively \u2014 the autouse no-op means the guard
+    # Prove hermeticity positively \u2014 the autouse no-op means the guard
     # never spawned ``claude --version`` at all (a widened ``except`` could
     # otherwise swallow the rigged ``AssertionError`` and pass vacuously).
     assert recorded["calls"] == 0
 
 
 # --------------------------------------------------------------------------- #
-# QS-466 — the launch of the next phase's session, and its record.
+# The launch of the next phase's session, and its record.
 # --------------------------------------------------------------------------- #
 
 _FULL_ID = "d689aff2-394c-4003-8f18-00aa9692ed24"
@@ -2087,7 +2069,7 @@ def test_launch_runs_the_background_command_in_the_work_dir(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """AC-1: exactly C1's argv, the work dir as cwd, stdin closed — from another directory."""
+    """Exactly the launch command's argv, the work dir as cwd, stdin closed — from another directory."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path / "wt")
@@ -2100,7 +2082,7 @@ def test_launch_runs_the_background_command_in_the_work_dir(
         466,
         "Ignored title",
         next_cmd="/create-plan",
-        short_name="launch agents auto",
+        short_name="import old recipes",
         launch=True,
     )
     [(argv, kwargs)] = fake.bg_calls()
@@ -2110,9 +2092,9 @@ def test_launch_runs_the_background_command_in_the_work_dir(
         "--agent",
         "sph-create-plan",
         "-n",
-        "SMP_466 sph-plan launch agents auto",
+        "SMP_466 sph-plan import old recipes",
         "--remote-control",
-        "SMP_466 sph-plan launch agents auto",
+        "SMP_466 sph-plan import old recipes",
         "Start the create-plan phase.",
     ]
     assert kwargs["cwd"] == str(work_dir)
@@ -2120,32 +2102,32 @@ def test_launch_runs_the_background_command_in_the_work_dir(
     assert kwargs["timeout"] == 60
     assert payload["launch_error"] is None
     assert payload["message"] == (
-        'Started "SMP_466 sph-plan launch agents auto" (session d689aff2). '
+        'Started "SMP_466 sph-plan import old recipes" (session d689aff2). '
         "It is in the desktop app's sidebar and on the phone.\n"
         "In a terminal: claude attach d689aff2"
     )
 
 
 def test_a_launch_is_recorded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path) -> None:
-    """AC-4: phase, short id, full session id and title are appended; the short name is stored."""
+    """Phase, short id, full session id and title are appended; the short name is stored."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
     _Claude(monkeypatch)
     claude_launcher.build_payload(
         str(tmp_path),
         466,
-        "Claude Code automatic sessions start",
+        "Weekly Menu printer paper sizes",
         next_cmd="implement-setup-task",
         launch=True,
     )
     assert _record(_record_under_tmp, 466) == {
-        "short_name": "claude code automatic",
+        "short_name": "weekly menu printer",
         "sessions": [
             {
                 "phase": "implement-setup-task",
                 "id": "d689aff2",
                 "session_id": _FULL_ID,
-                "title": "SMP_466 sph-implem claude code automatic",
+                "title": "SMP_466 sph-implem weekly menu printer",
             }
         ],
     }
@@ -2186,7 +2168,7 @@ def test_a_failed_launch_gives_the_manual_command(
     bg: object,
     error: str,
 ) -> None:
-    """AC-5: a failed launch is a ``launch_error`` and the fourth form; nothing is recorded."""
+    """A failed launch is a ``launch_error`` and the fourth form; nothing is recorded."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
     work_dir = tmp_path / "missing" if bg is None else tmp_path
@@ -2209,7 +2191,7 @@ def test_a_failed_launch_gives_the_manual_command(
 
 @pytest.mark.usefixtures("in_sample")
 def test_without_launch_nothing_is_started(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """AC-6: no ``claude --bg``; the pin is written; the "Not started" form."""
+    """No ``claude --bg``; the pin is written; the "Not started" form."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
@@ -2228,7 +2210,7 @@ def test_without_launch_nothing_is_started(tmp_path: Path, monkeypatch: pytest.M
 
 @pytest.mark.usefixtures("in_sample")
 def test_the_pin_is_written_before_the_launch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """AC-7."""
+    """A session reads its pin when it starts, so the pin is there first."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path, agent="sph-implement-task")
@@ -2240,7 +2222,7 @@ def test_the_pin_is_written_before_the_launch(tmp_path: Path, monkeypatch: pytes
 
 
 def test_the_payload_has_no_hand_off_text(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """AC-8: the five keys of C5, and no launcher script under the temporary directory."""
+    """The five keys of the launch, and no launcher script under the temporary directory."""
     import tempfile
 
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
@@ -2258,7 +2240,7 @@ def test_a_phase_already_running_is_not_started_twice(
     monkeypatch: pytest.MonkeyPatch,
     _record_under_tmp: Path,
 ) -> None:
-    """AC-15: a recorded session of this phase that is still listed is pointed to, not doubled."""
+    """A recorded session of this phase that is still listed is pointed to, not doubled."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
     from launchers import sessions  # type: ignore[import-not-found]
 
@@ -2329,7 +2311,7 @@ def test_a_session_started_but_not_recorded_says_so(
     ],
 )
 def test_listed_sessions_is_none_on_any_failure(monkeypatch: pytest.MonkeyPatch, answer: object) -> None:
-    """F-004: a listing that cannot be read is ``None``, never taken for "nothing is running"."""
+    """A listing that cannot be read is ``None``, never taken for "nothing is running"."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
     def fake_run(cmd, *a, **k):
@@ -2395,7 +2377,7 @@ def test_a_phase_whose_listing_cannot_be_read_is_not_started(
     monkeypatch: pytest.MonkeyPatch,
     _record_under_tmp: Path,
 ) -> None:
-    """F-004: a recorded session of this phase and an unreadable listing: nothing starts, a launch_error says why."""
+    """A recorded session of this phase and an unreadable listing: nothing starts, a launch_error says why."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
     from launchers import sessions  # type: ignore[import-not-found]
 
@@ -2430,7 +2412,7 @@ def test_the_other_implement_phase_counts_as_running(
     monkeypatch: pytest.MonkeyPatch,
     _record_under_tmp: Path,
 ) -> None:
-    """F-005: the guard compares phase words: implement-setup-task running blocks implement-task."""
+    """The guard compares phase words: implement-setup-task running blocks implement-task."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
     from launchers import sessions  # type: ignore[import-not-found]
 
@@ -2450,7 +2432,7 @@ def test_the_record_is_locked_during_the_launch(
     monkeypatch: pytest.MonkeyPatch,
     _record_under_tmp: Path,
 ) -> None:
-    """F-016: load, launch and save run under the record's lock, so two hand-offs cannot both launch."""
+    """Load, launch and save run under the record's lock, so two hand-offs cannot both launch."""
     import fcntl
 
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
@@ -2479,7 +2461,7 @@ def test_a_launch_runs_unlocked_when_flock_fails(
     monkeypatch: pytest.MonkeyPatch,
     _record_under_tmp: Path,
 ) -> None:
-    """QS-500 AC-2: a filesystem without ``flock`` does not fail the hand-off; the session is recorded."""
+    """A filesystem without ``flock`` does not fail the hand-off; the session is recorded."""
     import errno
     import fcntl
 

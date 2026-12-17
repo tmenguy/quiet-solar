@@ -1,4 +1,4 @@
-"""QS-498 C1/C2 — the sweep of the sessions whose worktree is gone.
+"""The sweep of the sessions whose worktree is gone.
 
 ``claude`` is the fake on ``PATH`` (``SPHarness/tests/conftest.py``): the sweep runs
 its real commands against it. The records go to ``_record_under_tmp``, the
@@ -76,7 +76,7 @@ def _ghost_case(case: str, main: Path, tmp_path: Path, monkeypatch: pytest.Monke
         return _entry(main, name="SMP_42 review a b"), main
     if case == "another number":
         return _entry(main, name="SMP_43 sph-plan a b"), main
-    if case == "a zero-padded directory":  # QS-519: SMP_07 is not the directory of issue 7
+    if case == "a zero-padded directory":  # SMP_07 is not the directory of issue 7
         return _entry(main, 7, cwd=str(_worktree(main, 7).with_name("SMP_07"))), main
     if case == "a zero-padded name and directory":
         return _entry(main, 7, name="SMP_07 sph-plan a b", cwd=str(_worktree(main, 7).with_name("SMP_07"))), main
@@ -85,7 +85,7 @@ def _ghost_case(case: str, main: Path, tmp_path: Path, monkeypatch: pytest.Monke
     if case == "worktree exists":
         _worktree(main, 42).mkdir(parents=True)
         return _entry(main), main
-    if case == "own session after /clear":  # F-017: a new session id, the same job
+    if case == "own session after /clear":  # a new session id, the same job
         monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "8106c72e-de71-482b-b6ff-f23244229314")
         monkeypatch.setenv("CLAUDE_JOB_DIR", str(tmp_path / "jobs" / "aaaa1111"))
         return _entry(main), main
@@ -113,7 +113,7 @@ def _ghost_case(case: str, main: Path, tmp_path: Path, monkeypatch: pytest.Monke
 def test_only_a_pipeline_session_whose_worktree_is_gone_is_removed(
     main: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaude, case: str, ghost: bool
 ) -> None:
-    """AC-1."""
+    """A background session, under a pipeline name, whose own worktree directory is gone; never this session."""
     entry, given = _ghost_case(case, main, tmp_path, monkeypatch)
     fake_claude.agents([entry])
     result = _launcher().sweep(given)
@@ -147,7 +147,7 @@ def test_an_entry_that_does_not_match_is_left(main: Path, fake_claude: FakeClaud
 
 
 def test_a_stopped_ghost_is_removed(main: Path, fake_claude: FakeClaude) -> None:
-    """AC-2: the listing includes the stopped sessions, and a stopped ghost is removed like a running one."""
+    """The listing includes the stopped sessions, and a stopped ghost is removed like a running one."""
     fake_claude.agents([_entry(main, state="stopped")])
     _launcher().sweep(main)
     assert fake_claude.calls() == [["agents", "--json", "--all"], ["rm", "aaaa1111"]]
@@ -165,7 +165,7 @@ def test_a_stopped_ghost_is_removed(main: Path, fake_claude: FakeClaude) -> None
 def test_an_unreadable_listing_removes_nothing(
     main: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaude, answer: str, error: str
 ) -> None:
-    """AC-3: nothing removed, nothing raised, ``listing_error`` says why; the notices are still taken."""
+    """Nothing removed, nothing raised, ``listing_error`` says why; the notices are still taken."""
     claude_launcher = _launcher()
     if answer == "process":
         failed = subprocess.CompletedProcess(["claude"], 1, "", "error: unknown option '--all'\n")
@@ -183,13 +183,13 @@ def test_an_unreadable_listing_removes_nothing(
 
 
 def test_without_a_main_checkout_nothing_runs(fake_claude: FakeClaude) -> None:
-    """AC-3: no main checkout, no ``claude`` command, no line."""
+    """No main checkout, no ``claude`` command, no line."""
     assert _launcher().sweep(None) == {"lines": [], "listing_error": None}
     assert fake_claude.calls() == []
 
 
 def test_a_failed_removal_is_a_warning_line(main: Path, fake_claude: FakeClaude) -> None:
-    """AC-4: the second line of C2, after the removed ones; the other ghosts are still removed."""
+    """The failed removals come after the removed sessions; the other ghosts are still removed."""
     fake_claude.agents([_entry(main, 42, sid="aaaa1111"), _entry(main, 43, sid="bbbb2222", word="sph-implem")])
     fake_claude.fail_rm("aaaa1111")
     result = _launcher().sweep(main)
@@ -202,7 +202,7 @@ def test_a_failed_removal_is_a_warning_line(main: Path, fake_claude: FakeClaude)
 
 
 def test_a_removed_session_leaves_the_record(main: Path, fake_claude: FakeClaude, _record_under_tmp: Path) -> None:
-    """AC-5: the record keeps its short name and its other sessions; the guard state is deleted."""
+    """The record keeps its short name and its other sessions; the guard state is deleted."""
     sessions = _sessions()
     path = _record_under_tmp / "SMP_42.json"
     record = sessions.empty()
@@ -213,7 +213,7 @@ def test_a_removed_session_leaves_the_record(main: Path, fake_claude: FakeClaude
     directory = sessions.sessions_dir(main)
     sessions.write_guard_state(directory, "aaaa1111", "connected")
     sessions.write_guard_state(directory, "bbbb2222", "connected")
-    assert sessions.write_cleared_session(directory, "aaaa1111", "8106c72e-x")  # QS-510 C2
+    assert sessions.write_cleared_session(directory, "aaaa1111", "8106c72e-x")
     fake_claude.agents([_entry(main)])
     _launcher().sweep(main)
     assert sessions.load(path) == {
@@ -230,7 +230,7 @@ def test_a_removed_session_leaves_the_record(main: Path, fake_claude: FakeClaude
 def test_a_ghost_without_a_record_is_removed_and_creates_no_file(
     main: Path, fake_claude: FakeClaude, _record_under_tmp: Path
 ) -> None:
-    """AC-5: neither a record nor a lock file is created for it."""
+    """Neither a record nor a lock file is created for it."""
     fake_claude.agents([_entry(main)])
     assert _launcher().sweep(main)["lines"] == [
         "Removed a session whose worktree is gone: SMP_42 sph-plan a b (aaaa1111)."
@@ -249,7 +249,7 @@ def test_a_main_checkout_outside_a_repository_still_sweeps(tmp_path: Path, fake_
 
 
 # --------------------------------------------------------------------------- #
-# The notices (C2's third line)
+# The notices
 # --------------------------------------------------------------------------- #
 
 
@@ -273,17 +273,17 @@ def _record_ids(records: Path, *ids: str) -> None:
 
 @pytest.mark.usefixtures("paris")
 def test_a_notice_is_printed_once(main: Path, fake_claude: FakeClaude, _record_under_tmp: Path) -> None:
-    """AC-14: the third line of C2, with the command that starts the phase again; the next sweep prints nothing."""
+    """The line of a notice, with the command that starts the phase again; the next sweep prints nothing."""
     worktree = _worktree(main, 42)
     worktree.mkdir(parents=True)
     _record_ids(_record_under_tmp, "aaaa1111", "bbbb2222")
-    write_notice(main, short_name="ghost sessions")
+    write_notice(main, short_name="print menu")
     first = _launcher().sweep(main)["lines"]
     assert first == [
         "SMP_42 sph-implem a b (bbbb2222) was archived on 2026-12-08 22:02 while its task was running: "
         "the pipeline stopped it and started its removal. To start that phase again: "
         f"python SPHarness/scripts/next_step.py --next-cmd implement-task --work-dir {worktree} --issue 42 "
-        "--title 'ghost sessions' --launch"
+        "--title 'print menu' --launch"
     ]
     assert _launcher().sweep(main)["lines"] == []
 
@@ -302,7 +302,7 @@ def test_a_notice_without_a_short_name_uses_the_title(
 def test_a_notice_of_a_session_no_longer_recorded_has_no_command(
     main: Path, fake_claude: FakeClaude, _record_under_tmp: Path, record: str
 ) -> None:
-    """F-002: the record is gone (a finish with --keep-worktree), unreadable, or no longer holds the session."""
+    """The record is gone (a finish with --keep-worktree), unreadable, or no longer holds the session."""
     _worktree(main, 42).mkdir(parents=True)
     if record == "unreadable":
         (_record_under_tmp / "SMP_42.json").write_text("{truncated", encoding="utf-8")
@@ -324,7 +324,7 @@ def test_a_notice_whose_date_cannot_be_shown_is_skipped(
     zone: str,
     at: str,
 ) -> None:
-    """F-012: the sweep never raises: a notice it cannot write out is skipped, with a warning on stderr."""
+    """The sweep never raises: a notice it cannot write out is skipped, with a warning on stderr."""
     monkeypatch.setenv("TZ", zone)
     time.tzset()
     try:
@@ -342,7 +342,7 @@ def test_a_notice_whose_date_cannot_be_shown_is_skipped(
 def test_a_notice_of_a_task_that_is_gone_has_no_command(
     main: Path, fake_claude: FakeClaude, _record_under_tmp: Path
 ) -> None:
-    """AC-14: the worktree no longer exists: the line ends after "removal."."""
+    """The worktree no longer exists: the line ends after "removal."."""
     _record_ids(_record_under_tmp, "bbbb2222")
     write_notice(main)
     assert _launcher().sweep(main)["lines"] == [
@@ -354,7 +354,7 @@ def test_a_notice_of_a_task_that_is_gone_has_no_command(
 def test_a_notice_of_a_phase_that_is_over_has_no_command(
     main: Path, fake_claude: FakeClaude, _record_under_tmp: Path
 ) -> None:
-    """AC-14: the record holds a session launched after this one."""
+    """The record holds a session launched after this one."""
     _worktree(main, 42).mkdir(parents=True)
     _record_ids(_record_under_tmp, "bbbb2222", "cccc3333")
     write_notice(main)
@@ -363,7 +363,7 @@ def test_a_notice_of_a_phase_that_is_over_has_no_command(
 
 
 def test_the_lines_come_in_order(main: Path, fake_claude: FakeClaude) -> None:
-    """C2: the removed sessions, then the failed removals, then the notices."""
+    """The removed sessions, then the failed removals, then the notices."""
     fake_claude.agents([_entry(main, 42, sid="aaaa1111"), _entry(main, 43, sid="cccc3333")])
     fake_claude.fail_rm("aaaa1111")
     write_notice(main)
@@ -390,7 +390,7 @@ def test_background_sessions_keeps_the_background_ones_with_an_id(fake_claude: F
 
 
 def test_remove_sessions_runs_at_most_a_few_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
-    """F-003: dozens of ghosts never start dozens of ``claude`` processes at once."""
+    """Dozens of ghosts never start dozens of ``claude`` processes at once."""
     import threading
 
     claude_launcher = _launcher()
@@ -413,7 +413,7 @@ def test_remove_sessions_runs_at_most_a_few_at_once(monkeypatch: pytest.MonkeyPa
 
 
 def test_remove_sessions_runs_in_parallel_and_keeps_the_order(monkeypatch: pytest.MonkeyPatch) -> None:
-    """R2-31: through the module's ``remove_session``, so that a test that patches it sees its fake."""
+    """Through the module's ``remove_session``, so that a test that patches it sees its fake."""
     import threading
 
     claude_launcher = _launcher()
@@ -467,7 +467,7 @@ def test_remove_session_detached_really_runs(fake_claude: FakeClaude) -> None:
 
 
 def test_ghosts_in_the_known_worktrees_dirs(main: Path, tmp_path: Path, fake_claude: FakeClaude) -> None:
-    """QS-514 AC-10: a gone <prefix>_<N> under the default directory or the one the settings give is a ghost; elsewhere it is not."""
+    """A gone <prefix>_<N> under the default directory or the one the settings give is a ghost; elsewhere it is not."""
     write_settings(main, {**SAMPLE_SETTINGS, "worktrees_dir": "../custom/{project}"})
     fake_claude.agents(
         [
@@ -486,12 +486,12 @@ def test_ghosts_in_the_known_worktrees_dirs(main: Path, tmp_path: Path, fake_cla
     [
         "not json",
         '{"worktrees_dir": null}',
-        '{"worktrees_dir": "../wt\\ud800"}',  # review F-006: a lone surrogate
-        "[" * 1_000_000 + "]" * 1_000_000,  # review F-010: RecursionError in json.loads
+        '{"worktrees_dir": "../wt\\ud800"}',  # a lone surrogate
+        "[" * 1_000_000 + "]" * 1_000_000,  # RecursionError in json.loads
     ],
 )
 def test_unreadable_settings_keep_the_default_dir(main: Path, fake_claude: FakeClaude, content: str) -> None:
-    """QS-514 AC-10: settings that cannot be read leave the default directory; the sweep does not raise."""
+    """Settings that cannot be read leave the default directory; the sweep does not raise."""
     write_settings(main, content)
     fake_claude.agents([_entry(main, 42)])
     result = _launcher().sweep(main)
@@ -500,7 +500,7 @@ def test_unreadable_settings_keep_the_default_dir(main: Path, fake_claude: FakeC
 
 
 def test_worktree_of_branch(tmp_path: Path, sample: Sample) -> None:
-    """QS-514 AC-9: the worktree git lists for a branch, wherever it is; the main checkout is never one."""
+    """The worktree git lists for a branch, wherever it is; the main checkout is never one."""
     import utils  # type: ignore[import-not-found]
 
     main = sample.main
@@ -525,12 +525,12 @@ def test_worktree_of_branch(tmp_path: Path, sample: Sample) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# Review round 2 — the sweep never raises (F-012), "gone" means gone (F-014)
+# The sweep never raises, "gone" means gone
 # --------------------------------------------------------------------------- #
 
 
 def test_a_malformed_listing_entry_is_skipped(main: Path, fake_claude: FakeClaude) -> None:
-    """F-012: a name too long for ``int`` or a ``cwd`` with a NUL is skipped; the real ghost is still removed."""
+    """A name too long for ``int`` or a ``cwd`` with a NUL is skipped; the real ghost is still removed."""
     fake_claude.agents(
         [
             _entry(main, sid="bbbb2222", name=f"SMP_{'9' * 5000} sph-plan x"),
@@ -547,7 +547,7 @@ def test_a_malformed_listing_entry_is_skipped(main: Path, fake_claude: FakeClaud
 def test_a_notice_without_a_short_name_key_is_skipped(
     main: Path, fake_claude: FakeClaude, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """F-012: the key must be there (``null`` is allowed); a notice without it is a broken line."""
+    """The key must be there (``null`` is allowed); a notice without it is a broken line."""
     notice = write_notice(main)
     sessions = _sessions()
     directory = sessions.sessions_dir(main)
@@ -573,7 +573,7 @@ def test_a_notice_that_breaks_its_line_is_skipped(
 
 
 def test_the_sweep_never_raises(main: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """F-012: whatever goes wrong inside, the sweep gives back a warning line, never an exception."""
+    """Whatever goes wrong inside, the sweep gives back a warning line, never an exception."""
     claude_launcher = _launcher()
 
     def boom(*_a: Any, **_k: Any) -> Any:
@@ -593,7 +593,7 @@ def test_the_sweep_never_raises(main: Path, monkeypatch: pytest.MonkeyPatch) -> 
 def test_only_a_worktree_that_does_not_exist_is_gone(
     main: Path, fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch, error: type, gone: bool
 ) -> None:
-    """F-014: a worktree that cannot be looked at (EACCES, an I/O error) is not taken for gone."""
+    """A worktree that cannot be looked at (EACCES, an I/O error) is not taken for gone."""
     import os as real_os
 
     claude_launcher = _launcher()
@@ -624,7 +624,7 @@ def test_only_a_worktree_that_does_not_exist_is_gone(
 def test_is_current_session(
     monkeypatch: pytest.MonkeyPatch, job: str, current: str, short: str, expected: bool
 ) -> None:
-    """F-017: a background session keeps its job (``$CLAUDE_JOB_DIR``) across /clear, not its session id."""
+    """A background session keeps its job (``$CLAUDE_JOB_DIR``) across /clear, not its session id."""
     monkeypatch.setenv("CLAUDE_JOB_DIR", job)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", current)
     assert _launcher().is_current_session(short) is expected
@@ -645,7 +645,7 @@ def test_is_current_session(
 def test_is_guarded_session(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, job: str, current: str, cleared: str | None, expected: bool
 ) -> None:
-    """QS-510 AC-1: the job directory counts only for the id registered at a ``/clear`` of that job."""
+    """The job directory counts only for the id registered at a ``/clear`` of that job."""
     monkeypatch.setenv("CLAUDE_JOB_DIR", job)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", current)
     path = tmp_path / "guard" / "aaaa1111.cleared"
@@ -671,7 +671,7 @@ def test_is_guarded_session(
 def test_is_clearing_session(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, job: str, pid: str, recorded: str | None, expected: bool
 ) -> None:
-    """Review F-004: a /clear is the session's own when its job is the session's and its process the recorded one."""
+    """A /clear is the session's own when its job is the session's and its process the recorded one."""
     monkeypatch.setenv("CLAUDE_JOB_DIR", job)
     monkeypatch.setenv("CLAUDE_PID", pid)
     if recorded is not None:

@@ -50,7 +50,7 @@ def _headings(path: Path) -> list[str]:
 
 
 def test_the_method_rules_have_their_headings_and_open_on_the_project_part() -> None:
-    """AC-1: the headings of the contract, in order; the opening names the project's file."""
+    """The headings of the contract, in order; the opening names the project's file."""
     rules = HARNESS_DOCS / "rules.md"
     assert _headings(rules) == METHOD_HEADINGS
     opening = rules.read_text(encoding="utf-8").split("\n## ", 1)[0]
@@ -63,7 +63,7 @@ def test_the_method_page_opens_on_its_title() -> None:
 
 
 def test_the_method_page_is_code_for_the_reviewers() -> None:
-    """AC-11: every definition of agent text excepts ``method.md``; it is code next to the entry files."""
+    """Every definition of agent text excepts ``method.md``; it is code next to the entry files."""
     expected = {
         "sph-review-correctness-hunter": (2, True),
         "sph-review-fit-auditor": (1, True),
@@ -78,8 +78,8 @@ def test_the_method_page_is_code_for_the_reviewers() -> None:
 
 
 def test_rules_are_read_before_project_rules() -> None:
-    """AC-5: every rendered agent that reads the project's rules reads the method's first. The pointer to what the
-    project's gate checks (QS-620) is no reading."""
+    """Every rendered agent that reads the project's rules reads the method's first. The pointer to what the
+    project's gate checks is no reading."""
     readers = []
     for path in sorted(agents_dir().glob("*.md")):
         text = collapsed(path.read_text(encoding="utf-8")).replace(f'(`{PROJECT_RULES_PATH}`, "The quality gate")', "")
@@ -93,7 +93,7 @@ def test_rules_are_read_before_project_rules() -> None:
 
 
 def test_sections_keep_duplicates_and_skip_fenced_headings(tmp_path: Path) -> None:
-    """Review F-010: a duplicate heading stays visible; a ``## `` line in a fence is not a heading."""
+    """A duplicate heading stays visible; a ``## `` line in a fence is not a heading."""
     page = tmp_path / "page.md"
     page.write_text("# T\n\n## A\none\n\n```bash\n## not a heading\n```\n\n## A\ntwo\n", encoding="utf-8")
     assert [(heading, body.strip()) for heading, body in _sections(page)] == [
@@ -103,7 +103,7 @@ def test_sections_keep_duplicates_and_skip_fenced_headings(tmp_path: Path) -> No
 
 
 def test_the_import_check_reads_every_fence_kind() -> None:
-    """Review F-017: an import inside a ``~~~`` fence is not an import."""
+    """An import inside a ``~~~`` fence is not an import."""
     assert _imports("x\n\n@SPHarness/docs/method.md\n") == ["SPHarness/docs/method.md"]
     assert _imports("~~~\n@SPHarness/docs/method.md\n~~~\n") == []
     assert _imports("```\n@SPHarness/docs/method.md\n```\n") == []

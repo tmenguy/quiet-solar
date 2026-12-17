@@ -1,6 +1,6 @@
 """``change_set``: the gate's base, the base ladder, the change set, the task's issue and its labels.
 
-Moved with their code from the project's gate tests (QS-580 D13), run on
+Moved with their code from the project's gate tests, run on
 the sample's names and base.
 """
 
@@ -623,7 +623,7 @@ def test_the_prefix_is_the_settings_one(cs: Any) -> None:
 @pytest.mark.real_task_names
 @pytest.mark.real_task_base
 def test_the_base_in_no_repository_is_the_default_one(cs: Any, capsys: pytest.CaptureFixture[str]) -> None:
-    """QS-620 AC-5: there is no prefix to read there, and the gate's base goes on without names."""
+    """There is no prefix to read there, and the gate's base goes on without names."""
     import project_settings  # type: ignore[import-not-found]
 
     assert cs.resolve_gate_base() == project_settings.DEFAULT_BASE_BRANCH
@@ -777,7 +777,7 @@ def test_the_labels_are_read_once_per_process(cs: Any) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# The fetch of the base and its ten-minute memory (from the project's gate, QS-616 D6)
+# The fetch of the base and its ten-minute memory (once the project's gate's)
 # --------------------------------------------------------------------------- #
 
 
@@ -804,14 +804,14 @@ class TestFetchedBase:
     ):
         """Build a `run` side_effect keyed on the git subcommand.
 
-        `reachable` (NH2) maps a candidate ref → returncode for the
+        `reachable` maps a candidate ref → returncode for the
         `git merge-base <ref> HEAD` reachability probe; default 0
-        (reachable) so the pre-NH2 tests keep passing unchanged.
+        (reachable) for the tests that do not care.
 
         `remote_url` answers `git remote get-url origin`; the default matches the
         `_marker` helper's FETCH_HEAD content so the TTL can arm.
 
-        `git_path` (QS-290 S-7) answers `git rev-parse --git-path FETCH_HEAD`.
+        `git_path` answers `git rev-parse --git-path FETCH_HEAD`.
         The default `(1, "")` means "no marker resolvable" → fetch exactly as
         before the TTL existed. Without this EXPLICIT arm an unmatched
         `--git-path` fell into the `@{u}` arm and passed only by luck.
@@ -830,7 +830,7 @@ class TestFetchedBase:
             if cmd[:2] == ["git", "rev-parse"]:  # @{u} upstream lookup
                 return _cp(upstream[0], stdout=upstream[1])
             if cmd[:2] == ["git", "merge-base"]:
-                # NH2 reachability probe is `merge-base <ref> HEAD`; the
+                # The reachability probe is `merge-base <ref> HEAD`; the
                 # upstream-path call is `merge-base HEAD <tracked>`.
                 if cmd[3] == "HEAD":
                     return _cp(reachable.get(cmd[2], 0))
@@ -842,15 +842,15 @@ class TestFetchedBase:
     def test_origin_main_wins(self, cs: Any, capsys: pytest.CaptureFixture[str]) -> None:
         with patch.object(cs, "run", side_effect=self._router({"origin/trunk": 0, "trunk": 0})):
             assert cs.fetched_base() == "origin/trunk"
-        # review-fix NH2 (#05): the chosen base is announced for debuggability.
+        # The chosen base is announced for debuggability.
         assert "diff base: origin/trunk" in capsys.readouterr().err
 
     @staticmethod
     def _fetch_calls(mock_run) -> list:  # type: ignore[no-untyped-def]
         """Select the `git fetch` invocations by PREDICATE, not by index.
 
-        QS-290 (S-7) put the `rev-parse --git-path FETCH_HEAD` TTL probe ahead
-        of the fetch, so index 0 is no longer the fetch.
+        The `rev-parse --git-path FETCH_HEAD` TTL probe comes before the fetch,
+        so index 0 is not the fetch.
         """
         return [c for c in mock_run.call_args_list if c.args[0][:2] == ["git", "fetch"]]
 
@@ -891,7 +891,7 @@ class TestFetchedBase:
             assert cs.fetched_base() is None
 
     def test_fetch_is_bounded_by_timeout(self, cs: Any) -> None:
-        """review-fix S1: the hot-path fetch must pass a subprocess timeout."""
+        """The hot-path fetch must pass a subprocess timeout."""
         with patch.object(cs, "run", side_effect=self._router({"origin/trunk": 0})) as mock_run:
             cs.fetched_base()
         fetch_calls = self._fetch_calls(mock_run)
@@ -899,14 +899,14 @@ class TestFetchedBase:
         assert fetch_calls[0].kwargs.get("timeout") == cs.FETCH_TIMEOUT_S
 
     def test_fetch_failure_emits_warning(self, cs: Any, capsys: pytest.CaptureFixture[str]) -> None:
-        """review-fix S1: a non-zero/timed-out fetch warns so a stale base is observable."""
+        """A non-zero/timed-out fetch warns so a stale base is observable."""
 
         def _side_effect(cmd: list[str], *_a, **_k) -> subprocess.CompletedProcess[str]:
             if cmd[:2] == ["git", "fetch"]:
                 return _cp(124, stderr="timed out after 15.0s")  # simulate a hung remote
             if cmd[:3] == ["git", "rev-parse", "--verify"] and cmd[3] == "origin/trunk":
                 return _cp(0)
-            if cmd[:2] == ["git", "merge-base"]:  # NH2 reachability probe — reachable
+            if cmd[:2] == ["git", "merge-base"]:  # the reachability probe: reachable
                 return _cp(0)
             return _cp(1)
 
@@ -916,7 +916,7 @@ class TestFetchedBase:
         assert "git fetch origin trunk` failed/timed out" in capsys.readouterr().err
 
     def test_skips_origin_main_without_merge_base(self, cs: Any, capsys: pytest.CaptureFixture[str]) -> None:
-        """review-fix NH2: a resolvable but unreachable ref (shallow clone) is skipped."""
+        """A resolvable but unreachable ref (shallow clone) is skipped."""
         router = self._router(
             {"origin/trunk": 0, "trunk": 0},
             reachable={"origin/trunk": 1},  # origin/trunk has no common ancestor
@@ -926,7 +926,7 @@ class TestFetchedBase:
         assert "no merge-base with HEAD" in capsys.readouterr().err
 
     def test_none_when_no_ref_is_reachable(self, cs: Any) -> None:
-        """review-fix NH2: both refs resolve but neither is reachable, and no upstream → None."""
+        """Both refs resolve but neither is reachable, and no upstream → None."""
         router = self._router(
             {"origin/trunk": 0, "trunk": 0},
             reachable={"origin/trunk": 1, "trunk": 1},
@@ -938,7 +938,7 @@ class TestFetchedBase:
 
 @pytest.mark.usefixtures("on_trunk")
 class TestFetchTtl:
-    """QS-290 (S-7, AC9): the pre-commit run TTL-caches its `git fetch origin trunk`.
+    """The pre-commit run TTL-caches its `git fetch origin trunk`.
 
     Repeat `.py` runs inside a 10-minute window skip the ~0.5 s (15 s-capped)
     fetch. Staleness direction is safe by construction: an older base yields a
@@ -1009,7 +1009,7 @@ class TestFetchTtl:
     def test_the_user_of_the_url_does_not_break_the_match(
         self, cs: Any, tmp_path: Path, url: str, recorded: str
     ) -> None:
-        """Git drops it too when it writes FETCH_HEAD (QS-616 review F-004), seen with a real fetch of the three
+        """Git drops it too when it writes FETCH_HEAD, seen with a real fetch of the three
         forms."""
         marker = self._marker(tmp_path, age_seconds=30, content=f"beef\t\tbranch 'trunk' of {recorded}\n")
         with patch.object(cs, "run", side_effect=self._router(marker, remote_url=(0, f"{url}\n"))) as mock_run:
@@ -1044,7 +1044,7 @@ class TestFetchTtl:
         return marker
 
     def test_marker_path_comes_from_git_rev_parse_git_path(self, cs: Any, tmp_path: Path) -> None:
-        """AC9: the marker is resolved via git, never hardcoded — in a LINKED
+        """The marker is resolved via git, never hardcoded — in a LINKED
         worktree `.git` is a FILE, so a literal `.git/FETCH_HEAD` would be a
         path under a non-directory and the TTL would silently never hit."""
         marker = self._marker(tmp_path, age_seconds=60)
@@ -1098,7 +1098,7 @@ class TestFetchTtl:
         assert len(TestFetchedBase._fetch_calls(mock_run)) == 1
 
     def test_fetch_failure_warning_survives_the_ttl_path(self, cs: Any, capsys: pytest.CaptureFixture[str]) -> None:
-        """AC9: on the fetch-taken path the S1 stale-base warning is unchanged."""
+        """On the fetch-taken path the stale-base warning is unchanged."""
 
         def _side_effect(cmd: list[str], *_a, **_k) -> subprocess.CompletedProcess[str]:
             if cmd[:3] == ["git", "rev-parse", "--git-path"]:
@@ -1118,7 +1118,7 @@ class TestFetchTtl:
     def test_unresolvable_base_after_a_skip_retries_with_the_fetch(
         self, cs: Any, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """AC9: if the base fails to resolve after a TTL-skipped fetch, retry
+        """If the base fails to resolve after a TTL-skipped fetch, retry
         ONCE with the fetch — the skip must never be the reason we give up."""
         marker = self._marker(tmp_path, age_seconds=60)
         state = {"fetched": False}
@@ -1161,7 +1161,7 @@ class TestFetchTtl:
         """A failed fetch (offline / dropped VPN / hung remote) still bumps
         `FETCH_HEAD`'s mtime but TRUNCATES it to 0 bytes — verified against real
         git: rc=128, mtime advanced, size 0. Treating that as freshness
-        suppressed the QS-276 S1 stale-base warning for the whole 10-minute
+        suppressed the stale-base warning for the whole 10-minute
         window and never retried, even seconds after connectivity returned. The
         TTL would have turned an existing safety net OFF.
         """
@@ -1173,7 +1173,7 @@ class TestFetchTtl:
     def test_failed_fetch_warning_is_not_suppressed_on_the_next_run(
         self, cs: Any, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """The consequence that actually bites: the S1 warning must keep firing
+        """The consequence that actually bites: the warning must keep firing
         run after run while the remote is unreachable."""
         marker = self._marker(tmp_path, age_seconds=5, content="")
 
@@ -1254,14 +1254,14 @@ class TestFetchTtl:
             assert cs.fetched_base() == "origin/trunk"
         assert len(TestFetchedBase._fetch_calls(mock_run)) == 1
 
-    # --- No duplicate NH2 warning on the retry ---
+    # --- No duplicate shallow-clone warning on the retry ---
 
     def test_shallow_clone_warning_is_not_duplicated_by_the_retry(
         self, cs: Any, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         """Skip → ladder warns and returns None → fetch → ladder walks again.
 
-        The NH2 "no merge-base with HEAD (shallow clone?)" line must be emitted
+        The "no merge-base with HEAD (shallow clone?)" line must be emitted
         ONCE PER CANDIDATE REF (two here: `origin/trunk` and `trunk`) — i.e. only
         on the first walk. Before the fix the retry walked the ladder again and
         printed all of them a second time, for four lines total.
@@ -1282,7 +1282,7 @@ class TestFetchTtl:
 
 
 # --------------------------------------------------------------------------- #
-# The base and the paths together (QS-616 AC-3), against real git
+# The base and the paths together, against real git
 # --------------------------------------------------------------------------- #
 
 

@@ -65,7 +65,7 @@ machine-readable schema:
       "doc_ok": [
         {"doc": "docs/product/concepts/V.md", "reason": "..."}
       ],
-      "story": "docs/stories/<prefix>-123.story.md",
+      "story": "docs/stories/<prefix>-<N>.story.md",
       "missing_covers": ["docs/product/concepts/Y.md::src/pkg/Z.py"],
       "malformed_frontmatter": ["docs/product/concepts/W.md"]
     }
@@ -92,7 +92,7 @@ import harness_env  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 
-# QS-589 D5: run as a script on an interpreter without PyYAML, re-run on the tree's harness interpreter, before the
+# Run as a script on an interpreter without PyYAML, re-run on the tree's harness interpreter, before the
 # import. Imported as a module, the caller handles the ImportError.
 if __name__ == "__main__":
     harness_env.require("yaml")
@@ -126,11 +126,9 @@ def _parse_frontmatter(path: Path) -> dict[str, Any] | None:
     ``malformed_frontmatter`` bucket.
 
     Robust to:
-    - UTF-8 BOM (``utf-8-sig`` — review-fix #01 S6).
-    - CRLF and bare ``\\r`` (legacy macOS / corrupted) line endings
-      (review-fix #01 S5).
-    - Closing ``---`` at end of file with no trailing newline
-      (review-fix #01 S5).
+    - UTF-8 BOM (``utf-8-sig``).
+    - CRLF and bare ``\\r`` (legacy macOS / corrupted) line endings.
+    - Closing ``---`` at end of file with no trailing newline.
     """
     # ``utf-8-sig`` transparently strips a UTF-8 BOM if present.
     text = path.read_text(encoding="utf-8-sig")
@@ -177,7 +175,7 @@ def _stringify_last_verified(value: Any) -> str:
 def _normalize_path(raw: str, repo_root: Path) -> str:
     """Normalize a path string for comparison with ``source_to_docs`` keys.
 
-    Review-fix #01 M2: covers a list of malformations that agents and
+    Covers a list of malformations that agents and
     automation realistically produce — Windows backslashes, leading
     ``./``, absolute paths from ``$PWD`` expansion, trailing slashes,
     stray whitespace.
@@ -242,7 +240,7 @@ def _scan_docs(
     for doc_path in sorted(docs_root.rglob("*.md")):
         # Skip symlinks. ``rglob`` follows them by default; a self-
         # referential symlink would hang the scan, and a symlink into
-        # another tree would duplicate reports (review-fix #01 N9).
+        # another tree would duplicate reports.
         if doc_path.is_symlink():
             continue
         try:
@@ -264,7 +262,7 @@ def _scan_docs(
             continue
 
         covers = fm["covers"]
-        # Review-fix #01 N10: surface a clearer message when the
+        # Surface a clearer message when the
         # ``covers:`` key parses to ``None`` (the author wrote
         # ``covers:`` with no value).
         if covers is None:
@@ -282,9 +280,9 @@ def _scan_docs(
             malformed.append(doc_path)
             continue
 
-        # De-duplicate while preserving first-occurrence order
-        # (review-fix #01 S7). A typo / paste error in a ``covers:``
-        # list shouldn't double-report drift in the JSON output.
+        # De-duplicate while preserving first-occurrence order. A
+        # typo / paste error in a ``covers:`` list shouldn't
+        # double-report drift in the JSON output.
         deduped: list[Any] = list(dict.fromkeys(covers))
         for entry in deduped:
             if not isinstance(entry, str):
@@ -295,7 +293,7 @@ def _scan_docs(
                 malformed.append(doc_path)
                 break
 
-            # Review-fix #01 N7: strip stray whitespace so a YAML
+            # Strip stray whitespace so a YAML
             # quoted-string indent doesn't silently demote a
             # ``covers:`` entry to "off-tree".
             entry = entry.strip()
@@ -316,7 +314,7 @@ def _scan_docs(
                 missing.append((doc_path, entry))
                 continue
 
-            # Review-fix #01 N8: directory entries don't cascade.
+            # Directory entries don't cascade.
             # Reject them explicitly so the author writes a file
             # path (or a glob, when we support that).
             if full.is_dir():
@@ -340,13 +338,12 @@ def _scan_docs(
 def _git_staged_paths(repo_root: Path) -> list[str]:
     """Return the staged file paths via ``git diff --cached``.
 
-    On non-zero exit (e.g., not a git repo), missing ``git`` binary
-    (review-fix #01 M1), or hung index lock (review-fix #01 S4), log
-    to stderr and return an empty list. The caller treats "no
-    modifications" as a clean gate, which is the right behaviour for
-    a non-git environment.
+    On non-zero exit (e.g., not a git repo), missing ``git`` binary,
+    or hung index lock, log to stderr and return an empty list. The
+    caller treats "no modifications" as a clean gate, which is the
+    right behaviour for a non-git environment.
 
-    ``-c core.quotepath=false`` (review-fix #01 S8) disables git's
+    ``-c core.quotepath=false`` disables git's
     default C-style escaping of non-ASCII paths so the returned
     strings match ``source_to_docs`` keys directly.
     """
@@ -452,7 +449,7 @@ def _detect_drift(
         modified_docs.add(candidate.resolve())
 
     # Pre-resolve every doc once so the inner loop is a hash lookup
-    # rather than an O(N) resolve per source (review-fix #01 S9).
+    # rather than an O(N) resolve per source.
     # On Windows / network filesystems, ``Path.resolve()`` is non-
     # trivial; hoisting the call here turns O(N×M) into O(N+M).
     all_docs = {doc for docs in source_to_docs.values() for doc in docs}
@@ -555,7 +552,7 @@ def main(argv: list[str] | None = None) -> int:
     # The story only matters when a doc drifted: a clean run asks git nothing.
     if drifted and story is None:
         branch = args.branch if args.branch is not None else _current_branch(repo_root)
-        # QS-521: only a branch shaped like a task's needs the project's names.
+        # Only a branch shaped like a task's needs the project's names.
         if task_names.is_task_dir_shape(branch.strip()):
             task_names.require_names(repo_root)
             story = _find_story(repo_root, branch)

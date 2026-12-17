@@ -25,7 +25,7 @@ What a run does, by the state it finds:
   the clean-up, a new commit is a new wait, anything else ``blocked``.
 - **a merged PR** — the clean-up: the issue's base label set to the PR's
   base (``baseRefName``) and, when that base is not the repository's
-  default branch, the issue closed (QS-540 D13: GitHub's ``Fixes #N``
+  default branch, the issue closed (GitHub's ``Fixes #N``
   closes it only on a merge into the default branch); what the merge
   unblocked (``what_next.py``); the main checkout fast-forwarded to
   ``origin/<base>`` when it is on the PR's base, its agents rendered, the
@@ -65,18 +65,18 @@ be read, bad arguments, a clean-up step failed: nothing more was touched).
 ``failed`` the failed checks (``name``, ``link``); ``pr`` and ``pr_url``
 the PR.
 
-The clean-up runs in this order (QS-521 D15): the remote branch is
+The clean-up runs in this order: the remote branch is
 deleted; the sessions the pipeline started for the task (``claude rm``,
 the record of ``launchers/sessions.py``) are removed, except the one this
 run is in (``launchers.claude.is_current_session``, which holds across
 ``/clear``); the worktree is removed (or kept); the record is deleted, at
 the path computed before the removal; then the run sweeps the
-repository (QS-498): every background session whose worktree is gone is
+repository: every background session whose worktree is gone is
 removed — this task's sessions started by hand included — and each is a
 line of ``done``. After the removal nothing runs in the worktree or
 reads the prefix again. ``close_session`` is the command that removes
 the session this run is in (``claude rm <id>``), for that session to run
-without asking (QS-614): the run is ``done``, the worktree is removed
+without asking: the run is ``done``, the worktree is removed
 and the report holds nothing to act on (:func:`_close_command`); else
 ``null``, and the session stays open. When the worktree is kept,
 ``message`` ends with the command that removes the session. A removal
@@ -86,7 +86,7 @@ removed, the run ends ``error`` with the record kept, holding only the
 sessions not removed: the rerun removes no session twice and still finds
 its own.
 
-Project settings that cannot give the prefix or the base (QS-521, QS-540),
+Project settings that cannot give the prefix or the base,
 read from the main checkout before the issue is read from the branch, end
 the run ``error``
 before anything: the object then also carries ``error`` (``bad project
@@ -132,7 +132,7 @@ WAIT_S = 180
 ASK_AFTER_S = 1800
 EXIT_CODES = {"done": 0, "blocked": 1, "error": 2, "question": 3, "waiting": 4}
 
-# QS-536: the prompts that act on a ``done`` finish carry this sentence word
+# The prompts that act on a ``done`` finish carry this sentence word
 # for word, before they run ``close_session``;
 # SPHarness/tests/agents/test_prompts_match_code.py checks it. This module
 # does not use it.
@@ -161,7 +161,7 @@ class Task:
     main_dir: Path
     branch: str
     issue: int
-    # QS-540: the project's default base, the setting base_branch.
+    # The project's default base, the setting base_branch.
     setting: str
 
 
@@ -175,7 +175,7 @@ class Stop(Exception):
 
 
 class SettingsStop(Stop):
-    """The project settings cannot give the task's names (QS-521): the run ends ``error`` with ``error`` and
+    """The project settings cannot give the task's names: the run ends ``error`` with ``error`` and
     ``detail``, the two keys of the stop the other scripts print (``task_names.stop_fields``)."""
 
     def __init__(self, exc: Exception) -> None:
@@ -267,7 +267,7 @@ def resolve_task(work_dir: str | None) -> Task:
     main_dir = Path(mains[0])
     if worktree.resolve() == main_dir.resolve():
         raise Stop("error", f"{worktree} is the main checkout: run finish-task in the task's worktree")
-    # QS-521: the names of the run, read once from the main checkout; the first call sets the process's project.
+    # The names of the run, read once from the main checkout; the first call sets the process's project.
     try:
         names = task_names.names(main=main_dir)
         setting = task_base.setting(main_dir, names)
@@ -382,7 +382,7 @@ def _unblocked(task: Task) -> str:
 
 
 def _update_main(task: Task, base: str, done: list[str]) -> bool:
-    """Fast-forward the main checkout to ``origin/<base>``, the merged PR's base (D5), when it is on that branch;
+    """Fast-forward the main checkout to ``origin/<base>``, the merged PR's base, when it is on that branch;
     False when it is not there afterwards."""
     fetch = _git(task.main_dir, "fetch", "origin")
     if fetch.returncode != 0:
@@ -401,7 +401,7 @@ def _update_main(task: Task, base: str, done: list[str]) -> bool:
 
 
 def _record_base(task: Task, pr: dict[str, Any], done: list[str]) -> None:
-    """After a merge (D13): the issue's base label is the PR's base, and the issue is closed when that base is not
+    """After a merge: the issue's base label is the PR's base, and the issue is closed when that base is not
     the repository's default branch, where ``Fixes #N`` does not close it. Never stops the clean-up: each failure
     is a ``Warning:`` line that names the command to run by hand."""
     base, issue = pr["base"], task.issue
@@ -430,7 +430,7 @@ def _record_base(task: Task, pr: dict[str, Any], done: list[str]) -> None:
         done.append(f"Warning: {error}.")
     elif not task_base.unchanged(data["labels"], base):
         done.append(f"Issue #{issue} labelled {wanted}.")
-    # Review F-008: an issue already closed — by Fixes #N on the default branch — needs no default branch read.
+    # An issue already closed — by Fixes #N on the default branch — needs no default branch read.
     if data["state"].upper() != "OPEN":
         return
     default = run_gh(["repo", "view", "--json", "defaultBranchRef"], check=False, cwd=str(task.main_dir))
@@ -454,7 +454,7 @@ def _record_base(task: Task, pr: dict[str, Any], done: list[str]) -> None:
 
 
 def _main_python(task: Task, step: str, done: list[str]) -> str | None:
-    """The main checkout's harness interpreter (QS-589 D9); ``None`` and a ``Warning:`` line that skips ``step``
+    """The main checkout's harness interpreter; ``None`` and a ``Warning:`` line that skips ``step``
     when it is missing."""
     try:
         return harness_env.python(task.main_dir)
@@ -482,7 +482,7 @@ def _render_main(task: Task, done: list[str]) -> None:
 
 
 def _after_merge(task: Task, done: list[str]) -> None:
-    """Run the project's after-merge step in the main checkout, with the worktree's path (QS-580 D3)."""
+    """Run the project's after-merge step in the main checkout, with the worktree's path."""
     script = task.main_dir / "SPHarness" / "scripts" / "verify.py"
     if not script.is_file():
         return
@@ -500,7 +500,7 @@ def _after_merge(task: Task, done: list[str]) -> None:
 
 
 def _touches_shipped(task: Task, pr: dict[str, Any], done: list[str]) -> bool:
-    """The PR changes a path ``targets.Classes`` calls shipped (QS-612 D4) with the main checkout's setting ``paths``, the
+    """The PR changes a path ``targets.Classes`` calls shipped with the main checkout's setting ``paths``, the
     worktree being about to go; ``False`` when the files are unreadable, and with a ``Warning:`` line when the setting
     is.
 
@@ -526,12 +526,12 @@ def _remove_sessions(task: Task, done: list[str]) -> tuple[Path | None, str | No
     """Remove the sessions the pipeline started for the task, but the one this run is in; return the record's
     path and that session's id.
 
-    Called before the worktree is removed (QS-521 D15). The session this
+    Called before the worktree is removed. The session this
     run is in (``launchers.claude.is_current_session``: its job directory,
     or ``CLAUDE_CODE_SESSION_ID``) is kept: it prints the report, and
     ``close_session`` removes it. Each removal, or why it failed, is a line of ``done``. The
     guard state of every session of the record is deleted, the own one's
-    included (QS-498 C9). The record then keeps only the sessions not
+    included. The record then keeps only the sessions not
     removed, so that a rerun after a failed worktree removal removes no
     session twice and still finds its own. The path is ``None`` when there
     is no record, or one that cannot be used: it is kept, being the only
@@ -593,7 +593,7 @@ def _remove_command(session: str) -> str:
 def _close_command(own: str | None, done: Sequence[str]) -> str | None:
     """The command that closes ``own``, the session of a run that removed the worktree; ``None`` to leave it open.
 
-    It stays open when there is no such session, or when the report holds something to act on (QS-614 D6, D8): a
+    It stays open when there is no such session, or when the report holds something to act on: a
     warning, or the notice of an archived session with the command that starts its phase again, shown only once.
     """
     if own is None or any(line.startswith("Warning:") or claude_launcher.RESTART_HINT in line for line in done):
@@ -667,13 +667,13 @@ def after_merge(
 
     base = pr["base"]
     merged = f"PR #{pr['number']} is merged into {base}."
-    # Before the report: it sees the close (D13).
+    # Before the report: it sees the close.
     _record_base(task, pr, done)
     unblocked = _unblocked(task)
     if _update_main(task, base, done):
         _render_main(task, done)
         _after_merge(task, done)
-    # release.py ships the project's base, the setting base_branch (QS-579).
+    # release.py ships the project's base, the setting base_branch.
     release = base == task.setting and _touches_shipped(task, pr, done)
     try:
         _delete_remote_branch(task, done, base)
@@ -767,7 +767,7 @@ def blocked(pr: dict[str, Any], verdict: dict[str, Any]) -> dict[str, Any]:
 
 
 def _merged(task: Task, pr: dict[str, Any], done: list[str]) -> dict[str, Any]:
-    """``pr`` with the base it was merged into (review F-013): it may have been retargeted on GitHub while the run
+    """``pr`` with the base it was merged into: it may have been retargeted on GitHub while the run
     waited for CI. A base that cannot be read keeps the listed one, with a warning."""
     result = run_gh(["pr", "view", str(pr["number"]), "--json", "baseRefName"], check=False, cwd=str(task.work_dir))
     try:

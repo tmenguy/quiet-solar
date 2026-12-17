@@ -3,7 +3,7 @@
 
 A project provides what only it knows — its checks and its tests, what a
 fresh worktree takes, what follows a merge, how a release writes the
-version — as one script each, at a fixed place (QS-616). What is behind a
+version — as one script each, at a fixed place. What is behind a
 brick is the project's: another environment, another language. The whole
 interface, for someone who writes the bricks of a project, is
 ``SPHarness/docs/project-scripts.md``; this module is the one home of the

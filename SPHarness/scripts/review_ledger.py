@@ -55,7 +55,7 @@ records not yet committed.
 Exit codes: 0 ok; 1 invalid input / transition / unknown ID / not a repo
 / wrong lifecycle state / a git or GitHub call failed (argparse errors
 too); 2 corrupt ledger, or project settings that cannot give the prefix
-or the base (QS-521, QS-540: ``bad project settings``, or ``directory not found`` for a
+or the base (``bad project settings``, or ``directory not found`` for a
 ``--root`` that does not exist, its line on stderr). On exit 1/2 stdout
 carries ``{"error": "...", ...}``, with a ``hint`` when the next step is
 known.
@@ -150,7 +150,7 @@ def _fail(message: str, **extra: Any) -> NoReturn:
 class _Ctx:
     root: Path
     issue: int
-    # QS-540: the branches the loop never runs on — main, master and the project's setting base_branch.
+    # The branches the loop never runs on — main, master and the project's setting base_branch.
     protected: frozenset[str]
 
     @property
@@ -1515,15 +1515,15 @@ def _next_action(data: dict[str, Any], dirty: bool, changed: bool, *, moved: boo
     if not fix and not unchecked:
         if moved and not factory:
             return out("review", "code changed since the last reviewed head")  # rule 5
-        return out("done", "nothing left to fix")  # rule 6 (F: code committed since is not reviewed)
+        return out("done", "nothing left to fix")  # rule 6 (factory: code committed since is not reviewed)
     if not fix:
         return out("ask-user", "unverified")  # rule 7
     if factory:
         must_fix = _accepted_must_fix(data, n)
         if n >= limit and must_fix:
-            return out("ask-user", "cap")  # rule F8
+            return out("ask-user", "cap")  # rule 8, factory
         if n >= limit or not must_fix:
-            return out("fix-then-finish", "the reviews are over: fix, with no further review")  # rule F9
+            return out("fix-then-finish", "the reviews are over: fix, with no further review")  # rule 9, factory
     elif n >= limit:
         return out("ask-user", "cap")  # rule 8
     if changed:
@@ -1568,7 +1568,7 @@ def _stop_label(nxt: dict[str, Any], factory: bool, kept: list[str]) -> str:
 def _question(ctx: _Ctx, nxt: dict[str, Any], factory: bool, kept: list[str]) -> dict[str, Any]:
     """The closed question of an ``ask-user``: its text and its options, the recommended one first.
 
-    The text names each finding of ``nxt["findings"]`` with its title, ``F-003 (<title>)``.
+    The text names each finding of ``nxt["findings"]`` with its title, ``F-<NNN> (<title>)``.
     A factory task is never offered another round. ``kept``: the breaches that stopping the loop keeps.
     """
     named = ", ".join(f"{f['id']} ({f['title']})" for f in nxt["findings"])

@@ -1,4 +1,4 @@
-"""QS-498 C4 — the archive guard, ``SPHarness/scripts/session_guard.py``.
+"""The archive guard, ``SPHarness/scripts/session_guard.py``.
 
 The guard runs in this process, with its stdin and its environment set by
 the test; the detached ``claude rm`` is replaced by a recorder. The record,
@@ -43,7 +43,7 @@ def _sessions() -> Any:
 
 
 class Guard:
-    """One pipeline session of #42, recorded, in the worktree ``project``."""
+    """One pipeline session of issue 42, recorded, in the worktree ``project``."""
 
     def __init__(self, project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         from launchers import claude as claude_launcher  # type: ignore[import-not-found]
@@ -117,7 +117,7 @@ def guard(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Guard:
 
 @pytest.mark.parametrize("event", ["PreToolUse", "Stop"])
 def test_a_connected_session_is_marked(guard: Guard, capsys: pytest.CaptureFixture[str], event: str) -> None:
-    """AC-11."""
+    """The first hook moves the state to ``connected``; the next ones leave it."""
     guard.connected(True)
     assert guard.run(event) == 0
     assert guard.state() == "connected"
@@ -128,7 +128,7 @@ def test_a_connected_session_is_marked(guard: Guard, capsys: pytest.CaptureFixtu
 
 
 def test_a_reconnected_session_is_connected_again(guard: Guard) -> None:
-    """AC-11: a state ``archived`` becomes ``connected`` again."""
+    """A state ``archived`` becomes ``connected`` again."""
     guard.set_state("archived")
     guard.connected(True)
     assert guard.run() == 0
@@ -140,7 +140,7 @@ def test_a_reconnected_session_is_connected_again(guard: Guard) -> None:
 def test_an_archived_session_removes_itself(
     guard: Guard, capsys: pytest.CaptureFixture[str], event: str, code: int
 ) -> None:
-    """AC-12: the state ``archived``, one notice, the detached removal, the text on stderr; 2 blocks the command."""
+    """The state ``archived``, one notice, the detached removal, the text on stderr; 2 blocks the command."""
     guard.set_state("connected")
     guard.connected(False)
     assert guard.run(event) == code
@@ -174,7 +174,7 @@ def read_only(guard: Guard) -> Iterator[None]:
 
 @pytest.mark.usefixtures("read_only")
 def test_the_removal_needs_neither_the_state_nor_the_notice(guard: Guard, capsys: pytest.CaptureFixture[str]) -> None:
-    """AC-12: a state or a notice that cannot be written does not stop the removal."""
+    """A state or a notice that cannot be written does not stop the removal."""
     guard.connected(False)
     assert guard.run() == 2
     assert guard.state() == "connected"  # could not be written
@@ -184,7 +184,7 @@ def test_the_removal_needs_neither_the_state_nor_the_notice(guard: Guard, capsys
 
 
 def test_a_second_command_after_the_archive_is_blocked_too(guard: Guard) -> None:
-    """AC-22: every later shell command is blocked and starts the removal again; one notice only."""
+    """Every later shell command is blocked and starts the removal again; one notice only."""
     guard.set_state("connected")
     guard.connected(False)
     assert guard.run() == 2
@@ -195,7 +195,7 @@ def test_a_second_command_after_the_archive_is_blocked_too(guard: Guard) -> None
 
 
 def test_two_hooks_at_once_write_one_notice(guard: Guard) -> None:
-    """R2-25: two sub-agents both read ``connected``; only the hook that moves the state writes the notice."""
+    """Two sub-agents both read ``connected``; only the hook that moves the state writes the notice."""
     sessions = _sessions()
     guard.set_state("connected")
     guard.connected(False)
@@ -215,7 +215,7 @@ def test_two_hooks_at_once_write_one_notice(guard: Guard) -> None:
 def test_the_guard_leaves_every_other_session_alone(
     guard: Guard, tmp_path: Path, capsys: pytest.CaptureFixture[str], case: str
 ) -> None:
-    """AC-13: exit 0, nothing written, nothing removed."""
+    """Exit 0, nothing written, nothing removed."""
     guard.connected(case != "no state")
     stdin = None
     if case == "not a task directory":
@@ -235,7 +235,7 @@ def test_the_guard_leaves_every_other_session_alone(
     assert guard.run(stdin=stdin) == 0
     assert guard.run("Stop", stdin=stdin) == 0
     after = {path.relative_to(guard.directory) for path in guard.directory.rglob("*")}
-    # A recorded session that has not connected yet only gets its process recorded (review F-004).
+    # A recorded session that has not connected yet only gets its process recorded.
     assert after - before == ({Path("guard"), Path("guard", f"{SID}.pid")} if case == "no state" else set())
     assert before <= after
     assert guard.removed == []
@@ -252,7 +252,7 @@ def test_a_hook_input_that_is_not_an_object_is_ignored(guard: Guard, stdin: str)
 
 @pytest.mark.parametrize("source", ["startup", "resume", "clear"])
 def test_a_resumed_session_is_not_taken_for_archived(guard: Guard, source: str) -> None:
-    """AC-21: ``SessionStart`` forgets the state; the first command without the variable then removes nothing."""
+    """``SessionStart`` forgets the state; the first command without the variable then removes nothing."""
     if source == "clear":
         guard.monkeypatch.setenv("CLAUDE_JOB_DIR", JOB)  # a real /clear keeps the session's job and process
         guard.record_process()
@@ -266,7 +266,7 @@ def test_a_resumed_session_is_not_taken_for_archived(guard: Guard, source: str) 
 
 
 def test_a_compaction_keeps_the_state(guard: Guard) -> None:
-    """AC-21: ``SessionStart`` with ``source: compact`` keeps the state."""
+    """``SessionStart`` with ``source: compact`` keeps the state."""
     guard.set_state("connected")
     guard.connected(False)
     assert guard.run("SessionStart", source="compact") == 0
@@ -285,13 +285,13 @@ def test_the_script_runs_as_a_hook(guard: Guard, fake_claude: FakeClaude) -> Non
     assert result.returncode == 2
     assert result.stderr.strip() == ARCHIVED_TEXT
     assert result.stdout == ""
-    # QS-557: the script read the issue from the worktree's name with the sample's prefix.
+    # The script read the issue from the worktree's name with the sample's prefix.
     (notice,) = guard.notices()
     assert (notice["issue"], Path(notice["worktree"]).name) == (42, SAMPLE_NAMES.branch(42))
 
 
 def test_a_cleared_session_is_still_guarded(guard: Guard) -> None:
-    """F-017, QS-510 AC-3: /clear registers the new session id for the job; the session is then guarded by it."""
+    """/clear registers the new session id for the job; the session is then guarded by it."""
     guard.monkeypatch.setenv("CLAUDE_JOB_DIR", JOB)
     guard.connected(True)
     assert guard.run() == 0  # a command before the /clear: connected, its process recorded
@@ -308,7 +308,7 @@ def test_a_cleared_session_is_still_guarded(guard: Guard) -> None:
 
 @pytest.mark.parametrize("source", ["startup", "resume"])
 def test_a_session_start_keeps_the_cleared_id(guard: Guard, source: str) -> None:
-    """QS-510 AC-3: a later ``SessionStart`` forgets the state and its claim, never the id registered at /clear."""
+    """A later ``SessionStart`` forgets the state and its claim, never the id registered at /clear."""
     sessions = _sessions()
     guard.monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", CLEARED)
     guard.monkeypatch.setenv("CLAUDE_JOB_DIR", JOB)
@@ -322,7 +322,7 @@ def test_a_session_start_keeps_the_cleared_id(guard: Guard, source: str) -> None
 
 
 def test_a_second_clear_registers_the_newer_id(guard: Guard) -> None:
-    """QS-510 AC-3: a second /clear replaces the registered id; the older one is no longer the session."""
+    """A second /clear replaces the registered id; the older one is no longer the session."""
     guard.monkeypatch.setenv("CLAUDE_JOB_DIR", JOB)
     guard.record_process()
     guard.monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", CLEARED)
@@ -343,7 +343,7 @@ def test_a_second_clear_registers_the_newer_id(guard: Guard) -> None:
 
 @pytest.mark.parametrize("job", ["", "/Users/x/.claude/jobs/ffff9999"])
 def test_a_clear_outside_a_recorded_job_registers_nothing(guard: Guard, job: str) -> None:
-    """QS-510 C3: ``source: clear`` with no job, or the job of no recorded session, is no pipeline session."""
+    """``source: clear`` with no job, or the job of no recorded session, is no pipeline session."""
     if job:
         guard.monkeypatch.setenv("CLAUDE_JOB_DIR", job)
     guard.set_state("connected")
@@ -355,7 +355,7 @@ def test_a_clear_outside_a_recorded_job_registers_nothing(guard: Guard, job: str
 
 @pytest.mark.parametrize("case", ["start", "archive", "reconnect", "parent cleared", "clear"])
 def test_a_nested_claude_leaves_its_parent_alone(guard: Guard, capsys: pytest.CaptureFixture[str], case: str) -> None:
-    """QS-510 AC-2: a ``claude`` started from the session's shell has its job, another id and another process."""
+    """A ``claude`` started from the session's shell has its job, another id and another process."""
     sessions = _sessions()
     guard.record_process()  # the parent ran a hook before
     guard.monkeypatch.setenv("CLAUDE_JOB_DIR", JOB)
@@ -380,7 +380,7 @@ def test_a_nested_claude_leaves_its_parent_alone(guard: Guard, capsys: pytest.Ca
         assert guard.run() == 0
         assert guard.state() == "archived"
     else:
-        # The parent was /clear'ed; the child starts, or is /clear'ed itself (review F-004).
+        # The parent was /clear'ed; the child starts, or is /clear'ed itself.
         assert sessions.write_cleared_session(guard.directory, SID, CLEARED)
         guard.set_state("connected")
         claim.touch()
@@ -396,7 +396,7 @@ def test_a_nested_claude_leaves_its_parent_alone(guard: Guard, capsys: pytest.Ca
 
 
 def test_a_recorded_session_records_its_process(guard: Guard) -> None:
-    """Review F-004: every hook of the session records its ``CLAUDE_PID``, written only when it changes."""
+    """Every hook of the session records its ``CLAUDE_PID``, written only when it changes."""
     guard.connected(True)
     assert guard.run() == 0
     assert guard.process() == PID
@@ -415,7 +415,7 @@ def test_a_recorded_session_records_its_process(guard: Guard) -> None:
 
 @pytest.mark.parametrize("source", ["startup", "resume", "clear"])
 def test_a_session_start_never_loses_the_process(guard: Guard, source: str) -> None:
-    """Review F-012: a ``SessionStart`` keeps ``guard/<id>.pid`` even when its rewrite fails, so a later /clear matches."""
+    """A ``SessionStart`` keeps ``guard/<id>.pid`` even when its rewrite fails, so a later /clear matches."""
     guard.monkeypatch.setenv("CLAUDE_JOB_DIR", JOB)
     guard.record_process()
     guard.monkeypatch.setattr(_sessions(), "write_session_process", lambda *_a: False)  # the disk is full
@@ -428,7 +428,7 @@ def test_a_session_start_never_loses_the_process(guard: Guard, source: str) -> N
 
 
 def test_a_clear_before_any_recorded_process_registers_nothing(guard: Guard) -> None:
-    """Review F-004: with no process recorded for the session, a /clear in its job is taken for a nested one."""
+    """With no process recorded for the session, a /clear in its job is taken for a nested one."""
     guard.monkeypatch.setenv("CLAUDE_JOB_DIR", JOB)
     guard.monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", CLEARED)
     guard.set_state("connected")
@@ -439,7 +439,7 @@ def test_a_clear_before_any_recorded_process_registers_nothing(guard: Guard) -> 
 
 
 # --------------------------------------------------------------------------- #
-# QS-521 AC-7 — the guard and the project's prefix
+# The guard and the project's prefix
 # --------------------------------------------------------------------------- #
 
 

@@ -144,23 +144,23 @@ def test_a_missing_target_is_reported(tmp_path: Path) -> None:
 
 
 def test_a_footnote_definition_is_not_a_link() -> None:
-    """Review F-001: ``[^1]: text`` is a footnote, not a reference definition."""
+    """``[^1]: text`` is a footnote, not a reference definition."""
     assert _targets("Text[^1].\n\n[^1]: See the note.\n[ref]: r.md\n") == [(4, "r.md")]
 
 
 def test_a_code_span_stops_at_a_blank_line() -> None:
-    """Review F-002: a lone backtick does not hide the links of the next paragraphs."""
+    """A lone backtick does not hide the links of the next paragraphs."""
     text = "a lone ` here\n\n[x](gone.md)\n\nthen `code [y](in.md)`\n"
     assert _targets(text) == [(3, "gone.md")]
 
 
 def test_a_line_with_an_info_string_does_not_close_a_fence() -> None:
-    """Review F-003: in CommonMark a closing fence carries no info string."""
+    """In CommonMark a closing fence carries no info string."""
     assert _targets("```\n```python\n[a](missing.md)\n```\n[b](b.md)\n") == [(5, "b.md")]
 
 
 def test_a_fence_in_a_list_item_is_skipped() -> None:
-    """Review F-004: the repo's fence tracker (``issue_links.fenced_lines``) reads list-item fences."""
+    """The repo's fence tracker (``issue_links.fenced_lines``) reads list-item fences."""
     assert _targets("- item:\n  ```\n  [a](missing.md)\n  ```\n- [b](b.md)\n") == [(5, "b.md")]
 
 
@@ -169,12 +169,12 @@ def test_a_fence_in_a_list_item_is_skipped() -> None:
     [("[a](x.md 'T')", "x.md"), ('[a](x.md "T")', "x.md"), ("[a](x.md (T))", "x.md"), ("[a](<x y.md> 'T')", "x y.md")],
 )
 def test_a_link_with_a_title_is_found(link: str, local: str) -> None:
-    """Review F-009: every CommonMark title form."""
+    """Every CommonMark title form."""
     assert [_local_path(target) for _, target in _targets(link + "\n")] == [local]
 
 
 def test_an_encoded_or_root_relative_target_resolves(tmp_path: Path) -> None:
-    """Review F-009: ``%20`` is decoded; ``/x`` is read from the repo root."""
+    """``%20`` is decoded; ``/x`` is read from the repo root."""
     (tmp_path / "my page.md").write_text("x", encoding="utf-8")
     (tmp_path / "CLAUDE.md").write_text("x", encoding="utf-8")
     sub = tmp_path / "docs"
@@ -195,7 +195,7 @@ def test_an_encoded_or_root_relative_target_resolves(tmp_path: Path) -> None:
     ids=["balanced-parens", "query", "escaped", "html-comment"],
 )
 def test_parens_queries_escapes_and_comments(text: str, expected: list[str]) -> None:
-    """Review F-014: a valid link is not reported broken, and text that is no link is not read as one."""
+    """A valid link is not reported broken, and text that is no link is not read as one."""
     assert [_local_path(target) for _, target in _targets(text)] == expected
 
 
@@ -209,5 +209,5 @@ def test_parens_queries_escapes_and_comments(text: str, expected: list[str]) -> 
     ids=["prose-label", "next-line-target", "title"],
 )
 def test_a_reference_definition_is_read_as_commonmark_does(text: str, expected: list[tuple[int, str]]) -> None:
-    """Review F-015: a label followed by prose is a paragraph; a target may sit on the next line."""
+    """A label followed by prose is a paragraph; a target may sit on the next line."""
     assert _targets(text) == expected

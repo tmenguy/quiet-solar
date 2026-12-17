@@ -13,16 +13,11 @@ Usage::
 
     python SPHarness/scripts/issue_links.py add --issue N [--parent P] [--blocked-by M[,M…]]
     python SPHarness/scripts/issue_links.py remove --issue N --blocked-by M[,M…]
-    python SPHarness/scripts/issue_links.py strip-text-copy --issue N [--apply]
 
 ``add`` posts the missing links; ``remove`` deletes "blocked by" links —
 the cleanup of a split the user regrets. Both print ``{"issue",
 "links"}``. :func:`read_open_issues` reads every open issue with its
 links in one paginated query, for ``what_next.py``.
-
-``strip-text-copy`` cleans an issue filed when the pipeline also copied
-the links into the issue's body, between two ``qs-links`` marker lines:
-it prints the blocks it would remove, and removes them with ``--apply``.
 
 Exit codes: 0 = done; 1 = a link failed; 2 = bad arguments, or GitHub
 could not be read or written (an ``{"error", "detail"}`` object).
@@ -562,56 +557,6 @@ def remove_links(issue: int, blocked_by: Sequence[int]) -> list[dict[str, Any]]:
 
 
 # ---------------------------------------------------------------------------
-# The former text copy
-# ---------------------------------------------------------------------------
-
-START = "<!-- qs-links:start -->"
-END = "<!-- qs-links:end -->"
-
-
-def _is_marker(line: str, marker: str) -> bool:
-    """A whole marker line, indented by 3 spaces at most (4 make it indented code)."""
-    text = line.rstrip("\r\n")
-    stripped = text.lstrip(" ")
-    return len(text) - len(stripped) <= 3 and stripped.rstrip() == marker
-
-
-def strip_text_copy(body: str) -> tuple[str, list[str]]:
-    """``body`` without the ``qs-links`` blocks older runs wrote, and the blocks removed.
-
-    A block runs from a start marker line to the next end marker line; a
-    marker inside a code fence is not one, and a start marker without an
-    end after it is left alone. The text outside the blocks is kept as
-    read, except the blank lines a removed block leaves behind.
-    """
-    # Split on ``\n`` only: `str.splitlines` also ends a line at U+2028 and
-    # the like, which the join would then drop.
-    pieces = body.split("\n")
-    lines = [piece + "\n" for piece in pieces[:-1]] + ([pieces[-1]] if pieces[-1] else [])
-    flags = fenced_lines(lines)
-    kept: list[str] = []
-    removed: list[str] = []
-    start: int | None = None
-    trailing = False
-    for index, line in enumerate(lines):
-        if start is None and not flags[index] and _is_marker(line, START):
-            start = index
-        elif start is not None and not flags[index] and _is_marker(line, END):
-            removed.append("".join(lines[start : index + 1]).rstrip("\r\n"))
-            start, trailing = None, True
-        elif start is None:
-            if trailing and not line.strip() and not (kept and kept[-1].strip()):
-                continue
-            trailing = False
-            kept.append(line)
-    if start is not None:
-        kept += lines[start:]
-        trailing = False
-    text = "".join(kept)
-    return (text.rstrip() if trailing else text), removed
-
-
-# ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
 
@@ -645,48 +590,17 @@ def _cmd_links(args: argparse.Namespace) -> int:
     return 1 if any(link["status"] == "failed" for link in links) else 0
 
 
-def _cmd_strip(args: argparse.Namespace) -> int:
-    try:
-        body = _rest_body(args.issue)
-    except _RUN_ERRORS:
-        body = None
-    if body is None:
-        output_json({"error": f"issue #{args.issue} could not be read", "detail": "gh api failed"})
-        return 2
-    new_body, removed = strip_text_copy(body)
-    applied = False
-    if args.apply and removed:
-        try:
-            result = run_gh(["api", "-X", "PATCH", f"{ISSUES}{args.issue}", "-f", f"body={new_body}"], check=False)
-            detail = result.stderr.strip() if result.returncode != 0 else ""
-        except _RUN_ERRORS as exc:
-            detail = str(exc) or repr(exc)
-        if detail:
-            output_json({"error": f"the body of issue #{args.issue} could not be written", "detail": detail})
-            return 2
-        applied = True
-    output_json({"issue": args.issue, "removed": removed, "applied": applied})
-    return 0
-
-
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Read and write an issue's native GitHub links.")
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("add", "remove", "strip-text-copy"):
+    for name in ("add", "remove"):
         cmd = sub.add_parser(name)
         cmd.add_argument("--issue", type=positive, required=True)
         if name == "add":
             cmd.add_argument("--parent", type=positive, default=None)
-        if name == "strip-text-copy":
-            cmd.add_argument("--apply", action="store_true", help="edit the body; without it, only print")
-        else:
-            # `extend`: a repeated flag adds its values.
-            cmd.add_argument(
-                "--blocked-by", type=positive_list, action="extend", default=None, required=name == "remove"
-            )
+        # `extend`: a repeated flag adds its values.
+        cmd.add_argument("--blocked-by", type=positive_list, action="extend", default=None, required=name == "remove")
     args = parser.parse_args(argv)
-    if args.command == "strip-text-copy":
-        return _cmd_strip(args)
     if args.command == "add" and args.parent is None and not args.blocked_by:
         parser.error("add needs --parent or --blocked-by")
     if getattr(args, "parent", None) == args.issue or args.issue in (args.blocked_by or []):

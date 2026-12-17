@@ -1,4 +1,4 @@
-"""``harness_select``: the harness tests a change set calls for, on sample trees (QS-590 AC-2).
+"""``harness_select``: the harness tests a change set calls for, on sample trees.
 
 Moved from the project's gate, testmon's part replaced by a static import
 closure. Each tree is written under ``tmp_path``; the last tests read a copy
@@ -60,10 +60,10 @@ def closure_tree(tmp_path: Path) -> Path:
         "SPHarness/tests/sub/conftest.py": "SCRIPT = 'names.py'\n",
         "SPHarness/tests/sub/test_under_conftest.py": "X = 1\n",
         "SPHarness/tests/test_gone.py": "S = 'gone.py'\n",
-        # Review F-002: a child process that imports the module by name.
+        # A child process that imports the module by name.
         "SPHarness/tests/test_child_import.py": "CODE = 'import sys; from launchers import sessions; print(1)'\n",
         "SPHarness/tests/test_child_top.py": "CODE = 'import sys; import task_names'\n",
-        # QS-590: an import in the module's own code, in place of testmon.
+        # An import in the module's own code, in place of testmon.
         "SPHarness/tests/test_in_process.py": "def test_x():\n    import lonely\n",
         "SPHarness/tests/_imports_claude.py": "from launchers import claude\n",
         "SPHarness/tests/test_via_import_helper.py": "from SPHarness.tests import _imports_claude\n",
@@ -112,14 +112,14 @@ class TestClosure:
         ]
 
     def test_a_child_process_that_imports_the_module_by_name(self, hs: Any, closure_tree: Path) -> None:
-        """Review F-002: ``import <module>`` / ``from <package> import <module>`` in a string run as a child."""
+        """``import <module>`` / ``from <package> import <module>`` in a string run as a child."""
         assert "test_child_import.py" in self._sel(hs, closure_tree, "SPHarness/scripts/launchers/sessions.py")
         assert "test_child_top.py" in self._sel(hs, closure_tree, "SPHarness/scripts/task_names.py")
         assert "test_child_top.py" not in self._sel(hs, closure_tree, "SPHarness/scripts/names.py")
         assert "test_child_import.py" not in self._sel(hs, closure_tree, "SPHarness/scripts/other/sessions.py")
 
     def test_a_package_init_reaches_the_scripts_that_import_its_submodules(self, hs: Any, closure_tree: Path) -> None:
-        """Review F-021: ``import a.b`` and ``from a.b import x`` run ``a/__init__.py`` too."""
+        """``import a.b`` and ``from a.b import x`` run ``a/__init__.py`` too."""
         _put(closure_tree, "SPHarness/scripts/deep.py", "from launchers.sessions import Z\n")
         _put(closure_tree, "SPHarness/scripts/dotted.py", "import launchers.sessions\n")
         _put(closure_tree, "SPHarness/tests/test_deep.py", "S = 'deep.py'\n")
@@ -149,7 +149,7 @@ class TestClosure:
         )
 
     def test_a_test_module_that_imports_the_script_in_its_own_code(self, hs: Any, closure_tree: Path) -> None:
-        """QS-590 D2: an ``import`` anywhere in the module, run in-process, replaces testmon's selection."""
+        """An ``import`` anywhere in the module, run in-process, replaces testmon's selection."""
         assert self._sel(hs, closure_tree, "SPHarness/scripts/lonely.py") == ["test_in_process.py"]
 
     def test_a_helper_that_imports_a_reached_script_passes_it_on(self, hs: Any, closure_tree: Path) -> None:
@@ -206,7 +206,7 @@ def _tree(root: Path, modules: int) -> Path:
         ["SPHarness/scripts/agent_templates/sph-implement-task.md.j2"],
         ["scripts/build.sh"],
         ["SPHarness/scripts/utils.py", "SPHarness/docs/overview.md"],
-        # Review F-029: the non-Python factory files the old extra-tests table pinned.
+        # The non-Python factory files the old extra-tests table pinned.
         [".claude/commands/implement-task.md"],
         [".claude/settings.json"],
         [".sph/settings.json"],
@@ -234,7 +234,7 @@ def _code_doc_tree(hs: Any, root: Path) -> Path:
 
 
 def test_a_changed_code_doc_selects_the_modules_that_read_the_code_docs(hs: Any, tmp_path: Path) -> None:
-    """QS-612 AC-3: a product task's change set, its doc and its story included."""
+    """A product task's change set, its doc and its story included."""
     paths = [
         CODE_DOC,
         f"{SAMPLE_PRODUCT}/module.py",
@@ -273,7 +273,7 @@ def test_an_unknown_change_set_selects_all(hs: Any, tmp_path: Path) -> None:
 
 
 def test_the_package_init_selects_all(hs: Any, tmp_path: Path) -> None:
-    """D10: every harness run imports the ``SPHarness`` package."""
+    """Every harness run imports the ``SPHarness`` package."""
     selection = hs.select(["SPHarness/__init__.py"], _tree(tmp_path, 8))
     assert selection.kind == hs.ALL
     assert "SPHarness/__init__.py" in selection.reason
@@ -314,7 +314,7 @@ def test_a_changed_python_file_of_the_harness_selects_the_check_of_the_traces(hs
 
 
 def test_a_changed_test_module_selects_itself_and_the_guards_that_read_the_modules(hs: Any, tmp_path: Path) -> None:
-    """QS-574 AC-9: the project-check guard reads the modules as text; QS-590: the module."""
+    """The module itself, and the project-check guard, which reads the modules as text."""
     root = _tree(tmp_path, 12)
     _put(root, "SPHarness/tests/test_project_check_guard.py", "X = 1\n")
     assert hs.select(["SPHarness/tests/test_m0.py"], root).modules == [
@@ -343,7 +343,7 @@ def test_a_changed_helper_selects_its_importers_through_the_helpers(hs: Any, tmp
 
 
 def test_a_changed_test_module_selects_the_test_modules_that_import_it(hs: Any, tmp_path: Path) -> None:
-    """Review F-001: a test module imported by another passes the selection on, as a helper does."""
+    """A test module imported by another passes the selection on, as a helper does."""
     root = _tree(tmp_path, 12)
     _put(root, "SPHarness/tests/test_base.py", "X = 1\n")
     _put(root, "SPHarness/tests/test_user.py", "from SPHarness.tests.test_base import X\n")
@@ -357,7 +357,7 @@ def test_a_changed_test_module_selects_the_test_modules_that_import_it(hs: Any, 
 
 
 def test_a_script_reaches_the_test_modules_that_import_its_test_module(hs: Any, tmp_path: Path) -> None:
-    """Review F-001: a marked module may reach a script only through its unmarked twin."""
+    """A marked module may reach a script only through its unmarked twin."""
     root = _tree(tmp_path, 12)
     _put(root, "SPHarness/scripts/lanes.py", "L = 1\n")
     _put(root, "SPHarness/tests/test_lanes.py", "import lanes\n")
@@ -368,7 +368,7 @@ def test_a_script_reaches_the_test_modules_that_import_its_test_module(hs: Any, 
 
 
 def test_a_deleted_script_still_imported_selects_its_importers(hs: Any, tmp_path: Path) -> None:
-    """Review F-009: the import of a module the change set deletes is matched by the change set's path."""
+    """The import of a module the change set deletes is matched by the change set's path."""
     root = _tree(tmp_path, 12)
     _put(root, "SPHarness/tests/test_stale.py", "def test_x():\n    import gone_script\n")
     _put(root, "SPHarness/scripts/user.py", "from launchers import gone_module\n")
@@ -414,7 +414,7 @@ def test_a_changed_package_init_under_the_tests_selects_the_modules_below_it(hs:
         [f"{SAMPLE_PRODUCT}/module.py"],
         ["README.md"],
         [f"docs/stories/{SAMPLE_PREFIX}-12.story.md"],
-        # D10: a factory Python file outside the harness adds no module.
+        # A factory Python file outside the harness adds no module.
         ["scripts/build-step.py"],
         ["scripts/gate.py", "tests/test_gate.py"],
         [],
@@ -438,7 +438,7 @@ def test_the_guard_lists_name_test_modules(hs: Any) -> None:
 
 
 def test_the_caller_guard_is_a_text_guard_of_scripts_and_tests(hs: Any) -> None:
-    """QS-580 review F-010: ``test_verify_project.py`` reads the scripts and the harness tests as text; the module of
+    """``test_verify_project.py`` reads the scripts and the harness tests as text; the module of
     the bricks reads the scripts alone."""
     guard = "SPHarness/tests/test_verify_project.py"
     assert guard in hs.SCRIPT_GUARD_TESTS
@@ -446,9 +446,17 @@ def test_the_caller_guard_is_a_text_guard_of_scripts_and_tests(hs: Any) -> None:
     assert "SPHarness/tests/test_bricks.py" in hs.SCRIPT_GUARD_TESTS
 
 
+def test_the_check_of_the_citations_is_a_text_guard_of_scripts_and_tests(hs: Any, harness_alone: Path) -> None:
+    """``test_no_past_task.py`` reads every file of the harness as text."""
+    check = "SPHarness/tests/test_no_past_task.py"
+    assert (harness_alone / check).is_file()
+    assert check in hs.SCRIPT_GUARD_TESTS
+    assert check in hs.HARNESS_GUARD_TESTS
+
+
 @pytest.mark.real_paths
 def test_the_paths_of_the_tree_decide_what_is_factory(hs: Any, tmp_path: Path) -> None:
-    """QS-620 AC-3: two trees whose settings differ, one changed file."""
+    """Two trees whose settings differ, one changed file."""
     kinds = {}
     for listed in ("factory", "product"):
         root = tmp_path / listed
@@ -459,7 +467,7 @@ def test_the_paths_of_the_tree_decide_what_is_factory(hs: Any, tmp_path: Path) -
 
 
 # --------------------------------------------------------------------------- #
-# The harness's own tree: the edges the sample trees cannot pin (QS-590 AC-2)
+# The harness's own tree: the edges the sample trees cannot pin
 # --------------------------------------------------------------------------- #
 
 
@@ -477,14 +485,14 @@ def test_check_doc_drift_selects_the_verify_runners(hs: Any, harness_alone: Path
 
 
 def test_a_module_imported_in_process_selects_its_tests(hs: Any, harness_alone: Path) -> None:
-    """D2: the tests that ``import harness_select`` in their own code, which testmon used to select."""
+    """The tests that ``import harness_select`` in their own code, which testmon used to select."""
     selected = hs._closure_tests(["SPHarness/scripts/harness_select.py"], harness_alone)
     assert "SPHarness/tests/test_harness_select.py" in selected
 
 
 def test_the_guard_lists_name_the_modules_that_scan_the_files(hs: Any, harness_alone: Path) -> None:
-    """The modules that read every script, or every test module, as text are where the lists point (review F-032:
-    the main guard ``test_only_a_main_stops`` is in test_task_names.py)."""
+    """The modules that read every script, or every test module, as text are where the lists point (the main
+    guard ``test_only_a_main_stops`` is in test_task_names.py)."""
     scripts = "".join((harness_alone / path).read_text(encoding="utf-8") for path in hs.SCRIPT_GUARD_TESTS)
     for scan in (
         "def test_no_script_writes_the_prefix",
@@ -510,7 +518,7 @@ def test_a_test_module_change_selects_it_and_the_guards(hs: Any, harness_alone: 
 
 
 def test_a_test_module_imported_by_others_selects_them(hs: Any, harness_alone: Path) -> None:
-    """Review F-001: test_render_agents_project.py reaches ``render_agents`` only through test_render_agents.py."""
+    """test_render_agents_project.py reaches ``render_agents`` only through test_render_agents.py."""
     project = "SPHarness/tests/test_render_agents_project.py"
     assert project in hs._closure_tests(["SPHarness/scripts/render_agents.py"], harness_alone)
     assert project in hs._changed_tests(["SPHarness/tests/test_render_agents.py"], harness_alone)

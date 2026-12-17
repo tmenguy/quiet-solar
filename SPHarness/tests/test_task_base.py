@@ -1,4 +1,4 @@
-"""Tests for ``SPHarness/scripts/task_base.py`` (QS-540): a task's base branch.
+"""Tests for ``SPHarness/scripts/task_base.py``: a task's base branch.
 
 The names are the sample project's (``SPHarness/tests/_sample.py``); the origin
 checks run on its real bare origin and clone; the ``gh`` calls go to a fake
@@ -280,7 +280,7 @@ def test_set_label_removes_a_second_label(labelled: FakeGh) -> None:
 
 
 def test_set_label_removes_a_label_of_another_case(labelled: FakeGh) -> None:
-    """Review F-012: ``Base:integration`` is a base label too."""
+    """``Base:integration`` is a base label too."""
     assert _tb().set_label(None, 7, "trunk", ["Base:integration"]) is None
     assert _edits(labelled) == [
         ["issue", "edit", "7", "--add-label", "base:trunk", "--remove-label", "Base:integration"]
@@ -294,7 +294,7 @@ def test_set_label_does_nothing_when_the_label_is_there(gh: FakeGh) -> None:
 
 
 def test_set_label_refuses_a_label_with_a_comma(gh: FakeGh) -> None:
-    """Review F-011: ``gh`` splits ``--remove-label`` on commas; nothing is changed."""
+    """``gh`` splits ``--remove-label`` on commas; nothing is changed."""
     error = _tb().set_label(None, 7, "trunk", ["base:a,b", "b"])
     assert error is not None and "base:a,b" in error and "comma" in error
     assert gh.calls == []
@@ -323,7 +323,7 @@ def test_edited() -> None:
 
 @pytest.mark.parametrize("name", ["Base:integration", "BASE:trunk"])
 def test_a_base_label_of_another_case_is_refused(name: str) -> None:
-    """Review F-012: read as a base label, refused with the right spelling."""
+    """Read as a base label, refused with the right spelling."""
     tb = _tb()
     with pytest.raises(tb.TaskBaseError) as exc:
         tb.from_labels([name], _names())
@@ -345,7 +345,7 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
 
 
 def test_remote_heads_answers_several_branches_at_once(repo: Any) -> None:
-    """Review F-009: one round trip for the task branch and the bases."""
+    """One round trip for the task branch and the bases."""
     assert _tb().remote_heads(repo.main, ["SMP_8", "SMP_9", "integration", "trunk", "beta-test"]) == {
         "SMP_8",
         "integration",
@@ -378,7 +378,7 @@ def test_git_that_cannot_run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) ->
 
 @pytest.mark.real_task_base
 def test_a_task_branch_of_issue_0_is_no_setting(tmp_path: Path) -> None:
-    """Review F-017: the setting and problem() share one task-branch rule; the branch of issue 0 is a task's."""
+    """The setting and problem() share one task-branch rule; the branch of issue 0 is a task's."""
     import project_settings  # type: ignore[import-not-found]
 
     write_settings(tmp_path, {"base_branch": "SMP_0"})

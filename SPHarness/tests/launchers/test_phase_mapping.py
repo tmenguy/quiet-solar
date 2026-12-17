@@ -60,7 +60,7 @@ def test_resolve_unknown_phase_raises(bogus: str) -> None:
     """Unknown phase raises ValueError naming the value and listing known phases.
 
     Note: the empty string ``""`` is intentionally excluded from this
-    parametrise list (review-fix #03 MF1). It would make
+    parametrise list. It would make
     ``bogus in msg`` vacuously true (every string contains ``""``),
     silently masking a regression in error-message formatting. The
     empty-input invariant is pinned at the CLI layer instead by
@@ -92,7 +92,7 @@ def test_resolve_strips_only_leading_slash() -> None:
 
 
 # --------------------------------------------------------------------------- #
-# UnknownPhaseError contract — review-fix #02 SF1.
+# UnknownPhaseError contract.
 #
 # The narrowing requires a dedicated exception so next_step.py can catch
 # JUST the "unknown phase" case (not every ValueError raised by build_payload
@@ -109,7 +109,7 @@ def test_unknown_phase_error_is_a_value_error() -> None:
 
 
 def test_unknown_phase_error_carries_value_and_known_attrs() -> None:
-    """The exception exposes ``.value``, ``.phase``, and ``.known`` (review-fix #04 NTH4)."""
+    """The exception exposes ``.value``, ``.phase``, and ``.known``."""
     from launchers.phases import UnknownPhaseError  # type: ignore[import-not-found]
 
     exc = UnknownPhaseError("bogus", ["a", "b"])
@@ -123,7 +123,7 @@ def test_unknown_phase_error_carries_value_and_known_attrs() -> None:
 
 
 def test_unknown_phase_error_phase_strips_leading_slash() -> None:
-    """``.phase`` carries the post-normalization lookup key (review-fix #04 NTH4)."""
+    """``.phase`` carries the post-normalization lookup key."""
     from launchers.phases import UnknownPhaseError  # type: ignore[import-not-found]
 
     exc = UnknownPhaseError("/bogus", ["a", "b"])
@@ -140,7 +140,7 @@ def test_unknown_phase_error_phase_strips_leading_slash() -> None:
 
 
 def test_unknown_phase_error_accepts_tuple_for_known() -> None:
-    """``known`` accepts any Sequence (review-fix #04 NTH3)."""
+    """``known`` accepts any Sequence."""
     from launchers.phases import UnknownPhaseError  # type: ignore[import-not-found]
 
     exc = UnknownPhaseError("bogus", ("a", "b"))
@@ -163,7 +163,7 @@ def test_resolve_raises_unknown_phase_error_specifically() -> None:
 
 
 def test_every_phase_has_a_word() -> None:
-    """QS-466 C2: every phase has the word its session titles and buttons use."""
+    """Every phase has the word its session titles and buttons use."""
     from launchers.phases import PHASE_TO_AGENT, PHASE_WORD, phase_word  # type: ignore[import-not-found]
 
     assert set(PHASE_WORD) == set(PHASE_TO_AGENT)

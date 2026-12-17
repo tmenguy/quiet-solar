@@ -43,22 +43,22 @@ def test_flags_the_commands_pass_to_the_scripts_exist() -> None:
 
 
 def test_no_command_hands_off_the_finish() -> None:
-    """QS-466 AC-11: the finish runs as a sub-agent."""
+    """The finish runs as a sub-agent."""
     assert finish_handoffs(_commands()) == []
 
 
 def test_no_command_asks_to_close_the_session() -> None:
-    """QS-614 AC-7: the question has one sensible answer; the session closes itself, or stays open."""
+    """The question has one sensible answer; the session closes itself, or stays open."""
     assert asks_to_close(_commands()) == []
 
 
 def test_the_finish_command_resets_its_shell_then_closes_the_session() -> None:
-    """QS-536 AC-1, AC-2, QS-614 AC-7."""
+    """The command closes as the implement agents do."""
     check_the_close(_commands()["commands/sph-finish-task.md"])
 
 
 def test_the_finish_command_shows_no_raw_json() -> None:
-    """QS-614 review F-002: the command keeps its one shot: each other status is printed as text, then it stops."""
+    """The command keeps its one shot: each other status is printed as text, then it stops."""
     text = collapsed(_commands()["commands/sph-finish-task.md"])
     for fragment in (
         "never print the JSON itself",

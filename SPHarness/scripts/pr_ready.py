@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Is this PR ready to merge? The readiness verdict of ``finish-task`` (QS-485).
+"""Is this PR ready to merge? The readiness verdict of ``finish-task``.
 
 Usage::
 

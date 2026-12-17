@@ -29,21 +29,20 @@ the real value when a task is bound, a readable placeholder (``<N>``,
 ``<prefix>_<N>``, ``<worktree>``, ``docs/stories/<prefix>-<N>.story.md``) otherwise.
 Every task name comes from ``task_names.py``; a template never writes the
 prefix: it uses ``[[ project_prefix ]]`` and the ``*_form`` placeholders.
-Nor does it write the base branch (QS-540): ``[[ base_branch ]]`` is the
+Nor does it write the base branch: ``[[ base_branch ]]`` is the
 task's base — its issue's ``base:`` label, else the project's setting —
 and ``[[ base_ref ]]`` its ``origin/<base>``. Nor does it write a product
-path nor a factory one (QS-581, QS-620): ``[[ product_paths ]]`` and
+path nor a factory one: ``[[ product_paths ]]`` and
 ``[[ factory_paths ]]`` are the setting ``paths`` of the worktree with the
 harness's own places, ``[[ product_staged ]]`` and ``[[ factory_staged ]]``
 those that exist, which ``git add`` can name. It
 names an optional page of the project only under a test on
-``optional_pages``, the ones that exist (QS-617).
+``optional_pages``, the ones that exist.
 The variables are listed in ``SPHarness/docs/agent-templates.md``.
 
 The CLI exits 0 on success, 1 on a render error (``error: …`` on
-stderr), and 2 when the project settings cannot give the prefix, the base or the paths (QS-521, QS-540, QS-620:
-the JSON stop ``bad project settings``, or ``directory not found`` for a
-``--work-dir`` that does not exist, its line on stderr).
+stderr), and 2 when the project settings cannot give the prefix, the base or the paths (the JSON stop ``bad
+project settings``, or ``directory not found`` for a ``--work-dir`` that does not exist, its line on stderr).
 
 """
 
@@ -67,7 +66,7 @@ from launchers.phases import PHASE_TO_AGENT, PHASE_WORD  # type: ignore[import-n
 
 from utils import atomic_write, run_git  # type: ignore[import-not-found]
 
-# QS-589 D5: run as a script on an interpreter without jinja2, re-run on the tree's harness interpreter, before the
+# Run as a script on an interpreter without jinja2, re-run on the tree's harness interpreter, before the
 # import. Imported as a module, the caller handles the ImportError.
 if __name__ == "__main__":
     harness_env.require("jinja2")
@@ -283,7 +282,7 @@ def build_render_context(
         "task_branch": names.branch(named),
         "task_worktree": worktree if bound_task else "<worktree>",
         "task_story": names.story_path(named),
-        # QS-519: every other task name a template writes, and the prefix.
+        # Every other task name a template writes, and the prefix.
         "project_prefix": names.prefix,
         "task_ref": names.ref(named),
         "task_ledger": names.ledger_path(named),
@@ -291,19 +290,19 @@ def build_render_context(
         "branch_form": names.branch("<N>"),
         "ref_form": names.ref("<N>"),
         "parent_story_form": names.story_path("<parent>"),
-        # QS-540: the task's base branch, and its remote-tracking ref.
+        # The task's base branch, and its remote-tracking ref.
         "base_branch": base,
         "base_ref": f"origin/{base}",
-        # QS-581, QS-620: the paths of each target, as written, and those that exist in the worktree.
+        # The paths of each target, as written, and those that exist in the worktree.
         "product_paths": product,
         "product_staged": staged(product),
         "factory_paths": factory,
         "factory_staged": staged(factory),
-        # QS-617: the optional pages of the project that exist in the worktree.
+        # The optional pages of the project that exist in the worktree.
         "optional_pages": [page for page in targets.OPTIONAL_PAGES if (Path(work_dir) / page).is_file()],
         "model": model,
         "facts_state": facts_state,
-        # QS-466: the word of a phase in session titles and setup's question.
+        # The word of a phase in session titles and setup's question.
         # A template indexes it with a phase name written in the template.
         "phase_words": dict(PHASE_WORD),
     }
@@ -481,7 +480,7 @@ def main(argv: list[str] | None = None) -> int:
         help="Worktree to render into (default: current working directory).",
     )
     args = parser.parse_args(argv)
-    # Without --work-dir, the current directory; one that is gone stops here (QS-521 D14), before os.getcwd().
+    # Without --work-dir, the current directory; one that is gone stops here, before os.getcwd().
     names = task_names.require_names(args.work_dir or None)
     work_dir = args.work_dir or os.getcwd()
     setting = task_base.require_setting(project_settings.main_checkout_of(work_dir), names)

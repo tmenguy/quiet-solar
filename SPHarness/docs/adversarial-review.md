@@ -596,7 +596,7 @@ user had left the finding for a follow-up, "skip" otherwise.
 ### The ledger
 
 `docs/stories/<prefix>-<N>.review_ledger.json`, written only by
-`SPHarness/scripts/review_ledger.py`. Findings get stable IDs (`F-001`…) and a
+`SPHarness/scripts/review_ledger.py`. Findings get stable IDs (`F-<NNN>`) and a
 state history: `open` → `accepted` / `rejected` (by `user`,
 `default-skip` or `verifier`); `accepted` → `resolved` (check) or back
 to `open` (still present / reopened); `accepted` / `resolved` by default

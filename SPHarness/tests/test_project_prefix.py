@@ -1,11 +1,11 @@
-"""QS-521: every script stops on project settings that cannot give the prefix, before its first side effect.
+"""Every script stops on project settings that cannot give the prefix, before its first side effect.
 
 Each script runs as a subprocess in a throwaway repository: a main checkout
 ``repo`` and its task worktree ``repo-worktrees/ZZ_7``, with a fake ``gh``
 first on ``PATH`` that logs its calls. The settings that cannot give the
 prefix are in the main checkout: a tracked file that is not JSON, or the key
-in the local file (AC-6). A directory that does not exist stops the scripts
-that are given one (D14). The helps work with a broken file (AC-10).
+in the local file. A directory that does not exist stops the scripts
+that are given one. The helps work with a broken file.
 """
 
 from __future__ import annotations
@@ -77,7 +77,7 @@ class Repo:
 
 
 def _source() -> str:
-    """A source the drift checker tracks: a product path of the sample (QS-580 D8)."""
+    """A source the drift checker tracks: a product path of the sample."""
     return f"{SAMPLE_PRODUCT}/foo.py"
 
 
@@ -150,7 +150,7 @@ SCRIPT_NAMES = [
 @pytest.mark.parametrize(("name", "content"), BAD)
 @pytest.mark.parametrize("script", SCRIPT_NAMES)
 def test_every_script_stops_before_its_first_side_effect(repo: Repo, script: str, name: str, content: object) -> None:
-    """AC-6, AC-8: exit 2, the stop naming the file, no ``gh`` call, nothing changed in the repository."""
+    """Exit 2, the stop naming the file, no ``gh`` call, nothing changed in the repository."""
     path = write_settings(repo.main, content, name)
     before = repo.state()
     args, cwd = next((args, cwd) for each, args, cwd in _scripts(repo) if each == script)
@@ -192,7 +192,7 @@ def test_every_script_of_the_contract_is_run() -> None:
 def test_a_directory_that_does_not_exist_stops_the_script(
     repo: Repo, tmp_path: Path, script: str, args: list[str]
 ) -> None:
-    """D14: ``directory not found``, whose detail names the directory."""
+    """``directory not found``, whose detail names the directory."""
     gone = str(tmp_path / "gone")
     result = repo.run(script, *(arg.replace("{gone}", gone) for arg in args))
     assert result.returncode == 2, (result.stdout, result.stderr)
@@ -211,7 +211,7 @@ def test_an_empty_next_cmd_keeps_its_exit_1(repo: Repo) -> None:
 
 @pytest.mark.parametrize("script", ["check_doc_drift.py", "setup_task.py"])
 def test_the_help_works_with_a_broken_settings_file(repo: Repo, script: str) -> None:
-    """AC-10."""
+    """``--help`` reads no setting."""
     write_settings(repo.main, "not json")
     result = repo.run(script, "--help")
     assert result.returncode == 0, result.stderr
@@ -230,7 +230,7 @@ def _gone_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 def test_a_gone_current_directory_stops_the_script(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], script: str
 ) -> None:
-    """Review F-005 (D14): the stop, not a traceback, when the script's directory is the current one and it is gone."""
+    """The stop, not a traceback, when the script's directory is the current one and it is gone."""
     import importlib
 
     module = importlib.import_module(script)
@@ -259,7 +259,7 @@ def test_a_gone_current_directory_stops_the_finish(
 
 
 # --------------------------------------------------------------------------- #
-# QS-540 AC-6 — a base the settings cannot give stops the scripts that read it
+# A base the settings cannot give stops the scripts that read it
 # --------------------------------------------------------------------------- #
 
 BAD_BASE = [
@@ -275,7 +275,7 @@ BASE_READERS = ["create_pr.py", "review_ledger.py", "render_agents.py", "finish_
 def test_every_base_reader_stops_before_its_first_side_effect(
     repo: Repo, script: str, name: str, content: object
 ) -> None:
-    """QS-540 AC-6: exit 2 ``bad project settings`` naming the file, no ``gh`` call, nothing changed."""
+    """Exit 2 ``bad project settings`` naming the file, no ``gh`` call, nothing changed."""
     if name == "settings.local.json":
         write_settings(repo.main, {"project_prefix": "ZZ"})
     path = write_settings(repo.main, content, name)
@@ -302,7 +302,7 @@ def test_every_base_reader_of_the_contract_is_run() -> None:
 
 
 def test_the_render_of_next_step_warns_on_a_bad_base(repo: Repo) -> None:
-    """QS-540 AC-6: the render called by ``next_step.py`` fails, with its existing warning."""
+    """The render called by ``next_step.py`` fails, with its existing warning."""
     path = write_settings(repo.main, {"project_prefix": "ZZ", "base_branch": "a..b"})
     result = repo.run(
         "next_step.py", "--next-cmd", "/create-plan", "--work-dir", str(repo.work), "--issue", "7", "--title", "T"

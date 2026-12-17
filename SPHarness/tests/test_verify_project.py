@@ -1,4 +1,4 @@
-"""The harness calls the project's bricks: no module of the harness imports one of the project (QS-616 AC-8)."""
+"""The harness calls the project's bricks: no module of the harness imports one of the project."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ def _project_modules(root: Path) -> set[str]:
 
 
 def test_no_harness_module_or_test_imports_the_project() -> None:
-    """AC-8: the two sides meet at the bricks only."""
+    """The two sides meet at the bricks only."""
     modules = _project_modules(PROJECT_ROOT)
     found = {
         f"{path.relative_to(PROJECT_ROOT)}: {name}"

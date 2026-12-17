@@ -44,9 +44,9 @@ def run(
     inherits the caller's TTY — which every existing caller relies on, and
     which ``stdin=None`` preserves exactly. Callers that launch children
     *concurrently* pass ``subprocess.DEVNULL`` so two of them cannot race
-    for the same terminal on an auth prompt (review fix QS-291 #01 S2).
+    for the same terminal on an auth prompt.
 
-    ``env`` (QS-340) is merged **over** ``os.environ`` — the given keys
+    ``env`` is merged **over** ``os.environ`` — the given keys
     are added or overridden, everything else is inherited. ``None`` (the
     default) inherits the environment unchanged.
     """
@@ -106,8 +106,8 @@ def get_current_branch() -> str:
 def get_issue_from_branch(branch: str | None = None) -> int | None:
     """Parse the issue number out of ``<prefix>_<N>`` branch names.
 
-    Pure digits only (#398): ``int()`` accepts underscore digit-grouping and
-    surrounding spaces, so ``<prefix>_369_1`` would parse as issue 3691 — the same
+    Pure digits only: ``int()`` accepts underscore digit-grouping and
+    surrounding spaces, so ``<prefix>_17_1`` would parse as issue 171 — the same
     fix ``change_set.task_issue`` carries.
     """
     branch = branch or get_current_branch()
@@ -144,7 +144,7 @@ def is_worktree(work_dir: str | Path) -> bool:
     whichever repo the *ambient* cwd sits in, so even this repo's own main
     checkout answers ``True`` when called from elsewhere. Callers needing
     "is a worktree of this repo" must add their own check — see
-    ``launchers/claude.py::_is_linked_worktree`` (review-fix QS-311 #01 S4).
+    ``launchers/claude.py::_is_linked_worktree``.
     """
     try:
         return Path(work_dir).resolve() != get_main_worktree().resolve()
@@ -263,7 +263,7 @@ def find_story_file(issue: int) -> Path | None:
 def get_changed_files(base: str) -> list[str]:
     """Return the files changed in this branch since it left ``origin/<base>``; ``[]`` when git fails.
 
-    ``origin/<base>``, not the local ``<base>`` (QS-540 D9): a base such as
+    ``origin/<base>``, not the local ``<base>``: a base such as
     ``integration`` usually has no local branch.
     """
     result = run_git(["diff", "--name-only", f"origin/{base}...HEAD"], check=False)

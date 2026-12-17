@@ -1,14 +1,14 @@
 """The matcher of ``.claude/settings.json``'s allow rules, on strings.
 
 The tests that read the project's ``.claude/settings.json`` are in
-``test_claude_settings_project.py`` (QS-547 D6).
+``test_claude_settings_project.py``.
 """
 
 from __future__ import annotations
 
 import fnmatch
 
-# The check of the project's traces (<prefix>-545 D15): the one script whose rules name each form it may run in.
+# The check of the project's traces: the one script whose rules name each form it may run in.
 TRACES = "SPHarness/scripts/project_traces.py"
 
 

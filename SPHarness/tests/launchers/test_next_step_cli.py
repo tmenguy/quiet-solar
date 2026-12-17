@@ -1,13 +1,13 @@
 """Tests for ``SPHarness/scripts/next_step.py`` invoked as a subprocess.
 
-``next_step.py`` is stdlib-only and must work from any CWD (AC-9). The
+``next_step.py`` is stdlib-only and must work from any CWD. The
 phase-name → agent-name resolution is a static dict — no filesystem
 scan, no ``Path.cwd()`` — so running from ``/tmp`` resolves the same as
 running from a worktree.
 
 The runs start outside any repository; their ``--work-dir`` is a worktree of
 the sample project on a branch that is not a task branch (no issue lookup), so
-the names the script builds are the sample's (QS-557 D6).
+the names the script builds are the sample's.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ NEXT_STEP_PY = HARNESS_SCRIPTS / "next_step.py"
 
 
 def _work_dir(tmp_path: Path) -> str:
-    """An existing work dir, outside any repository: a directory that does not exist stops the script (QS-521 D14).
+    """An existing work dir, outside any repository: a directory that does not exist stops the script.
 
     For the runs that stop before the script reads a project."""
     work = tmp_path / "work"
@@ -73,7 +73,7 @@ def test_valid_phase_emits_payload_and_exits_zero(tmp_path: Path, work_dir: str)
             "--title",
             "Fix bug",
         ],
-        cwd=str(tmp_path),  # outside the repo — AC-9
+        cwd=str(tmp_path),  # outside the repo
     )
     assert result.returncode == 0, result.stderr
     payload = json.loads(result.stdout)
@@ -106,7 +106,7 @@ def _fake_claude(tmp_path: Path, bg_exit: int) -> tuple[dict[str, str], Path]:
 
 
 def test_a_failed_launch_exits_zero(tmp_path: Path, work_dir: str) -> None:
-    """QS-466 AC-5: ``--launch`` whose ``claude --bg`` fails is exit 0, a ``launch_error`` and the manual command."""
+    """``--launch`` whose ``claude --bg`` fails is exit 0, a ``launch_error`` and the manual command."""
     env, log = _fake_claude(tmp_path, bg_exit=1)
     result = subprocess.run(
         [
@@ -283,7 +283,7 @@ def test_empty_or_whitespace_next_cmd_rejected(bad_next_cmd: str, tmp_path: Path
 
 
 # ---------------------------------------------------------------------------
-# QS-357: the render hook warns and continues (never breaks a handoff)
+# The render hook warns and continues (never breaks a handoff)
 # ---------------------------------------------------------------------------
 
 
@@ -368,7 +368,7 @@ def _handoff_argv(work_dir: str) -> list[str]:
 def test_render_warns_on_unbound_facts(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    """QS-357 review-fix #01 S1: warn when the handoff render is task-agnostic
+    """Warn when the handoff render is task-agnostic
     (branch does not resolve to a <prefix>_<N> issue) despite a known --issue."""
     import next_step
     import render_agents
@@ -389,7 +389,7 @@ def test_render_warns_on_unbound_facts(
 def test_handoff_survives_load_time_template_error(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    """QS-357 review-fix #02 S3 (real path, folds N8): a load-time template
+    """A load-time template
     error at handoff is funneled through RenderError → stderr warning +
     payload still emitted with exit 0 (handoff-survives-render-failure)."""
     import next_step
@@ -413,7 +413,7 @@ def test_handoff_survives_load_time_template_error(
 def test_handoff_survives_non_utf8_template(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    """QS-357 review-fix #03 M1 (handoff side): a non-UTF-8 template at
+    """A non-UTF-8 template at
     handoff funnels through RenderError → stderr warning + payload, exit 0."""
     import next_step
     import render_agents
@@ -434,7 +434,7 @@ def test_handoff_survives_non_utf8_template(
 
 
 # --------------------------------------------------------------------------- #
-# QS-358 — the handoff forwards the render context's lane to the launcher
+# The handoff forwards the render context's lane to the launcher
 # --------------------------------------------------------------------------- #
 
 
@@ -486,7 +486,7 @@ def test_handoff_passes_no_lane_after_render_error(monkeypatch: pytest.MonkeyPat
 def test_launch_flag_is_passed_to_the_launcher(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, flag: list[str], expected: bool
 ) -> None:
-    """QS-466 C5: ``--launch`` reaches ``build_payload``; without it nothing is started."""
+    """``--launch`` reaches ``build_payload``; without it nothing is started."""
     import next_step
     import render_agents
 

@@ -10,12 +10,12 @@ The body is the ``## Summary`` (the ``--summary`` text), the
 ``Fixes #<issue>`` line and a ``Story: <story path>`` line when the issue
 is known (``--issue``, else the branch), the ``## Lane note`` when there
 is one, and the generated-by footer — nothing else: the PR body shows no
-evidence (QS-572).
+evidence.
 
 ONE ``gh issue view N --json labels`` call (issued before the PR lookup
 and the push) feeds two things:
 
-- **The PR's base** (QS-540): the task's base branch, its issue's
+- **The PR's base**: the task's base branch, its issue's
   ``base:<branch>`` label, else the project's setting ``base_branch``;
   ``gh pr create --base <base>``. Without an issue (no ``--issue`` and a
   branch that is not a task's), the setting. When the labels cannot be
@@ -34,7 +34,7 @@ lane labels.
 Exit codes: 0 = done; 2 = bad arguments, the push or the PR creation
 failed, the task's base is unknown (``the task's base is unknown``,
 before the push), or the project settings cannot give the prefix, the
-base or the worktree's paths (QS-521, QS-540, QS-620: ``bad project
+base or the worktree's paths (``bad project
 settings``, before any gh call or the push) — an ``{"error", "detail"}`` object.
 """
 
@@ -67,7 +67,7 @@ def _fetch_issue(issue: int) -> tuple[list[str] | None, str]:
     """The issue's label names and ``""``, or ``None`` and why they cannot be read.
 
     ``None`` leaves the task's base unknown: the script stops before the
-    push (QS-540 D16), once a PR that already exists is reported.
+    push, once a PR that already exists is reported.
     """
     try:
         return read_issue(issue)["labels"], ""
@@ -145,7 +145,7 @@ def main() -> None:
         )
         return
 
-    # QS-540 D16: a PR opened against the wrong branch is worse than a re-run.
+    # A PR opened against the wrong branch is worse than a re-run.
     try:
         base = task_base.of_task(issue_labels, setting, names) if not unread else None
     except task_base.TaskBaseError as exc:

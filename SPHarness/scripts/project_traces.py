@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The check that no file of the pipeline holds a trace of the project (QS-545).
+"""The check that no file of the pipeline holds a trace of the project.
 
 The pipeline holds nothing that is true of one project only. A
 *trace* of the project is an occurrence, in one of the pipeline's files,
@@ -12,9 +12,7 @@ What a trace is:
   on either side; a space inside a term matches any run of ASCII
   whitespace, line breaks included, and the match counts on the line
   where it starts;
-- the prefix, case-sensitive, that no ASCII letter or digit touches, once
-  the past-task references ``<prefix>-<digits>`` (counted apart, not
-  traces) are taken out of the line (``TaskNames.past_task_reference``).
+- the prefix, case-sensitive, that no ASCII letter or digit touches.
 
 The pipeline's files are the five parts of :data:`PARTS`, found on disk
 under the checked tree, untracked files included; below a part's
@@ -82,10 +80,9 @@ PARTS = (
 
 class FileTraces(NamedTuple):
     """The traces of one file: ``(line, rank)`` in line order, then rank order — the rank of a term in
-    ``project_terms``, the number of terms for the prefix —; its past-task references and its lines."""
+    ``project_terms``, the number of terms for the prefix —, and its lines."""
 
     traces: list[tuple[int, int]]
-    references: int
     lines: list[str]
 
 
@@ -98,7 +95,7 @@ def pipeline_files(root: Path) -> list[tuple[str, Part]]:
 
     A part whose directory does not exist, or is no directory, has no
     file; a directory that cannot be looked at or listed raises its
-    ``OSError`` (review F-011): its files are not taken for gone. The names
+    ``OSError``: its files are not taken for gone. The names
     are not looked at: the caller does, when it reads them.
     """
     found: dict[str, Part] = {}
@@ -128,17 +125,14 @@ def term_pattern(term: str) -> re.Pattern[str]:
 def count_text(text: str, names: Any, terms: list[tuple[str, re.Pattern[str]]]) -> FileTraces:
     """The traces of ``text`` (lines split on ``\\n``) for the task names ``names`` and the compiled ``terms``."""
     lines = text.split("\n")
-    reference = names.past_task_reference()
     standalone = names.standalone_prefix()
     found: list[tuple[int, int]] = []
-    references = 0
     for number, line in enumerate(lines, 1):
-        references += len(reference.findall(line))
-        found += [(number, len(terms))] * len(standalone.findall(reference.sub(" ", line)))
+        found += [(number, len(terms))] * len(standalone.findall(line))
     starts = [match.start() for match in re.finditer("\n", text)] if terms else []
     for rank, (_, pattern) in enumerate(terms):
         found += [(bisect.bisect_left(starts, match.start()) + 1, rank) for match in pattern.finditer(text)]
-    return FileTraces(sorted(found), references, lines)
+    return FileTraces(sorted(found), lines)
 
 
 def read_text(path: Path) -> str:
@@ -178,7 +172,7 @@ def main(argv: list[str] | None = None) -> int:
 
     labels = [term for term, _ in terms] + ["prefix"]
     traced: dict[str, FileTraces] = {}
-    parts = {part.label: {"files": 0, "files_with_traces": 0, "traces": 0, "past_task_references": 0} for part in PARTS}
+    parts = {part.label: {"files": 0, "files_with_traces": 0, "traces": 0} for part in PARTS}
     totals = [0] * len(labels)
     try:
         files = pipeline_files(root)
@@ -195,7 +189,6 @@ def main(argv: list[str] | None = None) -> int:
         summary = parts[part.label]
         summary["files"] += 1
         summary["traces"] += len(result.traces)
-        summary["past_task_references"] += result.references
         if result.traces:
             summary["files_with_traces"] += 1
             traced[path] = result
@@ -209,7 +202,6 @@ def main(argv: list[str] | None = None) -> int:
                 {
                     "ok": not traced,
                     "total": sum(part["traces"] for part in parts.values()),
-                    "past_task_references": sum(part["past_task_references"] for part in parts.values()),
                     "prefix": prefix_total,
                     "terms": term_totals,
                     "parts": parts,
@@ -225,17 +217,11 @@ def main(argv: list[str] | None = None) -> int:
         for number, ranks in _ranks(result.traces).items():
             print(f"  {path}:{number}: [{_shown(ranks, labels)}] {result.lines[number - 1].strip()[:CUT]}")
     for label, part in parts.items():
-        print(
-            f"{label}: {part['files']} files, {part['traces']} traces in {part['files_with_traces']} files, "
-            f"{part['past_task_references']} past-task references"
-        )
+        print(f"{label}: {part['files']} files, {part['traces']} traces in {part['files_with_traces']} files")
     print(f"prefix: {prefix_total} traces")
     for term, total in term_totals.items():
         print(f"term {term}: {total} traces")
-    print(
-        f"total: {sum(part['traces'] for part in parts.values())} traces, "
-        f"{sum(part['past_task_references'] for part in parts.values())} past-task references"
-    )
+    print(f"total: {sum(part['traces'] for part in parts.values())} traces")
     return 1 if traced else 0
 
 

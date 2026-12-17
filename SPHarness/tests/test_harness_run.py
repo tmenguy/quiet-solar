@@ -1,7 +1,7 @@
 """The harness's run takes the harness's own settings, whatever the project's ``pytest.ini`` says.
 
 The harness's run names ``SPHarness/pytest.ini`` and
-keeps the repository's root as pytest's root directory (QS-597 D7), so its
+keeps the repository's root as pytest's root directory, so its
 node ids start with ``SPHarness/tests/`` and no option of the project's
 ``pytest.ini`` applies. Each run happens in a scratch tree that holds a copy
 of the harness's file, an invented one of a project, and a stub test of each.

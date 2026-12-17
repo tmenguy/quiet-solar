@@ -14,7 +14,7 @@ created. The output then gains ``"links"`` (see ``issue_links.py add``).
 
 Exit codes (they predate the convention of :mod:`utils`, and the prompts
 read them): 0 = done; 1 = nothing was created; 2 = bad arguments, or
-project settings that cannot give the prefix (QS-521: the JSON stop
+project settings that cannot give the prefix (the JSON stop
 ``bad project settings``, its line on stderr) — nothing run; 3 = the
 issue was created but a link failed — the JSON
 still carries ``issue_number``; retry with
@@ -101,7 +101,7 @@ def main() -> None:
         help="Comma-separated blocking issues; the flag may be repeated",
     )
     args = parser.parse_args()
-    task_names.require_names()  # QS-521: before gh issue create, which would file an issue the names cannot follow
+    task_names.require_names()  # before gh issue create, which would file an issue the names cannot follow
 
     labels = args.labels.split(",") if args.labels else []
     out = create_linked(args.title, args.body, labels, args.parent, args.blocked_by or [])
