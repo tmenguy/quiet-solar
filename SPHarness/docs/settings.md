@@ -313,15 +313,13 @@ holds one of them, or the prefix of the task names
   only terms that are found as written — it folds ASCII case only, a
   space in a term matches any run of ASCII whitespace but another
   whitespace character matches only itself, and a term of digits, or one that
-  starts with digits, would count inside past-task references. A term
-  outside this rule is refused with an error that names the term,
-  escaped as JSON writes it (`"Big\tCorp"`, `"\u00e9nergie"`), and the
-  file. Each also does not hold the prefix of the task names, in any case,
+  starts with digits, would count inside any number. A term outside this
+  rule is refused with an error that names the term, escaped as JSON
+  writes it (`"Big\tCorp"`, `"\u00e9nergie"`), and the file. Each also does not hold the prefix of the task names, in any case,
   where no ASCII letter or digit touches it (the check counts the
-  prefix already, past-task references set apart: such a term would
-  count it twice; a word that only contains its letters is fine); no
-  two are equal ignoring case. The error names the term, the prefix it
-  holds and the file.
+  prefix already: such a term would count it twice; a word that only
+  contains its letters is fine); no two are equal ignoring case. The
+  error names the term, the prefix it holds and the file.
 - **How a term matches**: in any ASCII case, where no ASCII letter or
   digit touches it on either side — `_`, `-`, `.` and `/` delimit it, so
   a term counts in a path or an identifier, not inside a longer word nor

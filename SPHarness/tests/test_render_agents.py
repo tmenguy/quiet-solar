@@ -986,8 +986,8 @@ def test_a_failed_lookup_renders_the_prefix_it_is_given(tmp_path: Path, monkeypa
 
 
 def test_leaked_prefixes_bites_through_the_renderer(tmp_path: Path) -> None:
-    """Rendered with another prefix, a past-task reference of the sample's outside a Jinja
-    comment is a leak, the same inside one is none, and the sample's prefix in a template's text is one."""
+    """The tests of the rendered agents can fail: rendered with another prefix, the sample's prefix is a leak
+    in a task's name as in a sentence, and none in a Jinja comment, which reaches no agent."""
     reference = f"{SAMPLE_PREFIX}-466"
     tdir = tmp_path / "templates"
     tdir.mkdir()

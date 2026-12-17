@@ -50,21 +50,14 @@ def guard_names(root: Path) -> Any:
 def guard_patterns(names: Any) -> tuple[re.Pattern[str], re.Pattern[str]]:
     """``(standalone, exempt)`` for ``names``. ``standalone`` is a standalone ``<prefix>``: not part of a longer
     word (``<prefix>DataHandler``). ``exempt`` is what any guarded file may still write: the harness's own session
-    variable, the name ``SESSIONS_DIR_ENV`` holds, as a whole identifier; and a past task
-    (``TaskNames.past_task_reference``). Anything else on either side of a ``<prefix>-<digits>`` makes it part of a
-    name or a path, which is not exempt: ``review_<prefix>-17``, ``branch=<prefix>-17``, ``<prefix>-17:main``,
-    ``<prefix>-17.story.md``, ``<prefix>-17.2.md``, ``<prefix>-17_notes.md``."""
-    past = names.past_task_reference()
-    exempt = re.compile(
-        rf"(?<![A-Za-z0-9_]){re.escape(SESSIONS_DIR_ENV)}(?![A-Za-z0-9_])|{past.pattern}",
-        past.flags,
-    )
+    variable, the name ``SESSIONS_DIR_ENV`` holds, as a whole identifier."""
+    exempt = re.compile(rf"(?<![A-Za-z0-9_]){re.escape(SESSIONS_DIR_ENV)}(?![A-Za-z0-9_])")
     return names.standalone_prefix(), exempt
 
 
 def leaked_prefixes(text: str, names: Any = PINNED_NAMES, *, exempt: bool) -> list[str]:
     """Every standalone occurrence in ``text`` of the prefix of ``names``, the sample's by default; with ``exempt``,
-    its exempt forms (:func:`guard_patterns`) are removed first."""
+    its exempt form (:func:`guard_patterns`) is removed first."""
     standalone, exempt_forms = guard_patterns(names)
     return standalone.findall(exempt_forms.sub("", text) if exempt else text)
 
@@ -272,25 +265,9 @@ def test_standalone_prefix_is_this_prefix_only(text: str, found: list[str]) -> N
     assert _tn().TaskNames("ZZ").standalone_prefix().findall(text) == found
 
 
-@pytest.mark.parametrize(
-    ("text", "found"),
-    [
-        ("see ZZ-17", ["ZZ-17"]),
-        ("(ZZ-17: x) `ZZ-18`; 'ZZ-19'", ["ZZ-17", "ZZ-18", "ZZ-19"]),
-        ("ends ZZ-17. Then", ["ZZ-17"]),
-        ("{# ZZ-17#}", ["ZZ-17"]),
-        ("ZZ-17.story.md review_ZZ-17 ZZ-17:main zz-17", []),
-        ("SMP-17", []),
-    ],
-)
-def test_past_task_reference_is_this_prefix_only(text: str, found: list[str]) -> None:
-    assert _tn().TaskNames("ZZ").past_task_reference().findall(text) == found
-
-
 def test_the_prefix_is_escaped_in_the_guard_patterns() -> None:
     names = _tn().TaskNames("A.B")
     assert names.standalone_prefix().findall("A.B AxB") == ["A.B"]
-    assert names.past_task_reference().findall("A.B-7 AxB-7") == ["A.B-7"]
 
 
 def test_the_guard_patterns_are_built_from_task_names() -> None:
@@ -300,8 +277,7 @@ def test_the_guard_patterns_are_built_from_task_names() -> None:
     other = _task_names_at_collection.TaskNames("AB")
     standalone, exempt = guard_patterns(other)
     assert standalone.pattern == other.standalone_prefix().pattern
-    assert exempt.pattern.endswith("|" + other.past_task_reference().pattern)
-    assert exempt.flags == other.past_task_reference().flags
+    assert exempt.pattern == guard_patterns(PINNED_NAMES)[1].pattern, "the exemption does not depend on the prefix"
     assert PINNED_NAMES.prefix == SAMPLE_PREFIX
 
 
@@ -345,8 +321,8 @@ def test_the_guard_flags_the_prefix_of_its_project(tmp_path: Path) -> None:
         ("AB-17.story.md", True),
         ("AB_SESSIONS_DIR", True),
         (f"# AB reads {SESSIONS_DIR_ENV}", True),
-        ("Cites AB-466.", False),
-        ("(AB-17)", False),
+        ("Cites AB-466.", True),
+        ("(AB-17)", True),
         ("ABDataHandler", False),
         (f"{PINNED_NAMES.prefix}_12", False),
     ],
@@ -380,7 +356,7 @@ def test_the_session_variable_is_exempt_by_its_name() -> None:
 
 def _offending_lines(text: str, names: Any) -> list[tuple[int, str]]:
     """Every line of ``text`` — code, string, docstring or comment — that holds a standalone prefix of ``names``
-    once its exemptions are removed, with its number."""
+    once its exemption is removed, with its number."""
     standalone, exempt = guard_patterns(names)
     return [(n, line) for n, line in enumerate(text.splitlines(), 1) if standalone.search(exempt.sub("", line))]
 
@@ -411,21 +387,21 @@ def script_offences(path: Path, names: Any) -> list[str]:
         ('x = "the SMP pipeline"', True),
         ('"""A docstring with SMP_<N>."""', True),
         ("# a comment with SMP_<N>\nx = 1", True),
-        ('"""Cites SMP-466."""', False),
+        ('"""Cites SMP-466."""', True),
         ('x = "docs/stories/SMP-17.story.md"', True),
         ('"""Writes SMP-17.review_ledger.json."""', True),
-        ('"""Ends with SMP-466. Then more."""', False),
+        ('"""Ends with SMP-466. Then more."""', True),
         ('"""Writes .sph/review/SMP-123/round.json."""', True),
         ('x = "docs/stories/SMP-17_notes.md"', True),
         ("# see SMP-17-plan.md\nx = 1", True),
-        ('"""(SMP-466 C2, C3; SMP-519: D4)."""', False),
+        ('"""(SMP-466 C2, C3; SMP-519: D4)."""', True),
         ('x = ".sph/review/SMP-17"', True),
         ("# git worktree add ../SMP-17\nx = 1", True),
         ('x = "docs/stories/SMP-17*"', True),
         ('"""SMP-17~ and SMP-17#x."""', True),
         ('"""Cites SMP-17\u00e9."""', True),
-        ("# see `SMP-466`; 'SMP-466'\nx = 1", False),
-        ('x = "(SMP-332: a past task)"', False),
+        ("# see `SMP-466`; 'SMP-466'\nx = 1", True),
+        ('x = "(SMP-332: history)"', True),
         ('x = "SMPDataHandler smp-sessions"', False),
         ("from task_names import names", False),
         ("x = names.prefix", True),
@@ -439,8 +415,8 @@ def script_offences(path: Path, names: Any) -> list[str]:
         ('glob("SMP-17.*")', True),
         ('x = "SMP-17._notes.md"', True),
         ('x = "SMP-17.2.md"', True),
-        ('"""(SMP-466 C2, C3)."""', False),
-        ('"""Cites SMP-466.)"""', False),
+        ('"""(SMP-466 C2, C3)."""', True),
+        ('"""Cites SMP-466.)"""', True),
         ('x = "SMP-17:trunk"', True),
     ],
 )
@@ -480,13 +456,13 @@ def test_the_script_guard_lets_render_agents_read_the_prefix(tmp_path: Path) -> 
 
 def template_offences(text: str, names: Any) -> list[str]:
     """Every line of a template, Jinja comments included, that holds a standalone prefix of ``names`` once its
-    exemptions are removed."""
+    exemption is removed."""
     return [line for _, line in _offending_lines(text, names)]
 
 
 def shell_offences(text: str, names: Any) -> list[str]:
     """Every line of a shell script, comments included, that holds a standalone prefix of ``names`` once its
-    exemptions are removed."""
+    exemption is removed."""
     return [line for _, line in _offending_lines(text, names)]
 
 
@@ -494,14 +470,14 @@ def shell_offences(text: str, names: Any) -> list[str]:
     ("text", "offends"),
     [
         ("the SMP pipeline", True),
-        ("{# SMP-466: history #}\nplain", False),
-        ("{#\n SMP-466\n#}\nplain", False),
+        ("{# SMP-466: history #}\nplain", True),
+        ("{#\n SMP-466\n#}\nplain", True),
         ("SMPDataHandler and smp-sessions", False),
         ("[[ project_prefix ]]_FINDINGS", False),
         ("SMP_FINDINGS", True),
         ("{# SMP_<N> #}\nplain", True),
         ("{#\n SMP_<N>\n#}", True),
-        ("see SMP-466", False),
+        ("see SMP-466", True),
         ("{# docs/stories/SMP-17.story.md #}", True),
         ("{# .sph/review/SMP-17/ #}", True),
         ("{# see .sph/review/SMP-17 #}", True),
@@ -515,9 +491,9 @@ def shell_offences(text: str, names: Any) -> list[str]:
         ("{# SMP-17#x #}", True),
         ("{# see SMP-466.#}", True),
         ("{#SMP-466 #}", True),
-        ("{# see SMP-466#}", False),
-        ("{# `SMP-466` and SMP-519: #}", False),
-        ("{#\nSMP-466\n#}", False),
+        ("{# see SMP-466#}", True),
+        ("{# `SMP-466` and SMP-519: #}", True),
+        ("{#\nSMP-466\n#}", True),
         ("{# SMP-17:x #}", True),
     ],
 )
@@ -542,7 +518,7 @@ def test_the_template_guard_exempts_the_session_variable(text: str, offends: boo
     [
         ("# Usage: SMP_<N>\necho ok", True),
         ("  # SMP_ in an indented comment", True),
-        ("# SMP-514: history", False),
+        ("# SMP-514: history", True),
         ("# reads SMP-17.story.md", True),
         ("# under SMP-17/", True),
         ("# under ../SMP-17", True),
@@ -554,11 +530,11 @@ def test_the_template_guard_exempts_the_session_variable(text: str, offends: boo
         ("ls SMP-17.*", True),
         ("cp a SMP-17.2.md", True),
         ("cp a SMP-17._notes.md", True),
-        ("# SMP-466. Then more", False),
-        ("# (SMP-466 C2, C3)", False),
-        ("SMP-466: history", False),
+        ("# SMP-466. Then more", True),
+        ("# (SMP-466 C2, C3)", True),
+        ("SMP-466: history", True),
         ("git push origin SMP-17:trunk", True),
-        ("# SMP-519:", False),
+        ("# SMP-519:", True),
     ],
 )
 def test_the_shell_guard_sees_what_it_must(text: str, offends: bool) -> None:

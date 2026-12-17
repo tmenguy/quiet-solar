@@ -1,11 +1,6 @@
-"""The rendered agents hold nothing of the project.
+"""The rendered agents hold no word of the project, its setting ``project_terms``.
 
-Rendered for the sample project, in every lane and unbound:
-
-- no agent cites a past task of the project, whose prefix its
-  settings give;
-- no agent holds a word of the project, its setting
-  ``project_terms``.
+They are rendered for the sample project, in every lane and unbound.
 """
 
 from __future__ import annotations
@@ -18,21 +13,8 @@ import pytest
 
 from SPHarness.tests._paths import PROJECT_ROOT
 from SPHarness.tests.test_render_agents import _EVERY_LANE_LABELS, _render_real
-from SPHarness.tests.test_task_names import guard_names, leaked_prefixes
 
 pytestmark = pytest.mark.project_check
-
-
-@pytest.mark.parametrize("labels", [None, *_EVERY_LANE_LABELS], ids=str)
-def test_no_agent_cites_a_past_task_of_the_project(tmp_path: Path, labels: list[str] | None) -> None:
-    """The source guard lets a template cite one; the rendered agents are what keeps it inside a Jinja
-    comment."""
-    out = _render_real(tmp_path, bound=labels is not None, labels=labels)
-    texts = {path.stem: path.read_text(encoding="utf-8") for path in (out / ".claude" / "agents").glob("*.md")}
-    assert texts
-    names = guard_names(PROJECT_ROOT)
-    assert leaked_prefixes(f"see {names.ref(466)}", names, exempt=False) == [names.prefix]
-    assert {stem for stem, text in texts.items() if leaked_prefixes(text, names, exempt=False)} == set()
 
 
 def _words_in(out: Path, words: list[str]) -> dict[str, list[str]]:

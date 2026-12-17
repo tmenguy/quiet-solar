@@ -63,9 +63,7 @@ above take the prefix `AB`). The rule, its guard
 (`SPHarness/tests/test_task_names_project.py`) and its exemptions are those of
 [rules.md](rules.md#sources-of-truth) "Sources of truth", which also
 says how the rendered agents are checked. What is specific to a
-template: the guard reads every line of it, Jinja comments included,
-and an exempt form stands only inside a Jinja comment — the text
-outside one reaches the rendered agents.
+template: the guard reads every line of it, Jinja comments included.
 
 Nor does a template write the project itself. No product
 path, nor a path of the project's factory: it uses the variables above. No domain knowledge of the project —

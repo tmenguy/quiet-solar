@@ -59,19 +59,24 @@ _SCRIPTS = gate_helpers.HARNESS_CODE
 # The guard that no module of the harness imports one of the project: it reads the scripts and the harness
 # tests as text.
 _CALLER_GUARD_TESTS = f"{HARNESS_TESTS}/test_verify_project.py"
+# The check that no file of the harness cites a past task: it reads every file as text.
+_CITATION_TESTS = f"{HARNESS_TESTS}/test_no_past_task.py"
 # The modules that read every script as text: the base guard, the bricks' place, the prefix guard's scans, the main
-# guard (`test_only_a_main_stops`) and the caller guard.
+# guard (`test_only_a_main_stops`), the caller guard and the check of the citations.
 SCRIPT_GUARD_TESTS = (
     f"{HARNESS_TESTS}/test_base_branch_guard.py",
     f"{HARNESS_TESTS}/test_bricks.py",
     f"{HARNESS_TESTS}/test_task_names.py",
     f"{HARNESS_TESTS}/test_task_names_project.py",
     _CALLER_GUARD_TESTS,
+    _CITATION_TESTS,
 )
-# The modules that read every harness test module as text: the project-check guard and the caller guard.
+# The modules that read every harness test module as text: the project-check guard, the caller guard and the
+# check of the citations.
 HARNESS_GUARD_TESTS = (
     f"{HARNESS_TESTS}/test_project_check_guard.py",
     _CALLER_GUARD_TESTS,
+    _CITATION_TESTS,
 )
 # The modules that read the project's code docs, measured by recording every file access under their root in
 # a run of the harness tests. `test_project_check_guard.py` fails when a marked module that names the root, or one

@@ -129,19 +129,6 @@ class TaskNames:
         """The prefix, case-sensitive, that no ASCII letter or digit touches: not inside ``<prefix>DataHandler``."""
         return re.compile(rf"(?<![A-Za-z0-9]){re.escape(self.prefix)}(?![A-Za-z0-9])")
 
-    def past_task_reference(self) -> re.Pattern[str]:
-        """A past task cited in its reference form ``<prefix>-<digits>``, delimited on both sides; no flag.
-
-        Before it: the start of the text, whitespace, ``(``, a quote or a
-        backtick. After it: the end of the text, whitespace,
-        ``, ; ) ' "``, a backtick, a ``:`` that whitespace or the end
-        follows, the Jinja-comment close ``#}``, or a ``.`` that one of
-        those (not ``#}``) follows. Anything else on either side makes it
-        part of a name or a path: ``review_<prefix>-17``,
-        ``<prefix>-17:main``, ``<prefix>-17.story.md``.
-        """
-        return re.compile(rf"""(?<![^\s('"`]){re.escape(self.prefix)}-[0-9]+(?=\.?(?:$|[\s,;)'"`]|:(?=\s|$))|#\}})""")
-
     # -- read back -----------------------------------------------------------
 
     def issue_from_branch(self, name: str) -> int | None:

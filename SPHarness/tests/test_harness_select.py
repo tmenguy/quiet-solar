@@ -446,6 +446,14 @@ def test_the_caller_guard_is_a_text_guard_of_scripts_and_tests(hs: Any) -> None:
     assert "SPHarness/tests/test_bricks.py" in hs.SCRIPT_GUARD_TESTS
 
 
+def test_the_check_of_the_citations_is_a_text_guard_of_scripts_and_tests(hs: Any, harness_alone: Path) -> None:
+    """``test_no_past_task.py`` reads every file of the harness as text."""
+    check = "SPHarness/tests/test_no_past_task.py"
+    assert (harness_alone / check).is_file()
+    assert check in hs.SCRIPT_GUARD_TESTS
+    assert check in hs.HARNESS_GUARD_TESTS
+
+
 @pytest.mark.real_paths
 def test_the_paths_of_the_tree_decide_what_is_factory(hs: Any, tmp_path: Path) -> None:
     """Two trees whose settings differ, one changed file."""

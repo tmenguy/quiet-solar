@@ -71,7 +71,7 @@ def run_json(root: Path, capsys: pytest.CaptureFixture[str], *args: str) -> tupl
 
 
 def test_a_tree_with_no_trace_passes(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    put(tree, "SPHarness/scripts/a.py", "x = 1  # ZZ-17\n")
+    put(tree, "SPHarness/scripts/a.py", "x = 1  # ZZTop-17\n")
     code, out, err = run(tree, capsys)
     assert (code, err) == (0, "")
     assert "SPHarness/scripts/a.py" not in out
@@ -139,11 +139,12 @@ def test_a_tree_with_no_prefix_stops(tmp_path: Path, capsys: pytest.CaptureFixtu
         ("acme9", {}, 0),
         ("big  corp", {"Big Corp": 1}, 0),
         ("BigCorp", {}, 0),
-        ("see ZZ-17", {}, 0),
+        ("see ZZ-17", {}, 1),
         ("ZZ-17.story.md", {}, 1),
         ("ZZ_SESSIONS_DIR", {}, 1),
         ("zz and ZZTop", {}, 0),
-        ("ZZ_7 and ZZ-17", {}, 1),
+        ("ZZ_7 and ZZ-17", {}, 2),
+        ("(ZZ-17: x) `ZZ-18`, {# ZZ-19 #}", {}, 3),
     ],
 )
 def test_what_counts(
@@ -154,14 +155,6 @@ def test_what_counts(
     assert data["terms"] == {"acme": terms.get("acme", 0), "Big Corp": terms.get("Big Corp", 0)}
     assert data["prefix"] == prefix
     assert data["total"] == sum(terms.values()) + prefix
-
-
-def test_a_past_task_reference_is_counted_apart(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    put(tree, "SPHarness/scripts/a.py", "(ZZ-17: x) see ZZ-18. and ZZ-19.story.md\n")
-    _, data = run_json(tree, capsys)
-    assert data["past_task_references"] == 2
-    assert data["prefix"] == 1
-    assert data["parts"]["SPHarness/**/*.py"]["past_task_references"] == 2
 
 
 def test_a_two_word_term_across_lines_counts_once_on_its_first_line(
@@ -251,13 +244,13 @@ def test_a_term_spelled_like_the_prefix_label_keeps_its_own_count(
     assert data["files"][0]["lines"] == [{"line": 1, "labels": ["prefix", "acme", "prefix"]}]
 
 
-def test_a_byte_order_mark_does_not_hide_a_reference(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """A file that starts with a BOM and a past-task reference."""
+def test_a_byte_order_mark_does_not_hide_a_trace(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """A file that starts with a BOM, then the prefix."""
     target = tree / "SPHarness" / "scripts" / "a.py"
     target.parent.mkdir(parents=True)
     target.write_bytes(b"\xef\xbb\xbfZZ-17 x\n")
     _, data = run_json(tree, capsys)
-    assert (data["prefix"], data["past_task_references"]) == (0, 1)
+    assert data["prefix"] == 1
 
 
 def test_a_file_is_read_as_utf8_with_replacement(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -412,21 +405,18 @@ def test_the_json_object(tree: Path, capsys: pytest.CaptureFixture[str]) -> None
     assert code == 1
     assert data == {
         "ok": False,
-        "total": 4,
-        "past_task_references": 1,
-        "prefix": 1,
+        "total": 5,
+        "prefix": 2,
         "terms": {"acme": 2, "Big Corp": 1},
-        "parts": {
-            label: {"files": 0, "files_with_traces": 0, "traces": 0, "past_task_references": 0} for label in PARTS
-        }
+        "parts": {label: {"files": 0, "files_with_traces": 0, "traces": 0} for label in PARTS}
         | {
-            "SPHarness/**/*.py": {"files": 3, "files_with_traces": 2, "traces": 4, "past_task_references": 1},
+            "SPHarness/**/*.py": {"files": 3, "files_with_traces": 2, "traces": 5},
         },
         "files": [
             {
                 "path": "SPHarness/scripts/a.py",
-                "count": 3,
-                "lines": [{"line": 1, "labels": ["acme", "acme", "prefix"]}],
+                "count": 4,
+                "lines": [{"line": 1, "labels": ["acme", "acme", "prefix"]}, {"line": 2, "labels": ["prefix"]}],
             },
             {"path": "SPHarness/tests/t.py", "count": 1, "lines": [{"line": 1, "labels": ["Big Corp"]}]},
         ],
@@ -440,19 +430,20 @@ def test_the_text_summary(tree: Path, capsys: pytest.CaptureFixture[str]) -> Non
     code, out, _ = run(tree, capsys)
     assert code == 1
     assert out.splitlines() == [
-        "SPHarness/scripts/a.py: 3 traces",
+        "SPHarness/scripts/a.py: 4 traces",
         "  SPHarness/scripts/a.py:1: [acme ×2, prefix] acme acme ZZ_1",
+        "  SPHarness/scripts/a.py:2: [prefix] see ZZ-4",
         "SPHarness/tests/t.py: 1 traces",
         "  SPHarness/tests/t.py:1: [Big Corp] Big Corp",
-        "SPHarness/**/*.py: 2 files, 4 traces in 2 files, 1 past-task references",
-        "SPHarness/**/*.j2: 0 files, 0 traces in 0 files, 0 past-task references",
-        "SPHarness/**/*.sh: 0 files, 0 traces in 0 files, 0 past-task references",
-        "SPHarness/**/*.md: 0 files, 0 traces in 0 files, 0 past-task references",
-        ".claude/commands/sph-*.md: 0 files, 0 traces in 0 files, 0 past-task references",
-        "prefix: 1 traces",
+        "SPHarness/**/*.py: 2 files, 5 traces in 2 files",
+        "SPHarness/**/*.j2: 0 files, 0 traces in 0 files",
+        "SPHarness/**/*.sh: 0 files, 0 traces in 0 files",
+        "SPHarness/**/*.md: 0 files, 0 traces in 0 files",
+        ".claude/commands/sph-*.md: 0 files, 0 traces in 0 files",
+        "prefix: 2 traces",
         "term acme: 2 traces",
         "term Big Corp: 1 traces",
-        "total: 4 traces, 1 past-task references",
+        "total: 5 traces",
     ]
 
 

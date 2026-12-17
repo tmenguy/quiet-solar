@@ -91,32 +91,19 @@ each rule, under the same heading, is in
   comments alike (`SPHarness/tests/test_task_names_project.py`, with the prefix of the
   tree it checks): a standalone `<prefix>`, one no ASCII letter or digit
   touches, is flagged, and so is, in a script, a read of a `.prefix`
-  attribute; except for the following
-  exemptions and the ones the project names:
+  attribute; except for the following exemptions and the ones the
+  project names:
   - `SPHarness/scripts/task_names.py`, the module that builds the names, is
     outside the check; `render_agents.py` may read `.prefix`, which it
     hands to the templates, and any script may read `sys.prefix`;
-  - a past-task reference `<prefix>-<digits>` that stands alone: after
-    the start of the line, whitespace, `(`, a quote or a backtick;
-    before the end of the line, whitespace, `` , ; ) ' " ` ``, a `:`
-    that whitespace or the end of the line follows, or a Jinja-comment
-    close `#}`; one dot may come between the digits and any of these
-    but `#}`. Anything else on either side makes it part of a name or a
-    path (`review_<prefix>-17`, `branch=<prefix>-17`, `[<prefix>-17]`,
-    `<prefix>-17.story.md`, `<prefix>-17.2.md`, `.sph/review/<prefix>-17`),
-    which the guard flags;
   - the harness's own session variable, the name `SESSIONS_DIR_ENV` of
     `SPHarness/scripts/launchers/sessions.py` holds, as a whole identifier.
 
-  The source guard holds for the project's prefix. In a template, the
-  exempt forms stand only inside a Jinja comment:
+  The source guard holds for the project's prefix.
   `SPHarness/tests/test_render_agents.py` renders the agents with another
   prefix and checks them with no exception, which proves that the
-  renderer uses the names it is given;
-  `SPHarness/tests/test_render_agents_project.py` checks the same for the
-  prefix of the settings, so that no past task reaches a rendered agent.
-  (The prefix in lower case is no trace: the match is
-  case-sensitive.)
+  renderer uses the names it is given. (The prefix in lower case is no
+  trace: the match is case-sensitive.)
 - No script under `SPHarness/scripts/` (but `project_settings.py`, its one
   home), no agent template and not `SPHarness/scripts/worktree-setup.sh` names the
   base branch:
@@ -131,8 +118,8 @@ each rule, under the same heading, is in
   shell script and the templates no line that holds `git` or `gh` and
   the word `main` ("the main checkout" stays allowed).
 - No pipeline file holds a trace of the project: a term of the setting
-  `project_terms` or the prefix outside a past-task reference, in the
-  five parts that `SPHarness/scripts/project_traces.py` reads
+  `project_terms` or the prefix, in the five parts that
+  `SPHarness/scripts/project_traces.py` reads
   ([quality-gate.md](quality-gate.md), "The project's traces"). Any trace
   fails the gate. The project's pages, all of `docs/project/`, are the
   project's, outside those parts. The rule is the method's; only the word
@@ -142,10 +129,16 @@ each rule, under the same heading, is in
   text that describes the shape of a task name writes the placeholder
   `<prefix>` — `<prefix>_<N>`, `<prefix>-<N>`, and in an example
   `<prefix>_17`; a message that shows a real task's name builds it
-  through `task_names.py`; a past task is cited in its reference form
-  `<prefix>-<digits>` (`the AB-281 dead end`), which is history. Prose
-  that names the pipeline names it without the prefix ("the pipeline's
-  scripts").
+  through `task_names.py`. Prose that names the pipeline names it without
+  the prefix ("the pipeline's scripts").
+- **A file of the harness says why, never a number.** It cites no task,
+  and no finding, decision or criterion of one, its own future tasks
+  included: the harness is read in projects that never had them. A
+  comment, a docstring or a page gives the reason in words; the number is
+  in the commit and the story. `SPHarness/tests/test_no_past_task.py` fails on
+  a citation ([quality-gate.md](quality-gate.md), "No past task"). The rule
+  holds for the harness's files: a project's own files follow the
+  project's rules.
 - The task's fixed facts (issue, branch, worktree, story path, lane) are
   printed into your prompt. What changes during the task (PR number,
   story existence, issue links) comes from `python SPHarness/scripts/context.py`.

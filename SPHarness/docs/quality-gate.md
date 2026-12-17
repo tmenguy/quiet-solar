@@ -416,12 +416,12 @@ The pipeline holds nothing that is true of one project only.
 `SPHarness/scripts/project_traces.py` keeps it so: it looks for the
 project's traces in the pipeline's files, the terms of the setting
 `project_terms` and the prefix of the task names
-([settings.md](settings.md)), a past-task reference
-`<prefix>-<digits>` set apart (counted, not a trace). Any trace fails:
-nothing tolerates one. The pipeline's files are five parts, found on
-disk, untracked files included: `SPHarness/**/*.py`, `SPHarness/**/*.j2`,
-`SPHarness/**/*.sh`, `SPHarness/**/*.md` and `.claude/commands/sph-*.md`;
-below a part's directory, a name that starts with `.` is skipped. The
+([settings.md](settings.md)), a task's number `<prefix>-<digits>`
+included. Any trace fails: nothing tolerates one. The pipeline's files
+are five parts, found on disk, untracked files included:
+`SPHarness/**/*.py`, `SPHarness/**/*.j2`, `SPHarness/**/*.sh`,
+`SPHarness/**/*.md` and `.claude/commands/sph-*.md`; below a part's
+directory, a name that starts with `.` is skipped. The
 project's pages, `docs/project/`, are outside them.
 
 `python SPHarness/scripts/project_traces.py` (`--json` for one object)
@@ -438,6 +438,35 @@ It runs as the project check
 harness's change-set run whenever a Python file of `SPHarness/scripts`
 or `SPHarness/tests` changes (a non-Python file of the harness runs all
 of `SPHarness/tests`).
+
+## No past task
+
+No file of the harness cites a task, or a finding, a decision or a
+criterion of one ([rules.md](rules.md), "Sources of truth").
+`SPHarness/tests/test_no_past_task.py` keeps it so. It knows an id by its
+shape, with no setting of a project, so it runs in the harness alone; it
+covers the harness's workflow, `sph-harness.yml`, from
+`SPHarness/tests/test_github_workflows.py`. A failure names each citation,
+`<path>:<line>: <what was found>`: say why, in words, instead.
+
+- **In prose** — comments, docstrings, pages, templates — any id is
+  refused, an example too: one to five capitals and digits and a number,
+  with or without a `-`; `#` and a number; "fix", "PR" or "§" and a
+  number. Prose writes the placeholder (`F-<NNN>`, `AC-<n>`,
+  `<prefix>-<N>`) or says it in words ("the second finding"). A tool's
+  directive (`noqa: …`) is not read.
+- **In code** — the other strings, JSON, and the names of functions,
+  classes and constants — only what is certainly a citation is: two
+  capitals or more, `-` and a number; "fix", `#` and a number; in the
+  name of a function or a class, `fix` and two digits, or one or two
+  letters and a number between underscores; a constant that starts with
+  capitals and a number. The ids of a test's data (`F-<NNN>`, `C-<n>`,
+  `#<N>`) pass.
+- **What passes** — the prefixes that the tests invent
+  (`INVENTED_PREFIXES`); the ids that an agent shows as examples, by file
+  (`EXAMPLES`: an entry that its file no longer holds fails); the words
+  that look like an id and are none, `TECHNICAL_WORDS`. A word refused by
+  mistake, a norm or a model's name, is added to that set, in one line.
 
 ## Raw `pytest`
 

@@ -6,6 +6,7 @@ import pytest
 import yaml
 
 from SPHarness.tests._paths import PROJECT_ROOT
+from SPHarness.tests.test_no_past_task import ADVICE, citations, report
 
 pytestmark = pytest.mark.project_check
 
@@ -23,6 +24,12 @@ _VERSION_FILE = "SPHarness/scripts/.python-version"
 
 def _load(name: str) -> dict:
     return yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
+
+
+def test_the_harness_workflow_cites_no_past_task() -> None:
+    name = "sph-harness.yml"
+    found = report(name, citations((WORKFLOWS / name).read_text(encoding="utf-8"), ".yml"))
+    assert not found, ADVICE + "\n".join(found)
 
 
 # ---------------------------------------------------------------------------
