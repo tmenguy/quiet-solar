@@ -1,0 +1,11 @@
+name: Feature (development pipeline)
+description: Suggest an improvement of the development pipeline (its agents, scripts, checks and workflows)
+labels: ["kind:feature", "target:factory"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: What is the need? What would you like to see?
+    validations:
+      required: true

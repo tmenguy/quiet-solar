@@ -1,9 +1,13 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "_comment": "Shared Claude Code permissions for the Quiet Solar pipeline. Per-user overrides live in settings.local.json.",
-  "autoMemoryEnabled": false,
   "permissions": {
     "allow": [
+      "Bash(pytest:*)",
+      "Bash(ruff check:*)",
+      "Bash(ruff format:*)",
+      "Bash(mypy:*)",
+      "Bash(source venv/bin/activate)",
       "Bash(python SPHarness/scripts/setup_task.py:*)",
       "Bash(python **/SPHarness/scripts/setup_task.py:*)",
       "Bash(python SPHarness/scripts/fetch_issue.py:*)",
@@ -76,23 +80,44 @@
       "Bash(git tag:*)",
       "Bash(git stash:*)",
       "Bash(git rebase:*)",
-      "Bash(git reset --soft:*)",
-      "Bash(pytest:*)",
-      "Bash(ruff check:*)",
-      "Bash(ruff format:*)",
-      "Bash(mypy:*)",
-      "Bash(source venv/bin/activate)"
+      "Bash(git reset --soft:*)"
     ]
   },
+  "autoMemoryEnabled": false,
   "hooks": {
     "SessionStart": [
-      {"hooks": [{"type": "command", "command": "if [ -x \"$CLAUDE_PROJECT_DIR/.sph/venv/bin/python\" ]; then exec \"$CLAUDE_PROJECT_DIR/.sph/venv/bin/python\" \"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py\"; fi; [ -d \"$CLAUDE_PROJECT_DIR\" ] || exit 0; echo \"the harness's environment is missing: $CLAUDE_PROJECT_DIR/.sph/venv/bin/python — run: python3 SPHarness/scripts/harness_env.py --setup\" >&2; exit 1", "timeout": 10}]}
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -x \"$CLAUDE_PROJECT_DIR/.sph/venv/bin/python\" ]; then exec \"$CLAUDE_PROJECT_DIR/.sph/venv/bin/python\" \"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py\"; fi; [ -d \"$CLAUDE_PROJECT_DIR\" ] || exit 0; echo \"the harness's environment is missing: $CLAUDE_PROJECT_DIR/.sph/venv/bin/python — run: python3 SPHarness/scripts/harness_env.py --setup\" >&2; exit 1",
+            "timeout": 10
+          }
+        ]
+      }
     ],
     "PreToolUse": [
-      {"matcher": "Bash", "hooks": [{"type": "command", "command": "if [ -x \"$CLAUDE_PROJECT_DIR/.sph/venv/bin/python\" ]; then exec \"$CLAUDE_PROJECT_DIR/.sph/venv/bin/python\" \"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py\"; fi; [ -d \"$CLAUDE_PROJECT_DIR\" ] || exit 0; echo \"the harness's environment is missing: $CLAUDE_PROJECT_DIR/.sph/venv/bin/python — run: python3 SPHarness/scripts/harness_env.py --setup\" >&2; exit 1", "timeout": 10}]}
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -x \"$CLAUDE_PROJECT_DIR/.sph/venv/bin/python\" ]; then exec \"$CLAUDE_PROJECT_DIR/.sph/venv/bin/python\" \"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py\"; fi; [ -d \"$CLAUDE_PROJECT_DIR\" ] || exit 0; echo \"the harness's environment is missing: $CLAUDE_PROJECT_DIR/.sph/venv/bin/python — run: python3 SPHarness/scripts/harness_env.py --setup\" >&2; exit 1",
+            "timeout": 10
+          }
+        ]
+      }
     ],
     "Stop": [
-      {"hooks": [{"type": "command", "command": "if [ -x \"$CLAUDE_PROJECT_DIR/.sph/venv/bin/python\" ]; then exec \"$CLAUDE_PROJECT_DIR/.sph/venv/bin/python\" \"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py\"; fi; [ -d \"$CLAUDE_PROJECT_DIR\" ] || exit 0; echo \"the harness's environment is missing: $CLAUDE_PROJECT_DIR/.sph/venv/bin/python — run: python3 SPHarness/scripts/harness_env.py --setup\" >&2; exit 1", "timeout": 10}]}
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -x \"$CLAUDE_PROJECT_DIR/.sph/venv/bin/python\" ]; then exec \"$CLAUDE_PROJECT_DIR/.sph/venv/bin/python\" \"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py\"; fi; [ -d \"$CLAUDE_PROJECT_DIR\" ] || exit 0; echo \"the harness's environment is missing: $CLAUDE_PROJECT_DIR/.sph/venv/bin/python — run: python3 SPHarness/scripts/harness_env.py --setup\" >&2; exit 1",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }
