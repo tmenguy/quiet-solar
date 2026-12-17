@@ -83,7 +83,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "if [ -x \"$CLAUDE_PROJECT_DIR/.sph/venv/bin/python\" ]; then exec \"$CLAUDE_PROJECT_DIR/.sph/venv/bin/python\" \"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py\"; fi; [ -d \"$CLAUDE_PROJECT_DIR\" ] || exit 0; echo \"the harness's environment is missing: $CLAUDE_PROJECT_DIR/.sph/venv/bin/python — run: python3 SPHarness/scripts/harness_env.py --setup\" >&2; exit 1",
+            "command": "[ -d \"$CLAUDE_PROJECT_DIR\" ] || exit 0; [ -f \"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py\" ] || { echo \"SPHarness/ is empty or incomplete: $CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py is missing — run: git submodule update --init SPHarness\" >&2; exit 1; }; if [ -x \"$CLAUDE_PROJECT_DIR/.sph/venv/bin/python\" ]; then exec \"$CLAUDE_PROJECT_DIR/.sph/venv/bin/python\" \"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py\"; fi; echo \"the harness's environment is missing: $CLAUDE_PROJECT_DIR/.sph/venv/bin/python — run: python3 SPHarness/scripts/harness_env.py --setup\" >&2; exit 1",
             "timeout": 10
           }
         ]
@@ -95,7 +95,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "if [ -x \"$CLAUDE_PROJECT_DIR/.sph/venv/bin/python\" ]; then exec \"$CLAUDE_PROJECT_DIR/.sph/venv/bin/python\" \"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py\"; fi; [ -d \"$CLAUDE_PROJECT_DIR\" ] || exit 0; echo \"the harness's environment is missing: $CLAUDE_PROJECT_DIR/.sph/venv/bin/python — run: python3 SPHarness/scripts/harness_env.py --setup\" >&2; exit 1",
+            "command": "[ -d \"$CLAUDE_PROJECT_DIR\" ] || exit 0; [ -f \"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py\" ] || { echo \"SPHarness/ is empty or incomplete: $CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py is missing — run: git submodule update --init SPHarness\" >&2; exit 1; }; if [ -x \"$CLAUDE_PROJECT_DIR/.sph/venv/bin/python\" ]; then exec \"$CLAUDE_PROJECT_DIR/.sph/venv/bin/python\" \"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py\"; fi; echo \"the harness's environment is missing: $CLAUDE_PROJECT_DIR/.sph/venv/bin/python — run: python3 SPHarness/scripts/harness_env.py --setup\" >&2; exit 1",
             "timeout": 10
           }
         ]
@@ -106,7 +106,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "if [ -x \"$CLAUDE_PROJECT_DIR/.sph/venv/bin/python\" ]; then exec \"$CLAUDE_PROJECT_DIR/.sph/venv/bin/python\" \"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py\"; fi; [ -d \"$CLAUDE_PROJECT_DIR\" ] || exit 0; echo \"the harness's environment is missing: $CLAUDE_PROJECT_DIR/.sph/venv/bin/python — run: python3 SPHarness/scripts/harness_env.py --setup\" >&2; exit 1",
+            "command": "[ -d \"$CLAUDE_PROJECT_DIR\" ] || exit 0; [ -f \"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py\" ] || { echo \"SPHarness/ is empty or incomplete: $CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py is missing — run: git submodule update --init SPHarness\" >&2; exit 1; }; if [ -x \"$CLAUDE_PROJECT_DIR/.sph/venv/bin/python\" ]; then exec \"$CLAUDE_PROJECT_DIR/.sph/venv/bin/python\" \"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py\"; fi; echo \"the harness's environment is missing: $CLAUDE_PROJECT_DIR/.sph/venv/bin/python — run: python3 SPHarness/scripts/harness_env.py --setup\" >&2; exit 1",
             "timeout": 10
           }
         ]

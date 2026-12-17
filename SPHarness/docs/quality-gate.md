@@ -224,6 +224,15 @@ the harness's environment, so those are the harness's own plugins.
 
   The second runs whatever the first gave; the exit code is the first one
   that is not 0.
+- **When the harness is a submodule** ([install.md](install.md)), its own
+  tests are its repository's business. `--harness-tests` and `--full`
+  make the second run alone, with no copy and no floor; `--commit` makes
+  it too, for a change set that calls for a harness test, and still runs
+  nothing for another. Each says it:
+  `[harness] running the project checks only (SPHarness/ is a submodule: its own tests run in its repository)`.
+  `--quick` runs the tests it is given. In the project's change set, the
+  submodule is one path, `SPHarness`, a factory path that is not Python: it
+  calls for the project checks.
 - **The selection** — `SPHarness/scripts/harness_select.py`, static: it reads
   `SPHarness/scripts` and `SPHarness/tests` with `ast`.
   - nothing — a known change set with no factory or `unknown` path, no
@@ -400,7 +409,8 @@ job, since a skipped check would read as passing. Every line of its
 of `verify.py` or `check_project.py`: it calls no script of the project's and
 installs none of the project's requirements. Both jobs set up the
 harness's Python from `SPHarness/scripts/.python-version` and build `.sph/venv`
-with the same command as a developer.
+with the same command as a developer. Both checkouts ask for the
+submodules: the harness may be one.
 
 - `SPH Lane Check`: `verify.py --lane-check`, on the bare interpreter, then
   the setup — after the step that holds the token, so no package has it
@@ -412,7 +422,7 @@ with the same command as a developer.
   full history and holds `issues: read`;
 - `SPH Harness tests`: the setup, then `verify.py --harness-tests`, the
   two runs: the harness's tests alone, held to their coverage floor, then
-  the project checks; its
+  the project checks (the second alone for a submodule); its
   pip cache is keyed on `SPHarness/scripts/requirements.txt`.
 
 Its checks are not required by branch protection: they block through

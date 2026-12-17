@@ -35,6 +35,8 @@ jobs:
           # The change set is the PR's base (origin/$GITHUB_BASE_REF)...HEAD
           # — the fetch must reach the merge base.
           fetch-depth: 0
+          # The harness may be a submodule: SPHarness/ would be empty.
+          submodules: true
           # Third-party packages are installed below: don't leave the
           # token in the git credential store. The lane check reads
           # GH_TOKEN from its own step's env.
@@ -109,6 +111,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          submodules: true
           persist-credentials: false
 
       - name: Set up the harness's Python

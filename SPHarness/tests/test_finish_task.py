@@ -27,7 +27,9 @@ from SPHarness.tests._sample import (
     SAMPLE_PRODUCT,
     SAMPLE_SETTINGS,
     SAMPLE_TESTS,
+    HarnessOrigin,
     make_sample,
+    make_submodule,
 )
 from SPHarness.tests.conftest import FakeClaude, harness_missing, write_harness_python, write_notice, write_settings
 
@@ -90,6 +92,7 @@ class World:
     work: Path
     branch: str = BRANCH
     base: str = SAMPLE_BASE
+    harness: HarnessOrigin | None = None  # when the world's harness is a submodule
 
     def git(self, *args: str, cwd: Path | None = None) -> str:
         result = subprocess.run(["git", *args], cwd=str(cwd or self.main), capture_output=True, text=True, check=True)
@@ -133,6 +136,7 @@ def make_world(
     settings: dict[str, Any] | None = None,
     base: str = SAMPLE_BASE,
     settings_text: str | None = None,
+    submodule: bool = False,
 ) -> World:
     """The sample project, its task worktree on ``branch`` cut from ``origin/<base>``.
 
@@ -140,7 +144,8 @@ def make_world(
     ``base`` is pushed from it. ``settings`` updates the sample's tracked
     ``.sph/settings.json``; ``settings_text``, when given, is that file's raw
     text. Either is in the sample's one commit, as a file, so the main
-    checkout stays clean and on the sample's base.
+    checkout stays clean and on the sample's base. ``submodule``: its
+    ``SPHarness/`` is one, in the main checkout and in the worktree.
     """
     root = tmp_path.resolve()
     files = {
@@ -160,12 +165,15 @@ def make_world(
         work=sample.worktrees / branch,
         branch=branch,
         base=base,
+        harness=make_submodule(root, sample.main) if submodule else None,
     )
     if base != SAMPLE_BASE:
         world.git("push", "-q", "origin", f"{SAMPLE_BASE}:{base}")
         world.git("fetch", "-q", "origin")
     write_harness_python(world.main)  # the main checkout's harness environment
     world.git("worktree", "add", "-q", "-b", branch, str(world.work), f"origin/{base}")
+    if submodule:
+        world.git("submodule", "--quiet", "update", "--init", "SPHarness", cwd=world.work)
     world.commit("feature.txt")
     world.git("push", "-q", "-u", "origin", branch, cwd=world.work)
     (world.work / ".testmondata").write_text("the worktree's baseline")
@@ -215,6 +223,7 @@ class FakeGh:
         self.default_branch = SAMPLE_BASE
         self.retarget: str | None = None  # the base the PR is moved to on GitHub while the finish waits
         self.merged_head: str | None = None
+        self.merge_commit: str | None = None
         self.gh: list[list[str]] = []
 
     # -- what the tests read ---------------------------------------------------
@@ -233,6 +242,7 @@ class FakeGh:
         tree = self.world.git("merge-tree", "--write-tree", base, branch, cwd=origin).splitlines()[0]
         commit = self.world.git("commit-tree", tree, "-p", base, "-p", branch, "-m", f"Merge #{PR}", cwd=origin)
         self.world.git("update-ref", f"refs/heads/{base}", commit, cwd=origin)
+        self.merge_commit = commit
         self.state = "MERGED"
 
     # -- the runner ------------------------------------------------------------
@@ -317,6 +327,7 @@ class FakeGh:
                 "headRefOid": self.head(),
                 "headRefName": self.world.branch,
                 "baseRefName": self.base,
+                "mergeCommit": {"oid": self.merge_commit} if self.merge_commit else None,
             }
         )
 
@@ -877,6 +888,9 @@ def test_no_pr_with_local_work_is_a_question(env: Env, capsys, work: str) -> Non
     assert out["status"] == "question"
     command = f"python SPHarness/scripts/finish_task.py --work-dir {env.world.work} --discard-local-work"
     assert out["answers"] == [{"answer": "yes", "run": command}, {"answer": "no", "run": None}]
+    # The commits stay on the local branch.
+    assert ("removing it loses the uncommitted files." in out["question"]) is (work == "uncommitted")
+    assert ("loses" in out["question"]) is (work == "uncommitted")
     assert env.world.work.is_dir() and BRANCH in env.world.origin_heads()
 
     assert finish(env, capsys, "--discard-local-work")["status"] == "done"
@@ -1840,3 +1854,270 @@ def test_a_bad_base_setting_stops_the_finish_before_anything(
     assert out["detail"].startswith(str(path))
     assert env.gh.gh == []
     assert_untouched(env)
+
+
+# --------------------------------------------------------------------------- #
+# The harness as a submodule
+# --------------------------------------------------------------------------- #
+
+UPDATE = "git submodule update --init SPHarness"
+
+
+@pytest.fixture
+def sub_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
+    return make_env(make_world(tmp_path, monkeypatch, submodule=True), monkeypatch)
+
+
+def _harness(env: Env) -> HarnessOrigin:
+    assert env.world.harness is not None
+    return env.world.harness
+
+
+def _inside(env: Env, tree: Path) -> str:
+    return _harness(env).git("rev-parse", "HEAD", cwd=tree / "SPHarness")
+
+
+def _commit_recorded(env: Env) -> str:
+    """A commit made in the submodule of the worktree, on no branch of its origin; recorded by the branch, pushed."""
+    work = env.world.work
+    commit = _harness(env).commit_inside(work)
+    env.world.git("commit", "-q", "-m", "record mine", "SPHarness", cwd=work)
+    env.world.git("push", "-q", "origin", "HEAD", cwd=work)
+    return commit
+
+
+def _move_harness(env: Env, files: dict[str, str]) -> str:
+    """The task moves the harness to a new published version, committed and pushed."""
+    work = env.world.work
+    commit = _harness(env).version(files)
+    env.world.git("fetch", "-q", "origin", cwd=work / "SPHarness")
+    env.world.git("checkout", "-q", commit, cwd=work / "SPHarness")
+    env.world.git("commit", "-q", "-m", "move the harness", "SPHarness", cwd=work)
+    env.world.git("push", "-q", "origin", BRANCH, cwd=work)
+    return commit
+
+
+def test_a_task_that_leaves_the_submodule_alone_finishes_as_with_a_directory(sub_env: Env, capsys) -> None:
+    out = finish(sub_env, capsys)
+    assert out["status"] == "done", out
+    assert_cleaned(sub_env)
+    assert [line for line in out["done"] if "SPHarness" in line or line.startswith("Warning")] == []
+    assert sub_env.world.git("status", "--porcelain") == ""
+
+
+def test_the_merged_version_reaches_the_main_checkout_before_the_render(sub_env: Env, capsys) -> None:
+    """The render and the after-merge step are the new version's."""
+    new = _move_harness(sub_env, {"scripts/render_agents.py": RENDER_STUB.replace(".rendered", ".rendered-new")})
+    (sub_env.world.main / ".git" / "info" / "exclude").write_text(".rendered-new\n")
+    out = finish(sub_env, capsys)
+    main = sub_env.world.main
+    assert out["status"] == "done", out
+    assert _inside(sub_env, main) == new
+    assert (main / ".rendered-new").is_file() and not (main / ".rendered").exists()
+    [line] = [line for line in out["done"] if "SPHarness" in line]
+    assert new[:10] in line and not line.startswith("Warning")
+    assert out["done"].index(line) < out["done"].index("Agents rendered on main.")
+    assert sub_env.world.git("status", "--porcelain") == ""
+
+
+@pytest.mark.parametrize("work", ["edited", "commit", "another version", "unreachable"])
+def test_the_main_checkouts_submodule_keeps_its_work(sub_env: Env, capsys, work: str) -> None:
+    """Its own work is left as it is, and the finish goes on; a published version checked out there by hand is moved.
+    An origin out of reach stops neither the fast-forward nor the rest."""
+    main, harness = sub_env.world.main, _harness(sub_env)
+    if work == "edited":
+        (main / "SPHarness" / "scripts" / "verify.py").write_text(GATE_STUB + "# mine\n")
+    elif work == "commit":
+        harness.commit_inside(main)
+    elif work == "another version":
+        other = harness.version({"other.py": "other\n"})
+        sub_env.world.git("fetch", "-q", "origin", cwd=main / "SPHarness")
+        sub_env.world.git("checkout", "-q", other, cwd=main / "SPHarness")
+    before = _inside(sub_env, main)
+    new = _move_harness(sub_env, {"new.py": "new\n"})
+    if work == "unreachable":
+        harness.gone()
+    out = finish(sub_env, capsys)
+    assert out["status"] == "done", out
+    assert "Main checkout fast-forwarded to origin/trunk." in out["done"]
+    assert_cleaned(sub_env)
+    [line] = [line for line in out["done"] if "SPHarness" in line]
+    if work == "another version":
+        assert not line.startswith("Warning") and _inside(sub_env, main) == new
+        return
+    assert line.startswith("Warning: ") and line.endswith(f"run: {UPDATE}")
+    assert _inside(sub_env, main) == before
+    save = {"edited": "commit or drop the files first", "commit": "push the commits to a branch of its origin first"}
+    if work in save:
+        assert line.index(save[work]) < line.index(UPDATE)
+
+
+def _leave(env: Env, work: str) -> None:
+    """Leave ``work`` in the submodule of the worktree, pushed nowhere."""
+    inside = env.world.work / "SPHarness"
+    if work == "edited file":
+        (inside / "scripts" / "verify.py").write_text("mine\n")
+    elif work == "new file":
+        (inside / "new.py").write_text("mine\n")
+    elif work == "recorded commit":
+        _commit_recorded(env)
+    else:
+        (inside / "scripts" / "verify.py").write_text("mine\n")
+        env.world.git("stash", "-q", cwd=inside)
+
+
+WORKS = ["edited file", "new file", "recorded commit", "stash"]
+
+
+@pytest.mark.parametrize("work", WORKS)
+@pytest.mark.parametrize("flags", [(), ("--merge-anyway",)], ids=["plain", "merge-anyway"])
+def test_work_inside_the_submodule_blocks_the_merge(sub_env: Env, capsys, work: str, flags: tuple[str, ...]) -> None:
+    _leave(sub_env, work)
+    out = finish(sub_env, capsys, *flags)
+    assert out["status"] == "blocked"
+    if work.endswith("file"):
+        assert "- uncommitted:" in out["message"] and "M SPHarness" in out["message"]
+        assert UPDATE not in out["message"]
+    else:
+        [line] = [line for line in out["message"].splitlines() if line.startswith("- harness-unpushed:")]
+        assert "push them to a branch of its origin, or move SPHarness/ to a commit that is on one" in line
+    assert_untouched(sub_env)
+
+
+@pytest.mark.parametrize("work", WORKS)
+@pytest.mark.parametrize("state", ["no PR", "merged"])
+def test_work_inside_the_submodule_is_asked_before_the_removal(sub_env: Env, capsys, work: str, state: str) -> None:
+    """Merged on GitHub, its base records the commit, which is still nowhere but here."""
+    _leave(sub_env, work)
+    if state == "no PR":
+        sub_env.gh.exists = False
+    else:
+        sub_env.gh.merge_now()
+        sub_env.world.git("fetch", "-q", "origin")
+    out = finish(sub_env, capsys)
+    assert out["status"] == "question", out
+    assert sub_env.world.work.is_dir()
+    count = {"recorded commit": 1, "stash": 2}.get(work)
+    said = "uncommitted or untracked file(s)" if count is None else f"{count} commit(s) inside SPHarness/"
+    assert said in out["question"]
+    if state == "no PR":
+        lost = "the uncommitted files" if count is None else "the commits inside SPHarness/"
+        assert f": removing it loses {lost}." in out["question"]
+    out = finish(sub_env, capsys, "--discard-local-work")
+    assert out["status"] == "done", out
+    assert not sub_env.world.work.exists()
+
+
+def test_a_commit_pushed_from_another_clone_blocks_nothing(sub_env: Env, capsys) -> None:
+    commit = _commit_recorded(sub_env)
+    harness = _harness(sub_env)
+    harness.git("fetch", "-q", str(sub_env.world.work / "SPHarness"), commit)
+    harness.git("push", "-q", "origin", f"{commit}:refs/heads/mine")
+    out = finish(sub_env, capsys)
+    assert out["status"] == "done", out
+    assert_cleaned(sub_env)
+    assert _inside(sub_env, sub_env.world.main) == commit
+
+
+@pytest.mark.parametrize("exists", [True, False], ids=["merged", "abandoned"])
+def test_a_commit_that_the_base_records_is_no_work_of_the_task(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys, exists: bool
+) -> None:
+    """A branch of the harness squashed and deleted after the project took a commit of it: the other tasks still
+    finish."""
+    world = make_world(tmp_path, monkeypatch, submodule=True)
+    env = make_env(world, monkeypatch)
+    harness = _harness(env)
+    pinned = harness.version({"a.py": "a\n"}, branch="side")
+    for tree in (world.main, world.work):
+        world.git("fetch", "-q", "origin", "side", cwd=tree / "SPHarness")
+        world.git("checkout", "-q", pinned, cwd=tree / "SPHarness")
+    world.git("commit", "-q", "-m", "take it", "SPHarness")
+    world.git("push", "-q", "origin", SAMPLE_BASE)
+    world.git("reset", "-q", "--hard", f"origin/{SAMPLE_BASE}", cwd=world.work)
+    world.commit("feature.txt")
+    world.git("push", "-q", "-f", "origin", BRANCH, cwd=world.work)
+    harness.drop("side")
+    for tree in (world.main, world.work):
+        world.git("fetch", "-q", "--prune", "origin", cwd=tree / "SPHarness")
+    env.gh.exists = exists
+    out = finish(env, capsys)
+    assert out["status"] == "done", out
+    assert [line for line in out["done"] if "SPHarness" in line] == []
+    assert_cleaned(env)
+
+
+def _base_moves(env: Env) -> None:
+    """The base moves the harness, and the task merges the base: git moves the recorded commit, not the files."""
+    world, harness = env.world, _harness(env)
+    harness.recorded_elsewhere(harness.version({"base.py": "base\n"}))
+    world.git("fetch", "-q", "origin", cwd=world.work)
+    world.git("merge", "-q", "--no-edit", f"origin/{SAMPLE_BASE}", cwd=world.work)
+    world.git("push", "-q", "origin", BRANCH, cwd=world.work)
+
+
+@pytest.mark.parametrize("unpushed", [False, True])
+def test_after_a_merge_of_the_base_the_advice_names_the_command(sub_env: Env, capsys, unpushed: bool) -> None:
+    """Its work, when it holds some, is pushed first: the command takes a commit out of sight."""
+    if unpushed:
+        _harness(sub_env).commit_inside(sub_env.world.work)
+    _base_moves(sub_env)
+    out = finish(sub_env, capsys)
+    assert out["status"] == "blocked"
+    [line] = [line for line in out["message"].splitlines() if UPDATE in line]
+    assert f"run: {UPDATE}, or git add SPHarness when this task moves the harness" in line
+    assert ("once its commits are pushed" in line) is unpushed
+    if not unpushed:
+        sub_env.world.git("submodule", "--quiet", "update", "--init", "SPHarness", cwd=sub_env.world.work)
+        assert finish(sub_env, capsys)["status"] == "done"
+
+
+def test_the_conflict_advice_adds_the_command_for_a_submodule(sub_env: Env, capsys) -> None:
+    sub_env.gh.mergeable = "CONFLICTING"
+    out = finish(sub_env, capsys)
+    assert (f"merge origin/{SAMPLE_BASE} into the branch in the implement session, then run {UPDATE}, and push") in out[
+        "message"
+    ]
+
+
+def test_a_submodule_that_cannot_be_read_removes_nothing(sub_env: Env, capsys) -> None:
+    (sub_env.world.work / "SPHarness" / ".git").write_text("gitdir: nowhere\n")
+    sub_env.gh.exists = False
+    out = finish(sub_env, capsys)
+    assert out["status"] == "error"
+    assert sub_env.world.work.is_dir()
+
+
+def test_a_base_that_moved_meanwhile_is_fetched_before_it_blocks(sub_env: Env, capsys) -> None:
+    """The base took a commit of the harness whose branch is gone, and GitHub merged that base into the PR: nothing here
+    has fetched it, and the commit is no work of the task."""
+    world, harness = sub_env.world, _harness(sub_env)
+    pinned = harness.version({"a.py": "a\n"}, branch="side")
+    harness.recorded_elsewhere(pinned)
+    harness.drop("side")
+    other = harness.clone.parent / "elsewhere"
+    world.git("checkout", "-q", "-B", BRANCH, f"origin/{BRANCH}", cwd=other)
+    world.git("merge", "-q", "--no-edit", SAMPLE_BASE, cwd=other)
+    world.git("push", "-q", "origin", BRANCH, cwd=other)
+    out = finish(sub_env, capsys)
+    assert out["status"] == "done", out
+    assert_cleaned(sub_env)
+
+
+@pytest.mark.parametrize("state", ["open", "no PR"])
+def test_an_empty_submodule_is_said_with_the_command(sub_env: Env, capsys, state: str) -> None:
+    """The PR moves the harness to a published commit, and the worktree has no file of it to say where that commit
+    is."""
+    world = sub_env.world
+    _move_harness(sub_env, {"new.py": "new\n"})
+    world.git("submodule", "--quiet", "deinit", "-f", "SPHarness", cwd=world.work)
+    if state == "no PR":
+        sub_env.gh.exists = False
+        assert "SPHarness/, which is empty" in finish(sub_env, capsys)["question"]
+        return
+    out = finish(sub_env, capsys)
+    assert out["status"] == "blocked"
+    [line] = [line for line in out["message"].splitlines() if line.startswith("- harness-unpushed:")]
+    assert line == f"- harness-unpushed: SPHarness/ is empty, run: {UPDATE}"
+    world.git("submodule", "--quiet", "update", "--init", "SPHarness", cwd=world.work)
+    assert finish(sub_env, capsys)["status"] == "done"

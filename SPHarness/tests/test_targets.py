@@ -41,6 +41,9 @@ HARNESS_PLACES = [
     ("docs/project/rules.md", "factory"),
     ("AGENTS.md", "factory"),
     ("CLAUDE.md", "factory"),
+    # The harness as a submodule: the one path of the project's diff, and the file that declares it.
+    ("SPHarness", "factory"),
+    (".gitmodules", "factory"),
     ("docs/product/concepts/a-page.md", "product"),
     ("docs/stories/SMP-332.story.md", "neutral"),
 ]
@@ -159,7 +162,7 @@ def test_a_release_ships_the_listed_paths_only(targets, tmp_path: Path, path: st
 @pytest.mark.parametrize(
     "place",
     ["SPHarness/", "SPHarness", ".sph/", ".claude/", "docs/project/", "docs/product", "docs/stories/", "AGENTS.md"]
-    + ["CLAUDE.md"],
+    + ["CLAUDE.md", ".gitmodules"],
 )
 def test_a_setting_that_lists_a_harness_place_is_refused(targets, tmp_path: Path, place: str) -> None:
     """The error names the file and the entry, and the query of the module stops on it."""

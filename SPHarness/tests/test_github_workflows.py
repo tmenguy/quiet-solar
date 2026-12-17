@@ -163,3 +163,12 @@ def test_the_harness_tests_job_drops_its_credentials(harness: dict) -> None:
     assert checkouts
     for step in checkouts:
         assert step["with"]["persist-credentials"] is False
+
+
+def test_every_checkout_takes_the_submodules(harness: dict) -> None:
+    """The harness may be one: without it, ``SPHarness/`` is empty and no command of the workflow is there."""
+    checkouts = {
+        name: [step["with"].get("submodules") for step in job["steps"] if "actions/checkout" in step.get("uses", "")]
+        for name, job in harness["jobs"].items()
+    }
+    assert checkouts == {"lane-check": [True], "harness": [True]}

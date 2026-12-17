@@ -199,6 +199,12 @@ that starts its phase again while the phase is not over. Limits:
   the setup command, an error that blocks nothing. A session whose
   worktree the finish removed has nothing left to guard: its hooks say
   nothing.
+- Without the guard's own file, the guard does not run either:
+  `SPHarness/` is empty, as a clone leaves it when the harness is a
+  submodule ([install.md](install.md)). Each hook says so, with the
+  command that fills it, an error that blocks nothing: the hooks' command
+  is in the project's `.claude/settings.json`, so it is there when the
+  harness is not.
 - A session archived while idle runs no hook: it stays listed, idle,
   until it works again, its task is finished, or its worktree is gone.
   A new launch of its phase then answers "already running", with the

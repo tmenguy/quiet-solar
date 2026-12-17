@@ -17,7 +17,7 @@ import pytest
 
 from SPHarness.tests._paths import HARNESS_INSTALL, HARNESS_SCRIPTS
 from SPHarness.tests.agents._rendered import agents_dir
-from SPHarness.tests.conftest import write_harness_python
+from SPHarness.tests.conftest import write_harness_python, write_step
 
 # The check of the project's traces: the one script whose rules name each form it may run in.
 TRACES = "SPHarness/scripts/project_traces.py"
@@ -122,9 +122,16 @@ MISSING = (
     "the harness's environment is missing: $CLAUDE_PROJECT_DIR/.sph/venv/bin/python"
     " — run: python3 SPHarness/scripts/harness_env.py --setup"
 )
+EMPTY = (
+    "SPHarness/ is empty or incomplete: $CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py is missing"
+    " — run: git submodule update --init SPHarness"
+)
 GUARD = (
+    '[ -d "$CLAUDE_PROJECT_DIR" ] || exit 0; '
+    '[ -f "$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py" ] || { '
+    f'echo "{EMPTY}" >&2; exit 1; }}; '
     'if [ -x "$CLAUDE_PROJECT_DIR/.sph/venv/bin/python" ]; then exec "$CLAUDE_PROJECT_DIR/.sph/venv/bin/python" '
-    '"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py"; fi; [ -d "$CLAUDE_PROJECT_DIR" ] || exit 0; '
+    '"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py"; fi; '
     f'echo "{MISSING}" >&2; exit 1'
 )
 
@@ -169,6 +176,7 @@ def test_each_hook_runs_the_guard_on_the_harness_environment_or_says_it_is_missi
     (project / "venv" / "bin").mkdir(parents=True)  # the project's venv is never run
     (project / "venv" / "bin" / "python").write_text("#!/bin/sh\necho venv >&2\nexit 7\n")
     (project / "venv" / "bin" / "python").chmod(0o755)
+    write_step(project, "SPHarness/scripts/session_guard.py", "")
     log = tmp_path / "calls"
     if built:
         write_harness_python(project, f'#!/bin/sh\necho "$@" >> "{log}"\nexit 0\n')
@@ -184,6 +192,21 @@ def test_each_hook_runs_the_guard_on_the_harness_environment_or_says_it_is_missi
             assert result.stderr == MISSING.replace("$CLAUDE_PROJECT_DIR", str(project)) + "\n"
     calls = log.read_text().splitlines() if built else []
     assert calls == ([str(project / "SPHarness" / "scripts" / "session_guard.py")] * 3 if built else [])
+
+
+@pytest.mark.parametrize("built", [True, False], ids=["built", "missing"])
+def test_a_hook_without_the_harness_says_it_and_blocks_nothing(tmp_path: Path, built: bool) -> None:
+    """``SPHarness/`` is empty, as a clone or a worktree leaves a submodule. Python, given a file that is not there,
+    exits 2, which blocks the command, the one that fills the directory included."""
+    project = tmp_path / "project"
+    (project / "SPHarness").mkdir(parents=True)
+    if built:
+        write_harness_python(project)
+    env = {"PATH": os.environ["PATH"], "CLAUDE_PROJECT_DIR": str(project)}
+    for command in _hook_commands():
+        result = subprocess.run(["sh", "-c", command], env=env, capture_output=True, text=True, check=False)
+        assert (result.returncode, result.stdout) == (1, "")
+        assert result.stderr == EMPTY.replace("$CLAUDE_PROJECT_DIR", str(project)) + "\n"
 
 
 def test_a_hook_in_a_removed_project_says_nothing(tmp_path: Path) -> None:

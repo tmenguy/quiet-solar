@@ -45,6 +45,7 @@ from typing import Any, NamedTuple
 
 import bricks  # type: ignore[import-not-found]
 import harness_env  # type: ignore[import-not-found]
+import harness_submodule  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
 import sync_project  # type: ignore[import-not-found]
@@ -275,6 +276,22 @@ def _installed(root: Path) -> list[Line]:
     return lines or [Line(OK, "what sync_project.py writes")]
 
 
+def _submodule(root: Path) -> Iterator[Line]:
+    """When ``SPHarness/`` is a submodule: whether its files are the ones that the project records, in its index,
+    and whether the project fetches without it."""
+    if not harness_submodule.is_submodule(root):
+        return
+    thing = f"{harness_submodule.NAME}/, at the commit the project records"
+    try:
+        what = harness_submodule.off_record(root)
+    except harness_submodule.GitError as exc:
+        what = str(exc)
+    yield Line(MISSING, thing, what) if what else Line(OK, thing)
+    thing = f".gitmodules, no fetch of {harness_submodule.NAME}/ with the project"
+    what = harness_submodule.fetches_alone(root)
+    yield Line(MISSING, thing, what) if what else Line(OK, thing)
+
+
 # --------------------------------------------------------------------------- #
 # What needs the harness's packages
 # --------------------------------------------------------------------------- #
@@ -377,6 +394,7 @@ def installation(root: Path) -> Iterator[Line]:
     yield from _entry_files(root)
     yield from _bricks(root)
     yield from _installed(root)
+    yield from _submodule(root)
     if environment.state == MISSING:
         yield Line(SKIPPED, "the labels of the issue forms", f"{ENVIRONMENT} is missing")
         if _config(root).exists():

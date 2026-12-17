@@ -36,7 +36,8 @@ the issue (`--new`, with the lane labels), checks its blockers, creates
 and pushes the task's branch `<prefix>_<N>`, creates the worktree
 `<prefix>_<N>/` in the worktrees directory of the project settings
 (`<repo>-worktrees/` by default, see
-[settings.md](settings.md)) and runs the project's
+[settings.md](settings.md)), fills its `SPHarness/` at the commit the
+branch records when the harness is a submodule, and runs the project's
 worktree step (`scripts/project/worktree.sh`,
 [project-scripts.md](project-scripts.md)) in it, renders the agents, pins the next
 phase and starts its session (not with `--no-worktree`).
@@ -49,9 +50,12 @@ checked). A tracked settings file that cannot give the prefix
 (`project_prefix`) or the paths (`paths`) stops every setup, a
 branch-only one (`--no-worktree`) included; a bad `worktrees_dir` or a broken local file
 never stops a branch-only setup.
-**Fails** (exit 1) when the project's worktree step exits non-zero:
-nothing is pushed, the worktree is removed (its branch kept), and the
-next setup creates it again and runs the step again.
+**Fails** (exit 1) when the project's worktree step exits non-zero, or
+when the submodule `SPHarness/` cannot be filled (its origin does not
+answer): nothing is pushed, the worktree is removed (its branch kept),
+and the next setup creates it again and runs the step again. A worktree already set up whose
+submodule is empty, since its setup was killed, is filled where it is, and
+kept if that fails.
 **Stops** (exit 3, nothing created) on an open blocker or one closed as
 "not planned", unless `--despite-blockers`; or when `--auto` finds
 nothing to start. See [issue-links.md](issue-links.md).
@@ -188,7 +192,8 @@ or by hand with `/sph-finish-task`.
 **Does**: a script owns the sequence. With an open PR it waits for CI,
 checks that the PR is ready (every check green or skipped, not a draft,
 no conflict, nothing in the worktree that is not in the PR), merges the
-head it validated, updates the main checkout, re-renders its agents and
+head it validated, updates the main checkout, its submodule `SPHarness/`
+included ("When the harness is a submodule", below), re-renders its agents and
 runs the project's after-merge step there; then it deletes the remote branch and
 removes the worktree. Without a PR, or with a closed one, it only cleans
 up. The clean-up runs in this order: the remote branch is deleted; the
@@ -215,6 +220,26 @@ agent does not ask again when CI is green. It stops and asks when CI is red, the
 cannot merge, the worktree holds local work, or GitHub cannot be read;
 it merges past a check only on the user's explicit words.
 
+**When the harness is a submodule** (`SPHarness/scripts/harness_submodule.py`):
+
+- The worktree's local work holds also the commits inside `SPHarness/`,
+  stashes included, that are on no branch of its origin, and such a
+  commit that the PR records. They block the merge, "merge anyway"
+  included, and the removal asks first. Push them to a branch of the
+  harness's origin, or move `SPHarness/` to a commit that is on one. A
+  commit that the PR's base already records never counts: what the task
+  did not bring does not block it. An empty `SPHarness/` cannot tell where
+  the commit that the PR brings is: it blocks too, and the advice is the
+  command that fills it.
+- After the merge, the main checkout's `SPHarness/` is brought to the
+  recorded commit, before the render. It is left as it is, with a
+  `Warning:` line, when it holds work: files not committed, or commits on
+  no branch of its origin that the project never recorded. Save the work first, then run
+  `git submodule update --init SPHarness`, which takes an unpublished
+  commit out of sight. The finish goes on either way.
+- A merge of the base moves the recorded commit, not the files: the
+  advice on a conflict, and on a worktree left so, names that command.
+
 ---
 
 ## `release` (`sph-release`)
@@ -227,7 +252,9 @@ the project's release step (`scripts/project/release.sh`), which writes
 the project's version, commits what it changed, tags and pushes, and refuses if the
 pull moved `HEAD`. The script refuses a branch other than the project's
 base (`base_branch`), a dirty tree, and local commits `origin` does not
-have; settings that cannot give the base (exit 2) and a project with no
+have. When the harness is a submodule, its files are brought to the
+pulled commit, as after a merge; left as they are for their work, they
+make the tree dirty. Settings that cannot give the base (exit 2) and a project with no
 release step (exit 1) stop it before the pull. See
 [project-scripts.md](project-scripts.md).
 **Output**: the tag; what it starts (a release workflow, say) is the

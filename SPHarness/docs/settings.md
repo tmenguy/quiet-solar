@@ -80,7 +80,8 @@ which are the factory's ([lane-model.md](lane-model.md)). Required.
   SPHarness/scripts/targets.py <path>…` prints the class of any path.
 - **The harness's own places** have their class in every project, and a
   setting that lists one is refused: `SPHarness/`, `.sph/`, `.claude/`,
-  `docs/project/`, `AGENTS.md` and `CLAUDE.md` are factory,
+  `docs/project/`, `AGENTS.md`, `CLAUDE.md` and `.gitmodules` (where git
+  declares the submodules: the harness may be one) are factory,
   `docs/product/` is product, `docs/stories/` is neutral. A path below
   one may be listed, in another class.
 - **What reads it**: the lane check, the doc-drift check (which tracks
@@ -400,7 +401,9 @@ recreated since without its `.git` is removed first when it holds only
 stops the setup, which names the files to move out. An unreadable one
 stops it on its permissions. A worktree moved by hand into the
 directory the settings give is relinked (`git worktree repair`), not
-rebuilt. The local branch and its unpushed commits are kept. A
+rebuilt; but when the harness is a submodule, git cannot manage a moved
+worktree: the setup stops before it changes anything, and names the
+place to move it back to. The local branch and its unpushed commits are kept. A
 **locked** worktree is never removed: the setup stops and says how to
 get out — mount its volume and re-run, or `git worktree unlock <path>`
 and re-run, which then drops it and rebuilds it.
@@ -414,7 +417,8 @@ directory's `.git` file then points at the new worktree: `git status`,
 `git add` or `git commit` run there read and change the new worktree's
 index and HEAD. Copy the uncommitted files out of the old directory,
 then delete it; do not run git in it. To avoid it, move a worktree only
-into the directory the settings give, and lock a worktree that lives on
+into the directory the settings give (none when the harness is a
+submodule), and lock a worktree that lives on
 a removable volume (`git worktree lock <path>`).
 
 The finish, the cleanup

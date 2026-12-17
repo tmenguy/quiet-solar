@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 
 from SPHarness.tests._paths import HARNESS_SCRIPTS
-from SPHarness.tests._sample import SAMPLE_NAMES, make_sample
+from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, HarnessOrigin, make_sample, make_submodule
 
 PR = 485
 BRANCH = SAMPLE_NAMES.branch(PR)
@@ -168,7 +168,7 @@ def run_main(capsys: pytest.CaptureFixture[str], module: Any, *args: str) -> tup
     data = json.loads(out)
     assert set(data) == KEYS, data
     assert set(data["checks"]) == {"total", "passed", "skipped", "pending", "failed"}
-    assert set(data["local"]) == {"uncommitted", "unpushed"}
+    assert set(data["local"]) == {"uncommitted", "unpushed", "harness_unpushed"}
     assert isinstance(data["detail"], str) and data["detail"]
     return rc, data
 
@@ -192,7 +192,7 @@ def test_ready_when_all_green(env, capsys) -> None:
     assert out["head_sha"] == repo.head()
     assert out["checks"] == {"total": 3, "passed": 2, "skipped": 1, "pending": 0, "failed": 0}
     assert out["failed"] == [] and out["pending"] == [] and out["blockers"] == []
-    assert out["local"] == {"uncommitted": [], "unpushed": 0}
+    assert out["local"] == {"uncommitted": [], "unpushed": 0, "harness_unpushed": 0}
     # A ready verdict returns at once: no wait.
     assert clock.sleeps == []
     # gh reads the repository of the worktree it checks.
@@ -216,7 +216,7 @@ def test_ready_when_local_head_is_behind_pr_head(env, capsys) -> None:
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
     assert (rc, out["status"]) == (0, "ready")
     assert out["head_sha"] == pr_head
-    assert out["local"] == {"uncommitted": [], "unpushed": 0}
+    assert out["local"] == {"uncommitted": [], "unpushed": 0, "harness_unpushed": 0}
 
 
 # --------------------------------------------------------------------------- #
@@ -396,7 +396,7 @@ def test_modified_file_blocks(env, capsys) -> None:
     rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=180))
     assert (rc, out["status"]) == (2, "blocked")
     assert out["blockers"] == ["uncommitted"]
-    assert out["local"] == {"uncommitted": ["M .gitignore"], "unpushed": 0}
+    assert out["local"] == {"uncommitted": ["M .gitignore"], "unpushed": 0, "harness_unpushed": 0}
     assert clock.sleeps == []
 
 
@@ -421,7 +421,7 @@ def test_unpushed_commit_blocks_before_waiting(env, capsys) -> None:
     rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=180))
     assert (rc, out["status"]) == (2, "blocked")
     assert out["blockers"] == ["unpushed"]
-    assert out["local"] == {"uncommitted": [], "unpushed": 2}
+    assert out["local"] == {"uncommitted": [], "unpushed": 2, "harness_unpushed": 0}
     assert "2" in out["detail"]
     # At the first reading, before any wait.
     assert clock.sleeps == []
@@ -447,7 +447,91 @@ def test_merged_with_local_work_reports_both(env, capsys) -> None:
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
     assert (rc, out["status"]) == (2, "blocked")
     assert out["blockers"] == ["merged", "uncommitted", "unpushed"]
-    assert out["local"] == {"uncommitted": ["?? notes.txt"], "unpushed": 1}
+    assert out["local"] == {"uncommitted": ["?? notes.txt"], "unpushed": 1, "harness_unpushed": 0}
+
+
+# --------------------------------------------------------------------------- #
+# The harness as a submodule
+# --------------------------------------------------------------------------- #
+
+
+@pytest.fixture
+def harness(env, repo: Repo) -> HarnessOrigin:
+    """The sample's ``SPHarness/`` made a submodule, on the base and on the branch, both pushed."""
+    (repo.work / "SPHarness").mkdir()
+    (repo.work / "SPHarness" / "tool.py").write_text("1\n")
+    repo.git("add", "-A")
+    repo.git("commit", "-q", "-m", "the harness")
+    harness = make_submodule(repo.origin.parent, repo.work)
+    repo.git("push", "-q", "origin", f"HEAD:{SAMPLE_BASE}")
+    repo.git("fetch", "-q", "origin")
+    return harness
+
+
+def _made_inside(repo: Repo) -> str:
+    """A commit made in the submodule, which its origin does not have, recorded by the project; the project's."""
+    repo.commit("mine.py", cwd=repo.work / "SPHarness")
+    repo.git("commit", "-q", "-m", "record it", "SPHarness")
+    return repo.head()
+
+
+def test_a_submodule_with_nothing_of_its_own_blocks_nothing(env, capsys, harness: HarnessOrigin) -> None:
+    repo, fake, _clock, pr_ready = env
+    fake.views = [ok(fake.view(headRefOid=repo.head(), baseRefName=SAMPLE_BASE))]
+    rc, out = run_main(capsys, pr_ready, *ready_args(repo))
+    assert (rc, out["status"]) == (0, "ready")
+    assert out["local"]["harness_unpushed"] == 0
+
+
+@pytest.mark.parametrize("behind", [False, True])
+def test_an_unpublished_commit_of_the_submodule_blocks(env, capsys, harness: HarnessOrigin, behind: bool) -> None:
+    """Recorded by the PR's head, whether the worktree is on it or behind it: the project's status is clean."""
+    repo, fake, clock, pr_ready = env
+    head = _made_inside(repo)
+    repo.git("push", "-q", "--no-recurse-submodules", "origin", BRANCH)
+    if behind:
+        repo.git("reset", "-q", "--hard", "HEAD~1")
+        repo.git("submodule", "--quiet", "update", "--init", "SPHarness")
+    fake.views = [ok(fake.view(headRefOid=head, baseRefName=SAMPLE_BASE))]
+    rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=180))
+    assert (rc, out["status"]) == (2, "blocked")
+    assert out["blockers"] == ["harness-unpushed"]
+    assert out["local"] == {"uncommitted": [], "unpushed": 0, "harness_unpushed": 1}
+    assert "1 commit(s) inside SPHarness/ that are on no branch of its origin" in out["detail"]
+    assert clock.sleeps == [] and fake.times("checks") == []
+
+
+@pytest.mark.parametrize("fetched", [False, True])
+def test_a_merged_pr_still_shows_the_commit_it_brought(env, capsys, harness: HarnessOrigin, fetched: bool) -> None:
+    """The base records it once merged: it is the task's all the same, and only the worktree holds it."""
+    repo, fake, _clock, pr_ready = env
+    head = _made_inside(repo)
+    base = repo.git("rev-parse", f"origin/{SAMPLE_BASE}")
+    merge = repo.git("commit-tree", f"{head}^{{tree}}", "-p", base, "-p", head, "-m", "merge")
+    repo.git("push", "-q", "--no-recurse-submodules", "origin", f"{head}:{BRANCH}", f"{merge}:{SAMPLE_BASE}")
+    if not fetched:
+        repo.git("update-ref", f"refs/remotes/origin/{SAMPLE_BASE}", base)
+    view = {"state": "MERGED", "baseRefName": SAMPLE_BASE, "mergeCommit": {"oid": merge if fetched else "a" * 40}}
+    fake.views = [ok(fake.view(headRefOid=head, **view))]
+    _rc, out = run_main(capsys, pr_ready, *ready_args(repo))
+    assert out["blockers"] == ["merged", "harness-unpushed"]
+
+
+def test_a_submodule_that_cannot_be_read_is_a_failed_read(env, capsys, harness: HarnessOrigin) -> None:
+    repo, fake, _clock, pr_ready = env
+    fake.views = [ok(fake.view(headRefOid=repo.head(), baseRefName=SAMPLE_BASE))]
+    inside = repo.work / "SPHarness" / ".git"
+    real = fake.real_run
+
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[:3] == ["git", "-C", str(inside.parent)] and cmd[3] == "rev-list":
+            return subprocess.CompletedProcess(cmd, 128, "", "fatal: bad object")
+        return real(cmd, **kwargs)
+
+    fake.real_run = run
+    rc, out = run_main(capsys, pr_ready, *ready_args(repo))
+    assert (rc, out["status"]) == (3, "error")
+    assert "fatal: bad object" in out["detail"]
 
 
 # --------------------------------------------------------------------------- #
