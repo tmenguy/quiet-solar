@@ -277,7 +277,8 @@ def _installed(root: Path) -> list[Line]:
 
 
 def _submodule(root: Path) -> Iterator[Line]:
-    """When ``SPHarness/`` is a submodule: whether its files are the ones that the project records, in its index."""
+    """When ``SPHarness/`` is a submodule: whether its files are the ones that the project records, in its index,
+    and whether the project fetches without it."""
     if not harness_submodule.is_submodule(root):
         return
     thing = f"{harness_submodule.NAME}/, at the commit the project records"
@@ -285,6 +286,9 @@ def _submodule(root: Path) -> Iterator[Line]:
         what = harness_submodule.off_record(root)
     except harness_submodule.GitError as exc:
         what = str(exc)
+    yield Line(MISSING, thing, what) if what else Line(OK, thing)
+    thing = f".gitmodules, no fetch of {harness_submodule.NAME}/ with the project"
+    what = harness_submodule.fetches_alone(root)
     yield Line(MISSING, thing, what) if what else Line(OK, thing)
 
 

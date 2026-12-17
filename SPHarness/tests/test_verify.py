@@ -1006,7 +1006,7 @@ def test_the_harness_tests_path_and_flag_have_one_definition() -> None:
 # The harness as a submodule
 # --------------------------------------------------------------------------- #
 
-PROJECT_CHECKS = ["SPHarness/tests", *SETTINGS, "--confcutdir=SPHarness/tests", "-n", "auto", "-m", "project_check"]
+PROJECT_CHECKS = ["SPHarness/tests", "-m", "project_check", *SETTINGS, "--confcutdir=SPHarness/tests", "-n", "auto"]
 WHY = "SPHarness/ is a submodule: its own tests run in its repository"
 
 

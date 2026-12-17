@@ -255,6 +255,26 @@ class HarnessOrigin:
         self.git("checkout", "-q", SAMPLE_BASE)
         return commit
 
+    def commit_inside(self, tree: Path) -> str:
+        """Make a commit in the submodule of ``tree``, which nobody publishes; the commit."""
+        inside = tree / "SPHarness"
+        write_files(inside, {"mine.py": "mine\n"})
+        self.git("add", "mine.py", cwd=inside)
+        self.git("commit", "-q", "-m", "mine", cwd=inside)
+        return self.git("rev-parse", "HEAD", cwd=inside)
+
+    def recorded_elsewhere(self, commit: str, *, branch: str = SAMPLE_BASE) -> None:
+        """``branch`` of the project's origin, beside the harness's, records ``commit``: pushed from another checkout,
+        which holds no file of the submodule."""
+        other = self.clone.parent / "elsewhere"
+        if not other.exists():
+            self.git("clone", "-q", str(self.origin.parent / "origin.git"), str(other), cwd=other.parent)
+        self.git("fetch", "-q", "origin", cwd=other)
+        self.git("checkout", "-q", "-B", branch, f"origin/{branch}", cwd=other)
+        self.git("update-index", "--cacheinfo", f"160000,{commit},SPHarness", cwd=other)
+        self.git("commit", "-q", "-m", "move the harness", cwd=other)
+        self.git("push", "-q", "origin", branch, cwd=other)
+
     def drop(self, branch: str) -> None:
         """Delete ``branch`` on the origin: its commits stay there, on no branch."""
         self.git("push", "-q", "origin", "--delete", branch)
@@ -269,7 +289,7 @@ class HarnessOrigin:
 
 def make_submodule(root: Path, main: Path) -> HarnessOrigin:
     """Turn the directory ``SPHarness/`` of the checkout ``main`` into a submodule, whose origin is under ``root``: one
-    commit, pushed."""
+    commit, pushed. It is added as ``SPHarness/docs/install.md`` says."""
     harness = HarnessOrigin(origin=root / "harness.git", clone=root / "harness")
     harness.git("init", "-q", "--bare", str(harness.origin), cwd=root)
     (main / "SPHarness").rename(harness.clone)
@@ -280,6 +300,8 @@ def make_submodule(root: Path, main: Path) -> HarnessOrigin:
     harness.git("push", "-q", "-u", "origin", SAMPLE_BASE)
     harness.git("rm", "-r", "-q", "--cached", "SPHarness", cwd=main)
     harness.git("submodule", "--quiet", "add", str(harness.origin), "SPHarness", cwd=main)
+    harness.git("config", "-f", ".gitmodules", "submodule.SPHarness.fetchRecurseSubmodules", "false", cwd=main)
+    harness.git("add", ".gitmodules", cwd=main)
     harness.git("commit", "-q", "-m", "the harness is a submodule", cwd=main)
     harness.git("push", "-q", cwd=main)
     return harness

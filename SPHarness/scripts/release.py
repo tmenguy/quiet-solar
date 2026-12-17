@@ -153,10 +153,9 @@ def prepare(base: str) -> tuple[str, str]:
     if branch != base:
         raise ReleaseError(f"Must be on {base} branch, currently on {branch}")
     main_dir = get_main_worktree()
-    recorded = harness_submodule.recorded(main_dir) if harness_submodule.is_submodule(main_dir) else None
     _git(["pull"])
     if harness_submodule.is_submodule(main_dir):
-        harness = harness_submodule.update(main_dir, recorded)
+        harness = harness_submodule.update(main_dir)
         if harness is not None and not harness.done:
             print(f"warning: {harness.text}", file=sys.stderr)
     render_agents_after_pull()

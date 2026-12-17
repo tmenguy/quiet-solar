@@ -3,8 +3,9 @@
 A project may hold the harness as a submodule, its own repository at the same
 place. Git then treats it apart: a merge moves the commit that the project
 records, not the files; the project's status shows the files changed inside,
-but neither a commit nor a stash made there; and the removal of a worktree
-deletes them. The scripts of the pipeline ask this module.
+and a commit made there until the project records it, but never a stash; and
+the removal of a worktree deletes them. The scripts of the pipeline ask this
+module.
 
 The index says which case it is: ``SPHarness`` recorded with the mode of a
 submodule. It answers even when the directory is empty.
@@ -15,7 +16,9 @@ submodule. It answers even when the directory is empty.
   :func:`describe`, the words for them;
 - :func:`update`: bring the files to the recorded commit, in the main
   checkout;
-- :func:`off_record`: what to do when another commit is checked out.
+- :func:`off_record`: what to do when another commit is checked out;
+- :func:`fetches_alone`: what to do when a fetch of the project also fetches
+  the submodule, and fails with it.
 
 ``worktree-setup.sh`` asks git the same question by itself: it starts no
 Python. Standard library only, with its siblings.
@@ -23,7 +26,9 @@ Python. Standard library only, with its siblings.
 
 from __future__ import annotations
 
+import shlex
 import subprocess
+from collections.abc import Collection
 from pathlib import Path
 from typing import NamedTuple
 
@@ -77,37 +82,42 @@ def is_submodule(tree: Path) -> bool:
         return False
 
 
+def is_empty(tree: Path) -> bool:
+    """Whether the submodule of ``tree`` holds nothing: git, asked there, would answer for the project around it."""
+    return not (tree / NAME / ".git").exists()
+
+
 def checked_out(tree: Path) -> str | None:
     """The commit that is checked out in the submodule of ``tree``; ``None`` when it is empty. Raises
     :class:`GitError`."""
-    inside = tree / NAME
-    # In an empty directory, git would answer for the project around it.
-    if not (inside / ".git").exists():
-        return None
-    return _answer(inside, "rev-parse", "HEAD").strip()
+    return None if is_empty(tree) else _answer(tree / NAME, "rev-parse", "HEAD").strip()
 
 
-def _there(inside: Path, commit: str | None) -> bool:
-    """Whether the submodule ``inside`` holds ``commit``."""
-    return commit is not None and _git(inside, "cat-file", "-e", f"{commit}^{{commit}}").returncode == 0
+def _ever_recorded(tree: Path) -> set[str]:
+    """Every commit that the history of the project ``tree`` records for the submodule."""
+    changes = _answer(tree, "log", "--full-history", "--raw", "--no-abbrev", "--format=", "--", NAME)
+    # `:<old mode> <new mode> <old commit> <new commit> <status>`, then the path.
+    entries = [line.partition("\t")[0].split() for line in changes.splitlines() if line.startswith(":")]
+    return {entry[3] for entry in entries if entry[1] == _MODE}
 
 
-def _count(inside: Path, wanted: str | None, known: str | None) -> int:
+def _count(inside: Path, wanted: str | None, known: Collection[str]) -> int:
     """The commits of the submodule ``inside`` that no branch of its origin holds, as far as its local copy knows: its
-    ``HEAD``, its branches, its stashes and ``wanted``, less ``known`` and what precedes it."""
+    ``HEAD``, its branches, its stashes and ``wanted``, less the ones of ``known`` and what precedes them."""
     # The reference of the stashes holds the last one only.
     tips = ["HEAD", "--branches", *_answer(inside, "stash", "list", "--format=%H").split()]
-    if _there(inside, wanted):
-        tips.append(str(wanted))
-    # A commit that is not here precedes none that is.
-    less = ["--remotes=origin", *([known] if known is not None and _there(inside, known) else [])]
-    count = int(_answer(inside, "rev-list", "--count", *tips, "--not", *less))
-    if wanted not in (None, known) and not _there(inside, wanted):
-        count += 1
-    return count
+    absent = 0
+    if wanted is not None and wanted not in known:
+        if _git(inside, "cat-file", "-e", f"{wanted}^{{commit}}").returncode == 0:
+            tips.append(wanted)
+        else:
+            absent = 1
+    # `--ignore-missing`: a known commit that is not here precedes none that is.
+    less = ["--remotes=origin", *known]
+    return absent + int(_answer(inside, "rev-list", "--count", "--ignore-missing", *tips, "--not", *less))
 
 
-def _checked_count(inside: Path, wanted: str | None, known: str | None) -> int:
+def _checked_count(inside: Path, wanted: str | None, known: Collection[str]) -> int:
     """:func:`_count`, again after a fetch of the origin when it finds a commit: one may have been pushed from
     elsewhere. A fetch that fails keeps the first answer."""
     count = _count(inside, wanted, known)
@@ -128,24 +138,26 @@ def unpublished(tree: Path, *, head: str, base: str | None) -> int:
     if recorded(tree) is None:
         return 0
     wanted = recorded(tree, head)
-    known = recorded(tree, base) if base is not None else None
-    if checked_out(tree) is None:
+    left = recorded(tree, base) if base is not None else None
+    if is_empty(tree):
         # Nothing was made in an empty directory, and it cannot tell where the recorded commit is.
-        return int(wanted not in (None, known))
-    return _checked_count(tree / NAME, wanted, known)
+        return int(wanted not in (None, left))
+    return _checked_count(tree / NAME, wanted, [left] if left is not None else [])
 
 
-def describe(count: int) -> str:
-    """The commits that :func:`unpublished` counted, in words."""
+def describe(tree: Path, count: int) -> str:
+    """The commits that :func:`unpublished` counted in ``tree``, in words."""
+    if is_empty(tree):
+        return f"{NAME}/, which is empty: whether a branch of its origin has the commit to record is not known"
     return f"{count} commit(s) inside {NAME}/ that are on no branch of its origin"
 
 
-def update(tree: Path, before: str | None) -> Update | None:
+def update(tree: Path) -> Update | None:
     """Bring the submodule of ``tree``, a main checkout, to the commit that its index records.
 
     ``None`` when there is nothing to do: a directory, or the right commit. It is left as it is when it holds work:
-    files not committed, or commits on no branch of its origin, less ``before``, the commit that the project recorded
-    before its own files were updated. Never raises.
+    files not committed, or commits on no branch of its origin. A commit that the project's history recorded is no such
+    work, nor is what precedes it: an earlier update that failed may have left it there. Never raises.
     """
     where = tree / NAME
     try:
@@ -153,7 +165,7 @@ def update(tree: Path, before: str | None) -> Update | None:
         there = checked_out(tree) if wanted is not None else None
         if wanted == there:
             return None
-        held = _held(where, before) if there is not None else None
+        held = _held(tree) if there is not None else None
     except GitError as exc:
         return Update(False, f"{where} could not be read ({exc}); run: {COMMAND}")
     if held is not None:
@@ -167,10 +179,11 @@ def update(tree: Path, before: str | None) -> Update | None:
     return Update(True, f"{where} brought to {str(wanted)[:10]}, the commit that the project records.")
 
 
-def _held(inside: Path, before: str | None) -> str | None:
-    """The work that the submodule ``inside`` holds, with how to save it; ``None`` when it holds none."""
+def _held(tree: Path) -> str | None:
+    """The work that the submodule of ``tree`` holds, with how to save it; ``None`` when it holds none."""
+    inside = tree / NAME
     files = len(_answer(inside, "status", "--porcelain").splitlines())
-    commits = _checked_count(inside, None, before)
+    commits = _checked_count(inside, None, _ever_recorded(tree))
     parts = [
         *([f"{files} file(s) not committed"] if files else []),
         *([f"{commits} commit(s) that are on no branch of its origin"] if commits else []),
@@ -193,3 +206,19 @@ def off_record(tree: Path) -> str | None:
     if there is None:
         return f"run: {COMMAND}"
     return f"run: {COMMAND}, or git add {NAME} when this task moves the harness"
+
+
+def fetches_alone(tree: Path) -> str | None:
+    """What to do when a fetch of the project ``tree`` also fetches its submodule, git's default; ``None`` when there is
+    nothing to do. Such a fetch fails when the submodule's origin does not answer, though the project's does.
+
+    One line of ``.gitmodules`` settles it for every fetch, of a script or by hand; a fetch that asks for the
+    submodules still takes them.
+    """
+    declared = _git(tree, "config", "-f", ".gitmodules", "--get-regexp", r"^submodule\..*\.path$").stdout.splitlines()
+    paths = dict(reversed(line.rsplit(" ", 1)) for line in declared)
+    key = f"{paths.get(NAME, f'submodule.{NAME}.path').removesuffix('.path')}.fetchRecurseSubmodules"
+    value = _git(tree, "config", "-f", ".gitmodules", "--type=bool", "--get", key)
+    if value.stdout.strip() == "false":
+        return None
+    return f"run: git config -f .gitmodules {shlex.quote(key)} false, then git add .gitmodules"

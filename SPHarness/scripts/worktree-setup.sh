@@ -19,7 +19,8 @@
 # In a new or rebuilt worktree whose branch records SPHarness as a git submodule,
 # the script first fills it at the recorded commit: git leaves it empty. On a
 # failure, the worktree is removed and its branch kept, as after a failed step of
-# the project. Then it links the worktree's .sph/venv to the
+# the project. A worktree already set up whose SPHarness is empty (a setup was
+# killed) is filled too, and kept whatever happens. Then it links the worktree's .sph/venv to the
 # main checkout's when that exists (SPHarness/scripts/harness_env.py holds
 # the rule), then runs the project's brick, the main checkout's
 # scripts/project/worktree.sh, when there is one
@@ -91,15 +92,18 @@ _sph_drop_worktree() {
 }
 
 # The harness's files in the worktree, when it is a submodule: its own copy, at
-# the commit the index records, downloaded from its origin. A worktree without
-# them is of no use, and the next run would keep it as already set up.
+# the commit the index records, downloaded from its origin. On a failure, the
+# worktree that this run created is removed: it is of no use. With `keep`, it is
+# left: another run created it, and it may hold work.
+# The address of a submodule is kept in the repository's configuration, which no
+# update changes; the script does not either, since the user may have set it.
 _sph_fill_harness() {
     if ! git -C "$WORKTREE_DIR" ls-files -s -- SPHarness | _sph_records_submodule; then
         return 0
     fi
     if ! git -C "$WORKTREE_DIR" submodule update --init SPHarness >&2; then
-        _sph_drop_worktree
-        echo "Error: SPHarness/ could not be filled in ${WORKTREE_DIR} (git submodule update --init SPHarness): fix what git says above, then run the setup again" >&2
+        [ "${1:-}" = "keep" ] || _sph_drop_worktree
+        echo "Error: SPHarness/ could not be filled in ${WORKTREE_DIR} (git submodule update --init SPHarness): fix what git says above (when the address of the harness changed in .gitmodules: git submodule sync SPHarness, in the main checkout), then run the setup again" >&2
         exit 1
     fi
 }
@@ -356,6 +360,8 @@ if [ -d "$WORKTREE_DIR" ]; then
         fi
         ACTUAL_UPSTREAM="$(git -C "$WORKTREE_DIR" rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null || echo "")"
         if [ "$ACTUAL_HEAD" = "$BRANCH" ] && [ "$ACTUAL_UPSTREAM" = "origin/${BRANCH}" ]; then
+            # Only an interrupted fill leaves no script there.
+            [ -e "${WORKTREE_DIR}/SPHarness/scripts" ] || _sph_fill_harness keep
             # setup_task.py (_worktree_kept) reads this line: keep its wording in step.
             echo "Worktree ${WORKTREE_DIR} already set up on ${BRANCH} tracking origin/${BRANCH}."
             exit 0
@@ -463,8 +469,31 @@ fi
 
 # Fetch latest so origin/<base> is up to date (safe whatever branch the main checkout is on)
 echo "Fetching latest from origin..."
-# The main checkout's copy of a submodule is not used: its origin out of reach is no reason to stop here.
-git -C "$MAIN_DIR" fetch --no-recurse-submodules origin
+git -C "$MAIN_DIR" fetch origin
+
+# When this run rebuilds the worktree, the local ${BRANCH}
+# may have been recreated from origin/<base> (if refs/heads/${BRANCH} was
+# also deleted before the rerun). If origin/${BRANCH} has commits not in
+# origin/<base>, the divergence check below would refuse-and-loop forever:
+# every rerun re-recreates the same fresh branch, the same divergence
+# reappears, the push refuses, the partial-state arm fires next time,
+# and the cycle repeats. Since the rebuild path threw away local state
+# deliberately, resetting local to origin/${BRANCH} loses no work and
+# turns `push -u` below into a no-op upload + upstream-set.
+# Before the worktree exists: whatever fails after it, its removal leaves a
+# branch that the next setup can push, and the files are filled once.
+if [ "$WORKTREE_RECOVERED" = "yes" ]; then
+    REBUILT_TIP="$(git -C "$MAIN_DIR" ls-remote --heads origin "refs/heads/${BRANCH}" | awk '{print $1}')"
+    if [ -n "$REBUILT_TIP" ]; then
+        echo "Worktree was rebuilt; resetting local ${BRANCH} to match origin/${BRANCH}..."
+        if ! git -C "$MAIN_DIR" branch --force --no-track "$BRANCH" "$REBUILT_TIP"; then
+            echo "Error: failed to reset local ${BRANCH} to origin/${BRANCH}."
+            echo "Resolve manually:"
+            echo "  cd ${MAIN_DIR} && git fetch origin ${BRANCH} && git branch --force ${BRANCH} origin/${BRANCH}"
+            exit 1
+        fi
+    fi
+fi
 
 # Create worktrees parent directory if needed
 mkdir -p "$WORKTREES_DIR"
@@ -575,34 +604,6 @@ fi
 REMOTE_TIP="$(echo "$REMOTE_TIP_OUTPUT" | awk '{print $1}')"
 # Empty REMOTE_TIP now genuinely means "branch doesn't exist on origin",
 # not "ls-remote failed" and not "stderr contaminated the SHA pipeline".
-
-# When this run rebuilt the worktree, the local ${BRANCH}
-# may have been recreated from origin/<base> (if refs/heads/${BRANCH} was
-# also deleted before the rerun). If origin/${BRANCH} has commits not in
-# origin/<base>, the divergence check below would refuse-and-loop forever:
-# every rerun re-recreates the same fresh branch, the same divergence
-# reappears, the push refuses, the partial-state arm fires next time,
-# and the cycle repeats. Since the rebuild path threw away local state
-# deliberately, resetting local to origin/${BRANCH} loses no work and
-# turns `push -u` below into a no-op upload + upstream-set.
-if [ "$WORKTREE_RECOVERED" = "yes" ] && [ -n "$REMOTE_TIP" ]; then
-    echo "Worktree was rebuilt; resetting local ${BRANCH} to match origin/${BRANCH}..."
-    # Need the remote ref locally before we can reset to it.
-    FETCH_RECOVERY_STDERR="$(mktemp -t worktree-setup.XXXXXX)"
-    TMPFILES+=("$FETCH_RECOVERY_STDERR")
-    if ! git -C "$WORKTREE_DIR" fetch --no-recurse-submodules origin "$BRANCH" 2>"$FETCH_RECOVERY_STDERR"; then
-        echo "Warning: fetch of origin/${BRANCH} for post-recovery reset failed."
-        echo "  Stderr: $(cat "$FETCH_RECOVERY_STDERR")"
-        echo "Continuing — divergence check below will report if push would non-FF."
-    elif ! git -C "$WORKTREE_DIR" reset --hard "origin/$BRANCH"; then
-        echo "Error: failed to reset local ${BRANCH} to origin/${BRANCH}."
-        echo "Resolve manually:"
-        echo "  cd ${WORKTREE_DIR} && git reset --hard origin/${BRANCH}"
-        exit 1
-    fi
-    # The reset moved the recorded commit, not the files.
-    _sph_fill_harness
-fi
 
 if [ -n "$REMOTE_TIP" ]; then
     LOCAL_TIP="$(git -C "$WORKTREE_DIR" rev-parse "$BRANCH")"

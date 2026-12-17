@@ -324,7 +324,7 @@ def _local_work(task: Task, base: str) -> dict[str, Any]:
             "error", f"the worktree's state could not be read: {_last_line(status if status.returncode else count)}"
         )
     try:
-        inside = pr_ready.harness_unpushed(str(task.work_dir), "HEAD", f"origin/{base}")
+        inside = pr_ready.harness_unpushed(str(task.work_dir), "HEAD", f"origin/{base}", branch=base)
     except harness_submodule.GitError as exc:
         raise Stop("error", f"the worktree's state could not be read: {exc}") from None
     return {
@@ -338,14 +338,14 @@ def _shown(lines: list[str]) -> str:
     return ", ".join(lines[:10]) + (", …" if len(lines) > 10 else "")
 
 
-def _describe_local(local: dict[str, Any]) -> str:
+def _describe_local(task: Task, local: dict[str, Any]) -> str:
     parts = []
     if local["uncommitted"]:
         parts.append(f"{len(local['uncommitted'])} uncommitted or untracked file(s) ({_shown(local['uncommitted'])})")
     if local["unpushed"]:
         parts.append(f"{local['unpushed']} commit(s) that are not on GitHub")
     if local["harness_unpushed"]:
-        parts.append(harness_submodule.describe(local["harness_unpushed"]))
+        parts.append(harness_submodule.describe(task.work_dir, local["harness_unpushed"]))
     return " and ".join(parts)
 
 
@@ -399,8 +399,7 @@ def _unblocked(task: Task) -> str:
 def _update_main(task: Task, base: str, done: list[str]) -> bool:
     """Fast-forward the main checkout to ``origin/<base>``, the merged PR's base, when it is on that branch, then bring
     its submodule ``SPHarness/`` to the recorded commit; False when it is not there afterwards."""
-    # The submodule's origin out of reach is no reason to leave the project behind.
-    fetch = _git(task.main_dir, "fetch", "--no-recurse-submodules", "origin")
+    fetch = _git(task.main_dir, "fetch", "origin")
     if fetch.returncode != 0:
         done.append(f"Warning: origin could not be fetched in the main checkout ({_last_line(fetch)}).")
         return False
@@ -408,16 +407,12 @@ def _update_main(task: Task, base: str, done: list[str]) -> bool:
     if not base or branch != base:
         done.append(f"Warning: the main checkout is on '{branch}', not on {base}: it was left as it is.")
         return False
-    try:
-        recorded = harness_submodule.recorded(task.main_dir)
-    except harness_submodule.GitError:
-        recorded = None
     merge = _git(task.main_dir, "merge", "--ff-only", f"origin/{base}")
     if merge.returncode != 0:
         done.append(f"Warning: the main checkout could not be fast-forwarded to origin/{base} ({_last_line(merge)}).")
         return False
     done.append(f"Main checkout fast-forwarded to origin/{base}.")
-    harness = harness_submodule.update(task.main_dir, recorded)
+    harness = harness_submodule.update(task.main_dir)
     if harness is not None:
         done.append(harness.text if harness.done else f"Warning: {harness.text}")
     return True
@@ -648,9 +643,11 @@ def abandon(task: Task, args: argparse.Namespace, pr: dict[str, Any] | None) -> 
         facts.append(f"{task.branch} has no PR.")
     if any(local.values()):
         # The project's own commits stay on the local branch; the submodule's go with the worktree.
-        inside = [f"the commits inside {harness_submodule.NAME}/"] if local["harness_unpushed"] else []
-        lost = " and ".join([*(["the uncommitted files"] if local["uncommitted"] or not inside else []), *inside])
-        facts.append(f"The worktree holds {_describe_local(local)}: removing it loses {lost}.")
+        lost = ["the uncommitted files"] if local["uncommitted"] else []
+        if local["harness_unpushed"] and not harness_submodule.is_empty(task.work_dir):
+            lost.append(f"the commits inside {harness_submodule.NAME}/")
+        loss = f": removing it loses {' and '.join(lost)}" if lost else ""
+        facts.append(f"The worktree holds {_describe_local(task, local)}{loss}.")
         if not args.discard_local_work:
             needed.append("--discard-local-work")
     if needed:
@@ -682,7 +679,7 @@ def after_merge(
     holds_work = any(local.values())
     if holds_work and not (args.discard_local_work or args.keep_worktree):
         question = (
-            f"PR #{pr['number']} is merged, but the worktree holds {_describe_local(local)} that are not in it. "
+            f"PR #{pr['number']} is merged, but the worktree holds {_describe_local(task, local)} that are not in it. "
             "Remove the worktree and lose this work?"
         )
         answers = [
@@ -795,7 +792,11 @@ def blocked(task: Task, pr: dict[str, Any], verdict: dict[str, Any]) -> dict[str
     lines += [f"- failed check {check['name']}: {check['link']}" for check in verdict["failed"]]
     hard = [code for code in verdict["blockers"] if code in _BLOCKER_ADVICE]
     then = f"then run {harness_submodule.COMMAND}, " if harness_submodule.is_submodule(task.work_dir) else ""
-    lines += [f"- {code}: {_BLOCKER_ADVICE[code].format(pr=pr['number'], base=pr['base'], then=then)}" for code in hard]
+    advice = dict(_BLOCKER_ADVICE)
+    if harness_submodule.is_empty(task.work_dir):
+        # It cannot tell where the commit that the PR records is: nothing was made there to push.
+        advice["harness-unpushed"] = f"{harness_submodule.NAME}/ is empty, run: {harness_submodule.COMMAND}"
+    lines += [f"- {code}: {advice[code].format(pr=pr['number'], base=pr['base'], then=then)}" for code in hard]
     if verdict["local"]["uncommitted"]:
         off_record = _off_record(task, verdict["local"])
         lines += [off_record] if off_record else []

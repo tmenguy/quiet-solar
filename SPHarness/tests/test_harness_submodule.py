@@ -36,19 +36,10 @@ def _recorded(sample: Sample) -> str:
     return sample.git("ls-files", "-s", NAME).stdout.split()[1]
 
 
-def _commit_inside(harness: HarnessOrigin, tree: Path, name: str = "mine.py") -> str:
-    """A commit made in the submodule of ``tree``, which nobody published."""
-    (tree / NAME / name).write_text("mine\n", encoding="utf-8")
-    harness.git("add", name, cwd=tree / NAME)
-    harness.git("commit", "-q", "-m", "mine", cwd=tree / NAME)
-    return harness.git("rev-parse", "HEAD", cwd=tree / NAME)
-
-
-def _record(sample: Sample, message: str = "move the harness") -> str:
-    """The project records the commit checked out in its submodule; the project's commit."""
+def _record(sample: Sample) -> None:
+    """The project records the commit checked out in its submodule."""
     sample.git("add", NAME)
-    sample.git("commit", "-q", "-m", message)
-    return sample.git("rev-parse", "HEAD").stdout.strip()
+    sample.git("commit", "-q", "-m", "move the harness")
 
 
 # --------------------------------------------------------------------------- #
@@ -62,7 +53,7 @@ def test_a_directory_is_no_submodule(hs: Any, plain: Sample) -> None:
     assert hs.recorded(plain.main, "HEAD") is None
     assert not hs.is_submodule(plain.main)
     assert hs.unpublished(plain.main, head="HEAD", base="HEAD") == 0
-    assert hs.update(plain.main, None) is None
+    assert hs.update(plain.main) is None
     assert hs.off_record(plain.main) is None
 
 
@@ -89,6 +80,18 @@ def test_an_empty_directory_has_no_commit(hs: Any, plain: Sample, harness: Harne
     assert COMMAND in hs.off_record(empty)
 
 
+def test_an_empty_directory_cannot_tell_where_another_commit_is(hs: Any, plain: Sample, harness: HarnessOrigin) -> None:
+    """It counts, published or not: a doubt blocks; and the words say that the directory is empty."""
+    harness.recorded_elsewhere(harness.version({"tool.py": "VERSION = 2\n"}))
+    plain.git("fetch", "-q", "origin")
+    empty = plain.root / "empty"
+    plain.git("worktree", "add", "-q", str(empty), "-b", "empty", f"origin/{SAMPLE_BASE}")
+    assert hs.unpublished(empty, head="HEAD", base="HEAD~1") == 1
+    assert hs.is_empty(empty) and not hs.is_empty(plain.main)
+    assert hs.describe(empty, 1).startswith("SPHarness/, which is empty")
+    assert hs.describe(plain.main, 1) == "1 commit(s) inside SPHarness/ that are on no branch of its origin"
+
+
 def test_a_tree_git_cannot_read(hs: Any, tmp_path: Path) -> None:
     """The one who counts work is told; the one who only asks which case it is takes it for a directory."""
     with pytest.raises(hs.GitError, match="not a git repository"):
@@ -109,7 +112,7 @@ def test_a_submodule_git_cannot_read(hs: Any, plain: Sample, harness: HarnessOri
         hs.checked_out(plain.main)
     with pytest.raises(hs.GitError):
         hs.unpublished(plain.main, head="HEAD", base="HEAD")
-    warning = hs.update(plain.main, None)
+    warning = hs.update(plain.main)
     assert not warning.done and COMMAND in warning.text
 
 
@@ -130,7 +133,7 @@ def test_the_commits_made_inside_are_counted(
     if work == "branch":
         harness.git("checkout", "-q", "-b", "mine", cwd=inside)
     if work in ("detached", "branch"):
-        _commit_inside(harness, plain.main)
+        harness.commit_inside(plain.main)
     if work == "branch":
         harness.git("checkout", "-q", "--detach", "HEAD~1", cwd=inside)
     for number in range({"stash": 1, "two stashes": 2, "edited": 1}.get(work, 0)):
@@ -144,7 +147,7 @@ def test_the_commits_made_inside_are_counted(
 
 def test_a_commit_pushed_from_elsewhere_is_found_by_a_fetch(hs: Any, plain: Sample, harness: HarnessOrigin) -> None:
     inside = plain.main / NAME
-    commit = _commit_inside(harness, plain.main)
+    commit = harness.commit_inside(plain.main)
     assert hs.unpublished(plain.main, head="HEAD", base="HEAD") == 1
     harness.git("fetch", "-q", str(inside), commit)
     harness.git("push", "-q", "origin", f"{commit}:refs/heads/theirs")
@@ -183,7 +186,7 @@ def test_what_the_base_records_is_no_work_of_the_task(hs: Any, plain: Sample, ha
     harness.git("fetch", "-q", "--prune", "origin", cwd=inside)
     assert hs.unpublished(plain.main, head="HEAD", base="HEAD") == 0
     assert hs.unpublished(plain.main, head="HEAD", base="HEAD~1") == 2
-    _commit_inside(harness, plain.main)
+    harness.commit_inside(plain.main)
     assert hs.unpublished(plain.main, head="HEAD", base="HEAD") == 1
 
 
@@ -192,7 +195,7 @@ def test_a_recorded_commit_that_is_not_here_counts(hs: Any, plain: Sample, harne
     recorded by the base, does not count."""
     other = plain.root / "other"
     plain.git("clone", "-q", "--recurse-submodules", str(plain.origin), str(other), cwd=plain.root)
-    _commit_inside(harness, other)
+    harness.commit_inside(other)
     plain.git("commit", "-q", "-a", "-m", "theirs", cwd=other)
     plain.git("push", "-q", cwd=other)
     plain.git("fetch", "-q", "--no-recurse-submodules", "origin")
@@ -205,7 +208,7 @@ def test_a_recorded_commit_that_is_not_here_counts(hs: Any, plain: Sample, harne
 
 
 def test_an_unknown_base_excludes_nothing(hs: Any, plain: Sample, harness: HarnessOrigin) -> None:
-    _commit_inside(harness, plain.main)
+    harness.commit_inside(plain.main)
     _record(plain)
     assert hs.unpublished(plain.main, head="HEAD", base=None) == 1
 
@@ -227,17 +230,17 @@ def _behind(plain: Sample, harness: HarnessOrigin) -> tuple[str, str]:
 
 def test_the_files_follow_the_recorded_commit(hs: Any, plain: Sample, harness: HarnessOrigin) -> None:
     old, new = _behind(plain, harness)
-    brought = hs.update(plain.main, old)
+    brought = hs.update(plain.main)
     assert brought.done and new[:10] in brought.text
     assert hs.checked_out(plain.main) == new
     assert (plain.main / NAME / "tool.py").read_text(encoding="utf-8") == "VERSION = 2\n"
-    assert hs.update(plain.main, old) is None  # nothing more to do
+    assert hs.update(plain.main) is None  # nothing more to do
 
 
 def test_an_empty_directory_is_filled(hs: Any, plain: Sample, harness: HarnessOrigin) -> None:
     plain.git("submodule", "--quiet", "deinit", "-f", NAME)
     assert hs.checked_out(plain.main) is None
-    assert hs.update(plain.main, None).done
+    assert hs.update(plain.main).done
     assert (plain.main / NAME / "tool.py").is_file()
 
 
@@ -247,7 +250,7 @@ def test_another_published_commit_is_moved(hs: Any, plain: Sample, harness: Harn
     other = harness.version({"tool.py": "VERSION = 3\n"})
     harness.git("fetch", "-q", "origin", cwd=plain.main / NAME)
     harness.git("checkout", "-q", other, cwd=plain.main / NAME)
-    assert hs.update(plain.main, old).done
+    assert hs.update(plain.main).done
     assert hs.checked_out(plain.main) == new
 
 
@@ -257,11 +260,11 @@ def test_work_is_left_as_it_is(hs: Any, plain: Sample, harness: HarnessOrigin, w
     old, _ = _behind(plain, harness)
     inside = plain.main / NAME
     if work == "commit":
-        _commit_inside(harness, plain.main)
+        harness.commit_inside(plain.main)
     else:
         (inside / ("tool.py" if work == "edited" else "new.py")).write_text("mine\n", encoding="utf-8")
     before = harness.git("rev-parse", "HEAD", cwd=inside), harness.git("status", "--porcelain", cwd=inside)
-    left = hs.update(plain.main, old)
+    left = hs.update(plain.main)
     assert not left.done
     assert ("1 commit(s) that are on no branch of its origin" if work == "commit" else "1 file(s) not committed") in (
         left.text
@@ -270,8 +273,10 @@ def test_work_is_left_as_it_is(hs: Any, plain: Sample, harness: HarnessOrigin, w
     assert before == (harness.git("rev-parse", "HEAD", cwd=inside), harness.git("status", "--porcelain", cwd=inside))
 
 
-def test_the_commit_recorded_before_is_no_work(hs: Any, plain: Sample, harness: HarnessOrigin) -> None:
-    """On no branch of its origin any more, but the project had recorded it."""
+@pytest.mark.parametrize("moves", [1, 2])
+def test_what_the_project_recorded_once_is_no_work(hs: Any, plain: Sample, harness: HarnessOrigin, moves: int) -> None:
+    """On no branch of its origin any more, but the project had recorded it, just before or earlier: a checkout that an
+    earlier update left behind is repaired."""
     inside = plain.main / NAME
     pinned = harness.version({"a.py": "a\n"}, branch="side")
     harness.git("fetch", "-q", "origin", "side", cwd=inside)
@@ -279,21 +284,24 @@ def test_the_commit_recorded_before_is_no_work(hs: Any, plain: Sample, harness: 
     _record(plain)
     harness.drop("side")
     harness.git("fetch", "-q", "--prune", "origin", cwd=inside)
-    old, new = _behind(plain, harness)
-    assert old == pinned
-    assert hs.update(plain.main, old).done
+    for number in range(moves):
+        new = harness.version({"tool.py": f"VERSION = {number + 2}\n"})
+        plain.git("update-index", "--cacheinfo", f"160000,{new},{NAME}")
+        plain.git("commit", "-q", "-m", "move the harness")
+    assert hs.checked_out(plain.main) == pinned
+    assert hs.update(plain.main).done
     assert hs.checked_out(plain.main) == new
 
 
 def test_a_failed_update_says_what_git_said_and_the_command(hs: Any, plain: Sample, harness: HarnessOrigin) -> None:
     old, _ = _behind(plain, harness)
     harness.gone()
-    failed = hs.update(plain.main, old)
+    failed = hs.update(plain.main)
     assert not failed.done
     assert failed.text.endswith(f"run: {COMMAND}")
     assert hs.checked_out(plain.main) == old
     harness.back()
-    assert hs.update(plain.main, old).done  # the next one repairs it
+    assert hs.update(plain.main).done  # the next one repairs it
 
 
 # --------------------------------------------------------------------------- #
@@ -308,3 +316,38 @@ def test_the_two_ways_out_of_another_commit(hs: Any, plain: Sample, harness: Har
     assert COMMAND in said and "git add SPHarness" in said
     plain.git("add", NAME)
     assert hs.off_record(plain.main) is None
+
+
+# --------------------------------------------------------------------------- #
+# The fetches of the project
+# --------------------------------------------------------------------------- #
+
+
+def test_the_project_fetches_without_its_submodule(hs: Any, plain: Sample, harness: HarnessOrigin) -> None:
+    """The line of ``.gitmodules`` says it once, for every fetch: the harness's origin out of reach stops none."""
+    assert hs.fetches_alone(plain.main) is None
+    harness.recorded_elsewhere(harness.version({"tool.py": "VERSION = 2\n"}))
+    harness.gone()
+    assert plain.git("pull", "-q", check=False).returncode == 0
+
+
+@pytest.mark.parametrize("value", [None, "on-demand", "true"])
+def test_a_project_without_the_line_is_told_the_command(
+    hs: Any, plain: Sample, harness: HarnessOrigin, value: str | None
+) -> None:
+    """Whatever the name of the submodule, which is not always its path."""
+    path = plain.main / ".gitmodules"
+    path.write_text(path.read_text(encoding="utf-8").replace('"SPHarness"', '"the harness"'), encoding="utf-8")
+    key = "submodule.the harness.fetchRecurseSubmodules"
+    plain.git("config", "-f", ".gitmodules", *(["--unset", key] if value is None else [key, value]))
+    said = hs.fetches_alone(plain.main)
+    assert said is not None
+    command = said.removeprefix("run: ").split(", then")[0]
+    plain.git("config", "-f", ".gitmodules", key, "false")
+    assert command == f"git config -f .gitmodules '{key}' false"
+    assert hs.fetches_alone(plain.main) is None
+
+
+def test_a_project_without_the_file_is_told_to_write_it(hs: Any, plain: Sample, harness: HarnessOrigin) -> None:
+    (plain.main / ".gitmodules").unlink()
+    assert "submodule.SPHarness.fetchRecurseSubmodules" in hs.fetches_alone(plain.main)

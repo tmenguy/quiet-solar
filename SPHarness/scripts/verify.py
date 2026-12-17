@@ -260,7 +260,7 @@ def commit() -> int:
         run.part("test-impacted", _project("test-impacted", variables=variables))
     selected = _selected(None if changes is None else changes.paths)
     if selected:
-        run.part("harness tests", _harness(lambda python: _harness_run(python, selected, *_project_only())))
+        run.part("harness tests", _harness(lambda python: _harness_run(python, selected)))
     return run.verdict()
 
 
@@ -417,18 +417,12 @@ def _figure(python: str, directory: Path) -> Decimal | str:
         return f"{shlex.join(cmd)} printed {text!r}"
 
 
-def _project_only() -> tuple[str, ...]:
-    """The flags that keep the project checks alone when ``SPHarness/`` is a submodule, whose own tests are its
-    repository's business; none for a directory."""
-    return PROJECT_CHECKS if harness_submodule.is_submodule(REPO_ROOT) else ()
-
-
 def _all_harness_tests(python: str) -> int:
     """The two runs of all of ``SPHarness/tests``: the harness alone, then the project checks in the tree, whatever the
     first gave. The first exit code that is not 0. Only the second when ``SPHarness/`` is a submodule."""
-    if _project_only():
+    if harness_submodule.is_submodule(REPO_ROOT):
         print(f"[harness] {CHECKS_ONLY}", flush=True)
-        return _harness_run(python, [HARNESS_TESTS], *PROJECT_CHECKS)
+        return _harness_run(python, [HARNESS_TESTS, *PROJECT_CHECKS])
     floor = _floor()
     alone = _alone(python, floor)
     checks = _harness_run(python, [HARNESS_TESTS], *PROJECT_CHECKS)
@@ -475,15 +469,16 @@ def _measured(python: str, directory: Path, floor: Decimal) -> int:
 
 
 def _selected(paths: list[str] | None) -> list[str]:
-    """The harness's tests the change set ``paths`` (``None``: unknown) calls for, for pytest; it prints why."""
+    """The harness's tests the change set ``paths`` (``None``: unknown) calls for, as arguments of pytest; it prints
+    why."""
     selection = harness_select.select(paths, REPO_ROOT)
     if selection.kind == harness_select.NONE:
         print(f"[harness] SKIP ({selection.reason})", flush=True)
         return []
-    if _project_only():
+    if harness_submodule.is_submodule(REPO_ROOT):
         # All of them: the selected modules may hold none, and a run with no test fails.
         print(f"[harness] {CHECKS_ONLY}", flush=True)
-        return [HARNESS_TESTS]
+        return [HARNESS_TESTS, *PROJECT_CHECKS]
     if selection.kind == harness_select.ALL:
         print(f"[harness] running all of {HARNESS_TESTS} ({selection.reason})", flush=True)
         return [HARNESS_TESTS]

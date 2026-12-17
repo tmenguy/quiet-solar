@@ -316,14 +316,10 @@ def _render(version: str) -> str:
     return f"import pathlib, sys\npathlib.Path(sys.argv[2], 'rendered').write_text({version!r})\n"
 
 
-def _pulled(sample: Sample, harness: HarnessOrigin) -> str:
+def _pulled(harness: HarnessOrigin) -> str:
     """Origin's base records a new version of the harness, which the pull will bring."""
     commit = harness.version({"scripts/render_agents.py": _render("2")})
-    other = sample.root / "other"
-    sample.git("clone", "-q", str(sample.origin), str(other), cwd=sample.root)
-    sample.git("update-index", "--cacheinfo", f"160000,{commit},SPHarness", cwd=other)
-    sample.git("commit", "-q", "-m", "move the harness", cwd=other)
-    sample.git("push", "-q", cwd=other)
+    harness.recorded_elsewhere(commit)
     return commit
 
 
@@ -332,7 +328,7 @@ def test_the_pulled_version_of_the_submodule_renders_the_agents(
 ) -> None:
     import release
 
-    commit = _pulled(sample, harness)
+    commit = _pulled(harness)
     release.prepare(SAMPLE_BASE)
     assert harness.git("rev-parse", "HEAD", cwd=sample.main / "SPHarness") == commit
     assert (sample.main / "rendered").read_text(encoding="utf-8") == "2"
@@ -355,7 +351,7 @@ def test_the_work_in_the_submodule_is_left_and_refuses_the_release(
         (inside / "scripts" / "render_agents.py").write_text(_render("mine"), encoding="utf-8")
     if work == "commit":
         harness.git("commit", "-q", "-a", "-m", "mine", cwd=inside)
-    commit = _pulled(sample, harness)
+    commit = _pulled(harness)
     if work == "another version":
         release.prepare(SAMPLE_BASE)
         assert harness.git("rev-parse", "HEAD", cwd=inside) == commit
@@ -365,6 +361,21 @@ def test_the_work_in_the_submodule_is_left_and_refuses_the_release(
     [warning] = capsys.readouterr().err.splitlines()
     assert warning.startswith("warning: ") and " first, then run: " in warning and warning.endswith(UPDATE)
     assert (inside / "scripts" / "render_agents.py").read_text(encoding="utf-8") == _render("mine")
+
+
+def test_a_submodule_that_cannot_be_updated_is_said_after_the_pull(
+    sample: Sample, harness: HarnessOrigin, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Its origin does not answer: the project is pulled all the same, and the warning names the command."""
+    import release
+
+    _pulled(harness)
+    harness.gone()
+    with pytest.raises(release.ReleaseError, match="the working tree is not clean"):
+        release.prepare(SAMPLE_BASE)
+    [warning] = capsys.readouterr().err.splitlines()
+    assert warning.startswith("warning: ") and warning.endswith(f"run: {UPDATE}")
+    assert sample.git("rev-parse", "HEAD").stdout == sample.git("rev-parse", "HEAD", cwd=sample.origin).stdout
 
 
 # --------------------------------------------------------------------------- #

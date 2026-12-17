@@ -127,10 +127,11 @@ EMPTY = (
     " — run: git submodule update --init SPHarness"
 )
 GUARD = (
-    'if [ -d "$CLAUDE_PROJECT_DIR" ] && [ ! -f "$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py" ]; then '
-    f'echo "{EMPTY}" >&2; exit 1; fi; '
+    '[ -d "$CLAUDE_PROJECT_DIR" ] || exit 0; '
+    '[ -f "$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py" ] || { '
+    f'echo "{EMPTY}" >&2; exit 1; }}; '
     'if [ -x "$CLAUDE_PROJECT_DIR/.sph/venv/bin/python" ]; then exec "$CLAUDE_PROJECT_DIR/.sph/venv/bin/python" '
-    '"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py"; fi; [ -d "$CLAUDE_PROJECT_DIR" ] || exit 0; '
+    '"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py"; fi; '
     f'echo "{MISSING}" >&2; exit 1'
 )
 

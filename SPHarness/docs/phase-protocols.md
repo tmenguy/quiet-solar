@@ -53,7 +53,9 @@ never stops a branch-only setup.
 **Fails** (exit 1) when the project's worktree step exits non-zero, or
 when the submodule `SPHarness/` cannot be filled (its origin does not
 answer): nothing is pushed, the worktree is removed (its branch kept),
-and the next setup creates it again and runs the step again.
+and the next setup creates it again and runs the step again. A worktree already set up whose
+submodule is empty, since its setup was killed, is filled where it is, and
+kept if that fails.
 **Stops** (exit 3, nothing created) on an open blocker or one closed as
 "not planned", unless `--despite-blockers`; or when `--auto` finds
 nothing to start. See [issue-links.md](issue-links.md).
@@ -226,11 +228,13 @@ it merges past a check only on the user's explicit words.
   included, and the removal asks first. Push them to a branch of the
   harness's origin, or move `SPHarness/` to a commit that is on one. A
   commit that the PR's base already records never counts: what the task
-  did not bring does not block it.
+  did not bring does not block it. An empty `SPHarness/` cannot tell where
+  the commit that the PR brings is: it blocks too, and the advice is the
+  command that fills it.
 - After the merge, the main checkout's `SPHarness/` is brought to the
   recorded commit, before the render. It is left as it is, with a
   `Warning:` line, when it holds work: files not committed, or commits on
-  no branch of its origin. Save the work first, then run
+  no branch of its origin that the project never recorded. Save the work first, then run
   `git submodule update --init SPHarness`, which takes an unpublished
   commit out of sight. The finish goes on either way.
 - A merge of the base moves the recorded commit, not the files: the

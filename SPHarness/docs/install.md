@@ -155,8 +155,15 @@ checkout's to the commit that the project records
 
 ```bash
 git submodule add <the harness's URL> SPHarness
+git config -f .gitmodules submodule.SPHarness.fetchRecurseSubmodules false
+git add .gitmodules
 git commit -m "Add the harness"
 ```
+
+The second line keeps the project's fetches to the project. Without it,
+git also fetches the harness when the project moved to another version of
+it, and a harness's origin that does not answer then stops a review, a
+setup or a release. `check_project.py` says when the line is missing.
 
 **Clone** a project that has it:
 
@@ -188,10 +195,16 @@ exists: a merge of the base moves the recorded commit, not the files, and
 the next `git add SPHarness` would put the old version back. Run
 `git submodule update --init SPHarness` after such a merge.
 
-**What is made inside.** A commit or a stash made in `SPHarness/` does
-not show in the project's `git status`, and goes away with the worktree.
-The finish looks for them: it merges nothing and removes nothing while
-one is on no branch of the harness's origin.
+**What is made inside.** A commit made in `SPHarness/` shows in the
+project's `git status` as ` M SPHarness`, as an edited file does, until
+the project records it; from then on, or when it is on another local
+branch, nothing shows it. Nothing ever shows a stash. All of it goes away
+with the worktree. The finish looks for them: it merges nothing and
+removes nothing while one is on no branch of the harness's origin.
+
+**The harness's repository changes its address.** Git keeps the first one
+on each machine, whatever `.gitmodules` says since. Once the main checkout
+has the new `.gitmodules`, run there `git submodule sync SPHarness`.
 
 **The project's own workflows.** A workflow of the project that runs a
 file of `SPHarness/` asks its checkout for the submodules, as

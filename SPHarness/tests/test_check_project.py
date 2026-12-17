@@ -507,6 +507,16 @@ def test_a_submodule_at_another_commit_is_said_with_the_two_ways_out(project: Ch
     assert AT_THE_COMMIT in project.said("ok")
 
 
+def test_a_submodule_fetched_with_the_project_is_said(project: Checked, harness: HarnessOrigin) -> None:
+    """Without the line, a harness whose origin does not answer stops every fetch of the project."""
+    thing = ".gitmodules, no fetch of SPHarness/ with the project"
+    assert thing in project.said("ok")
+    key = "submodule.SPHarness.fetchRecurseSubmodules"
+    project.sample.git("config", "-f", ".gitmodules", "--unset", key)
+    command = f"git config -f .gitmodules {key} false"
+    assert project.said("missing") == [f"{thing} — run: {command}, then git add .gitmodules"]
+
+
 def test_a_submodule_git_cannot_read_is_missing(project: Checked, harness: HarnessOrigin) -> None:
     project.put("SPHarness/.git", "gitdir: nowhere\n")
     [line] = [line for line in project.said("missing") if line.startswith(AT_THE_COMMIT)]

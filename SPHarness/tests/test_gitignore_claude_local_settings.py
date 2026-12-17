@@ -120,10 +120,10 @@ def test_what_the_harness_writes_is_ignored(path: str) -> None:
     assert path in _patterns()
 
 
-def test_the_harness_ignores_what_python_leaves_beside_its_scripts() -> None:
-    """In its own file: the project's does not reach inside a submodule, and a project that is not in Python may ignore
-    none. The one rule about it: the project's block has no second one."""
-    assert (HARNESS_DIR / ".gitignore").read_text(encoding="utf-8").split() == ["__pycache__/"]
+def test_the_harness_ignores_what_the_tools_leave_inside_it() -> None:
+    """Python's caches and the macOS Finder's file, in its own file: the project's does not reach inside a submodule, and
+    a project may ignore neither. The one rule about the caches: the project's block has no second one."""
+    assert (HARNESS_DIR / ".gitignore").read_text(encoding="utf-8").split() == ["__pycache__/", ".DS_Store"]
     assert [pattern for pattern in _patterns() if "__pycache__" in pattern] == []
 
 

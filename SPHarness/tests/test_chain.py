@@ -527,12 +527,7 @@ def test_a_setup_whose_harness_cannot_be_reached_says_it(installed: Chain) -> No
     """The base moved the harness since the main checkout was updated, and its origin does not answer."""
     chain, main = installed, installed.sample.main
     assert chain.harness is not None
-    commit = _new_version(chain, "the new version")
-    other = chain.sample.root / "other"
-    chain.sample.git("clone", "-q", str(chain.sample.origin), str(other), cwd=chain.sample.root)
-    chain.sample.git("update-index", "--cacheinfo", f"160000,{commit},SPHarness", cwd=other)
-    chain.sample.git("commit", "-q", "-m", "move the harness", cwd=other)
-    chain.sample.git("push", "-q", cwd=other)
+    chain.harness.recorded_elsewhere(_new_version(chain, "the new version"))
     chain.harness.gone()
     failed = chain.json(main, "setup_task.py", str(ISSUE), "--short-name", "a word", code=1)
     assert failed["error"] == "Worktree setup failed"
