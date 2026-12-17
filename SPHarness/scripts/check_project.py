@@ -61,7 +61,6 @@ PACKAGES = ("jinja2", "yaml")
 
 SETTINGS = project_settings.SETTINGS_FILES[0]
 METHOD_RULES = "SPHarness/docs/rules.md"
-PROJECT_RULES = f"{targets.PROJECT_DOCS_ROOT}rules.md"
 # The sections an agent is sent to, and the one that has no heading of the method's.
 REQUIRED_SECTIONS = ("Lanes", "The quality gate", "Doc maintenance")
 OWN_SECTION = "Product rules"
@@ -148,11 +147,11 @@ def sections(text: str) -> list[tuple[str, str]]:
 
 def _rules(root: Path) -> list[Line]:
     """The project's part of the rules: the sections an agent is sent to, and where each says it comes from."""
-    thing = f"{PROJECT_RULES}, its sections"
-    if not (root / PROJECT_RULES).is_file():
-        return [Line(SKIPPED, thing, f"{PROJECT_RULES} is missing")]
+    thing = f"{targets.PROJECT_RULES}, its sections"
+    if not (root / targets.PROJECT_RULES).is_file():
+        return [Line(SKIPPED, thing, f"{targets.PROJECT_RULES} is missing")]
     method = {heading for heading, _ in sections(_text(HARNESS / "docs" / "rules.md"))}
-    found = sections(_text(root / PROJECT_RULES))
+    found = sections(_text(root / targets.PROJECT_RULES))
     counts = Counter(heading for heading, _ in found)
 
     def opening(heading: str) -> str:
@@ -171,9 +170,9 @@ def _rules(root: Path) -> list[Line]:
             problems[heading] = f'{METHOD_RULES} has no such heading: use one of its own, or "{OWN_SECTION}"'
         elif opening(heading) not in first:
             problems[heading] = f"open it on {opening(heading)}"
-    return [Line(MISSING, f'{PROJECT_RULES}, section "{heading}"', what) for heading, what in problems.items()] or [
-        Line(OK, thing)
-    ]
+    return [
+        Line(MISSING, f'{targets.PROJECT_RULES}, section "{heading}"', what) for heading, what in problems.items()
+    ] or [Line(OK, thing)]
 
 
 def _entry_files(root: Path) -> Iterator[Line]:
@@ -331,8 +330,13 @@ def _forms(root: Path) -> Iterator[Line]:
         yield Line(MISSING if problem else OK, f"{where}/{path.name}", problem)
 
 
+def _config(root: Path) -> Path:
+    return root / sync_project.FORMS[2] / CONFIG
+
+
 def _blank_issues(root: Path) -> Iterator[Line]:
-    path = root / sync_project.FORMS[2] / CONFIG
+    """Whether they are on; a missing file is said by :func:`_installed`."""
+    path = _config(root)
     if not path.exists():
         return
     config, problem = _yaml(path)
@@ -375,6 +379,8 @@ def installation(root: Path) -> Iterator[Line]:
     yield from _installed(root)
     if environment.state == MISSING:
         yield Line(SKIPPED, "the labels of the issue forms", f"{ENVIRONMENT} is missing")
+        if _config(root).exists():
+            yield Line(SKIPPED, "blank issues", f"{ENVIRONMENT} is missing")
     else:
         yield from _forms(root)
         yield from _blank_issues(root)

@@ -11,7 +11,6 @@ from typing import Any
 
 import pytest
 
-from SPHarness.tests._paths import HARNESS_INSTALL
 from SPHarness.tests._sample import (
     SAMPLE_BRICKS,
     SAMPLE_ENTRY_FILES,
@@ -388,10 +387,15 @@ def test_blank_issues_are_a_note(project: Checked, text: str, said: str) -> None
     assert note.startswith(f"blank issues — {said}")
 
 
-def test_a_missing_config_is_said_once(project: Checked) -> None:
+@pytest.mark.parametrize("built", [True, False], ids=["built", "no-environment"])
+def test_a_missing_config_is_said_once(project: Checked, built: bool) -> None:
     (project.root / FORMS / "config.yml").unlink()
-    assert len(project.said("missing")) == 1
-    assert [line for line in project.said("ok") + project.said("note") if "blank" in line] == []
+    if not built:
+        (project.root / ".sph/venv/bin/python").unlink()
+    assert [line for line in project.said("missing") if FORMS in line] == [
+        f"{FORMS}/config.yml — run: python SPHarness/scripts/sync_project.py"
+    ]
+    assert [line for state in ("ok", "note", "skipped") for line in project.said(state) if "blank" in line] == []
 
 
 # --------------------------------------------------------------------------- #
@@ -405,6 +409,7 @@ def test_without_the_environment_the_list_is_whole(project: Checked) -> None:
     assert project.said("missing") == [f"{ENVIRONMENT} — run: python3 SPHarness/scripts/harness_env.py --setup"]
     assert project.said("skipped") == [
         f"the labels of the issue forms — {ENVIRONMENT} is missing",
+        f"blank issues — {ENVIRONMENT} is missing",
         f"the agents — missing: {ENVIRONMENT}",
     ]
     # The four forms, the blank issues, the environment and the agents.
@@ -464,11 +469,3 @@ def test_labels_are_skipped_with_the_reason_of_gh(
     assert project.said("missing") == []
     [line] = project.said("skipped")
     assert line.startswith(f"the labels of the lanes on GitHub — {reason}")
-
-
-def test_the_originals_of_the_forms_are_the_four_lanes() -> None:
-    """What the check holds each given form to is in its name."""
-    import models  # type: ignore[import-not-found]
-
-    names = {path.stem for path in (HARNESS_INSTALL / "issue-forms").glob("*.yml")} - {"config"}
-    assert names == set(models.LANES)

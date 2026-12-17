@@ -8,7 +8,7 @@ The launcher writes the per-worktree GUI phase pin into
 `<worktree>/.claude/settings.local.json` (see
 `SPHarness/scripts/launchers/claude.py::_write_phase_agent`). That file is
 per-developer and must never be committed. The agent files
-(`.claude/agents/*.md`) are rendered per
+(`.claude/agents/sph-*.md`) are rendered per
 worktree and gitignored too — the templates under
 `SPHarness/scripts/agent_templates/` are the tracked source of truth. What
 stays tracked is `.claude/commands/` and `.claude/settings.json`.
@@ -98,8 +98,9 @@ def test_gitignore_pattern_covers_the_writer_siblings(filename: str) -> None:
 
 
 def test_gitignore_ignores_rendered_agent_files() -> None:
-    """The agent files are rendered per worktree and never offered for commit."""
-    assert ".claude/agents/*.md" in _patterns()
+    """The agent files are rendered per worktree and never offered for commit; a project's own agents are."""
+    assert ".claude/agents/sph-*.md" in _patterns()
+    assert not [p for p in _patterns() if fnmatch.fnmatch(".claude/agents/reviewer.md", p)]
 
 
 def test_gitignore_ignores_explain_pages() -> None:
