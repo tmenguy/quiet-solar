@@ -14,6 +14,14 @@ The method's rule:
   `.sph/settings.json`
   ([settings.md](../../SPHarness/docs/settings.md)), is `QS`: a task is
   branch `QS_<N>`, story `docs/stories/QS-<N>.story.md`.
+- The harness is shared: `SPHarness/` is a git submodule, and its
+  repository is <https://github.com/SquarePebble/SPHarness>. A change of
+  the harness is made there; this project only moves the commit that it
+  records. Its files may be edited inside `SPHarness/` to try a change
+  here, but the change counts once it is in that repository: the finish
+  stops on a commit that its origin does not have. To move to another
+  version: [install.md](../../SPHarness/docs/install.md), "The harness as
+  a submodule".
 
 ## Lanes
 

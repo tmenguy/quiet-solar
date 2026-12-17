@@ -1,0 +1,4 @@
+[submodule "SPHarness"]
+	path = SPHarness
+	url = https://github.com/SquarePebble/SPHarness
+	fetchRecurseSubmodules = false

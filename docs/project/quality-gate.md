@@ -41,13 +41,14 @@ goes wrong locally therefore cannot turn CI green.
 
 Every run leaves `SPHarness/tests` out (`--ignore=SPHarness/tests`), and
 `--quick` refuses a path inside it: the harness runs its own tests. Ruff
-and mypy do cover `SPHarness/`: its files are Python like the others. Ruff
-takes the settings closest to a file, so it checks `SPHarness/` with the
-harness's own, `SPHarness/ruff.toml`, and the rest with the root's
-`pyproject.toml`. Mypy reads the root's `pyproject.toml` for all of them;
-`SPHarness/mypy.ini` is for the harness's own checks
+and mypy leave all of `SPHarness/` out: it is a submodule, whose code its
+own repository checks
 ([SPHarness/docs/quality-gate.md](../../SPHarness/docs/quality-gate.md), "The
-harness's own checks").
+harness's own checks"). They cover the product and the Python files of
+the factory that are this project's, with the settings of the root's
+`pyproject.toml`, which also excludes `SPHarness` by name: ruff and mypy
+know nothing of submodules, and a bare `ruff check .` or `mypy .` would
+enter it.
 
 ## `--check`
 
@@ -55,8 +56,9 @@ On a known change set:
 
 - ruff (lint and format) and mypy, always together, when a Python file or
   a notebook of the product or of the factory (`LINT_TARGETS`: `scripts/`,
-  `SPHarness/`, `tests/test_quality_gate.py`) changed, a Python file at the
-  repo root did (it can shadow a script module), or a tool config did;
+  `tests/test_quality_gate.py`) changed, a Python file at the repo root
+  did (it can shadow a script module), or a tool config did. Moving the
+  submodule to another commit calls for none of them;
 - the translations check when `strings.json` or a generator input changed.
 
 A failing tool's output is then cut to its last 500 characters, with the
@@ -75,7 +77,8 @@ the run shows every test problem:
    `scripts/ci_reconcile_shards.py`, the bricks and the file they share,
    `scripts/brick-python.sh`, `scripts/release-step.py`, that test file, a
    file under `.github/` (the workflows, the issue forms), `.gitignore`,
-   `pytest.ini`, `.claude/settings.json`, `AGENTS.md` or `CLAUDE.md`;
+   `pytest.ini`, `pyproject.toml`, `.claude/settings.json`, `AGENTS.md` or
+   `CLAUDE.md`;
    `tests/test_dashboard_rendering.py` when a UI asset changed.
 2. **Impacted tests** — testmon selects the product's tests whose code
    changed, runs them under coverage, and `diff-cover` requires 100% of
@@ -114,10 +117,12 @@ test file that does not exist.
 `.github/workflows/pr-quality.yml` runs on every PR, whatever its base
 (QS-540: a task may be based on another branch than `main`); every step
 is a job of the gate, `scripts/quality_gate.py --ci <job>`, and no step
-names a harness script (QS-582):
+names a harness script (QS-582). Its jobs check out without the submodule,
+so `SPHarness/` is empty there: the product needs nothing of it:
 
 - `lint` (ruff lint and format) and `typecheck` (mypy), on the product
-  and on every factory Python file — the commands `--check` runs;
+  and on this project's factory Python files — the commands `--check`
+  runs;
 - four test shards of the product's tests (the harness tests ignored), then
   `aggregate`: translations freshness, the shards' test counts against
   the product's collected total, and combined coverage at 100%. Its job
@@ -131,8 +136,8 @@ The harness's checks run in its own workflow
 
 Only CI checks whole-repo coverage, so only CI catches coverage lost in
 code the PR did not change. The release workflow runs `verify.sh check`,
-`verify.sh test-all`, then the harness's own tests
-(`verify.py --harness-tests`).
+then `verify.sh test-all`, and nothing of the harness: its checkout has no
+submodule either, so that a release does not depend on another repository.
 
 ## The testmon baseline
 

@@ -652,7 +652,7 @@ quiet-solar/
 │
 ├── scripts/quality_gate.py            # the quality gate: lint, types, tests, coverage
 ├── scripts/project/                   # what the dev pipeline calls: checks and tests, worktree, after-merge, release
-├── SPHarness/                         # the dev pipeline: scripts (verify, context, ...), docs, agent templates, tests
+├── SPHarness/                         # the dev pipeline, a git submodule of https://github.com/SquarePebble/SPHarness
 └── .claude/                           # agent definitions + slash commands
 ```
 

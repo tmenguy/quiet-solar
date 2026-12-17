@@ -1,7 +1,14 @@
 name: Feature (factory / dev pipeline)
-description: Suggest an enhancement to the development pipeline, agents, scripts, or quality gate
+description: Suggest an enhancement to this project's quality gate, scripts, CI workflows or docs
 labels: ["kind:feature", "target:factory", "area:dev-pipeline"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        An idea about the harness itself (the phases, the agents, the scripts and the docs of `SPHarness/`)? Report it in
+        [its own repository](https://github.com/SquarePebble/SPHarness/issues): it is made there. This form is for what
+        this project adds around it.
+
   - type: textarea
     id: use_case
     attributes:

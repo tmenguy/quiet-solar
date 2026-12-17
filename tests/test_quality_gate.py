@@ -232,6 +232,35 @@ class TestPytestIniRegression:
         assert [line for line in result.stdout.splitlines() if "::" in line] == ["tests/test_b.py::test_x"]
 
 
+# --- QS-634: ruff and mypy, started at the root with no path, leave the submodule out ---
+
+
+def _bare_run(tmp_path: Path, *args: str) -> str:
+    """The report of a tool started with no path but `.`, under the root's settings: one fault in the project's file,
+    the same in the harness's."""
+    shutil.copy(SCRIPTS_DIR.parent / "pyproject.toml", tmp_path)
+    for name in ("scripts/ours.py", "SPHarness/scripts/theirs.py"):
+        (tmp_path / name).parent.mkdir(parents=True)
+        (tmp_path / name).write_text("print(undefined_name)\n", encoding="utf-8")
+    result = subprocess.run(
+        [quality_gate.VENV_PYTHON, "-m", *args, "."], cwd=tmp_path, capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 1, result.stdout + result.stderr
+    return result.stdout
+
+
+def test_a_bare_ruff_run_leaves_the_harness_out(tmp_path: Path) -> None:
+    out = _bare_run(tmp_path, "ruff", "check", "--no-cache")
+    assert "ours.py" in out
+    assert "theirs.py" not in out
+
+
+def test_a_bare_mypy_run_leaves_the_harness_out(tmp_path: Path) -> None:
+    out = _bare_run(tmp_path, "mypy", f"--cache-dir={os.devnull}")
+    assert "ours.py" in out
+    assert "theirs.py" not in out
+
+
 # --- B1: requirements_test.txt includes pytest-xdist ---
 
 
@@ -2222,30 +2251,21 @@ class TestCheck:
             (["docs/x.md"], []),
             (["scripts/foo.py"], TOOLS),
             (["tests/test_x.py"], []),
+            # The submodule: the one path git reports for it.
+            (["SPHarness"], []),
             # QS-483: the factory's Python files, and what moves their verdict.
-            (["SPHarness/scripts/x.py"], TOOLS),
-            (["SPHarness/scripts/launchers/x.py"], TOOLS),
-            (["SPHarness/scripts/agent_templates/x.md.j2"], []),
-            (["SPHarness/tests/test_x.py"], TOOLS),
-            (["SPHarness/tests/conftest.py"], TOOLS),
-            (["SPHarness/tests/x.pyi"], TOOLS),
-            (["SPHarness/__init__.py"], TOOLS),
-            (["SPHarness/ruff.toml"], TOOLS),
-            (["SPHarness/docs/x.md"], []),
             (["tests/test_quality_gate.py"], TOOLS),
             (["tests/__init__.py"], TOOLS),
             (["scripts/__init__.py"], TOOLS),
             (["tests/ruff.toml"], TOOLS),
             (["scripts/pyproject.toml"], TOOLS),
-            (["SPHarness/tests/.ruff.toml"], TOOLS),
             # QS-483 review F-002: ruff lints notebooks by default.
             (["scripts/nb.ipynb"], TOOLS),
-            (["SPHarness/tests/x.ipynb"], TOOLS),
             (["docs/x.ipynb"], []),
             # QS-483 review F-001: a root module can shadow a script module that
-            # the scripts import by bare name (`import utils`) for mypy.
-            (["utils.py"], TOOLS),
-            (["create_pr.pyi"], TOOLS),
+            # this file imports by bare name (`import quality_gate`) for mypy.
+            (["quality_gate.py"], TOOLS),
+            (["ci_reconcile_shards.pyi"], TOOLS),
             (["utils/x.py"], []),
             (["custom_components/quiet_solar/ui/resources/x.js"], []),
             ([], []),
@@ -2281,23 +2301,13 @@ class TestCheck:
             "docs",
             "other-scripts-py",
             "tests",
-            "harness-scripts-py",
-            "harness-launchers-py",
-            "harness-non-py",
-            "harness-tests-py",
-            "harness-conftest",
-            "harness-tests-pyi",
-            "harness-parent-init",
-            "harness-ruff-toml",
-            "harness-docs",
+            "harness-submodule",
             "gate-tests-py",
             "tests-parent-init",
             "scripts-parent-init",
             "tests-ruff-toml",
             "scripts-pyproject",
-            "harness-dot-ruff-toml",
             "factory-notebook",
-            "harness-tests-notebook",
             "docs-notebook",
             "root-py",
             "root-pyi",
@@ -2314,7 +2324,7 @@ class TestCheck:
     def test_top_dirs_follow_lint_targets(self) -> None:
         """QS-483 D6: the trigger's top-level directories are derived from
         `LINT_TARGETS`, not hard-coded."""
-        assert quality_gate._LINT_TOP_DIRS == ("SPHarness/", "custom_components/", "scripts/", "tests/")
+        assert quality_gate._LINT_TOP_DIRS == ("custom_components/", "scripts/", "tests/")
         assert set(quality_gate._LINT_TOP_DIRS) == {t.split("/", 1)[0] + "/" for t in quality_gate.LINT_TARGETS}
 
     @pytest.mark.parametrize("shadow", ["models/x.txt", "src/models/x.txt", "pytest/x.txt"])
@@ -2327,9 +2337,9 @@ class TestCheck:
         (tmp_path / shadow).write_text("")
         probe = tmp_path / "tests" / "probe.py"
         probe.parent.mkdir(parents=True)
-        # Third-party `models` and `pytest` share a block; `tests` and `utils`
-        # are first-party even with no such directory.
-        probe.write_text("import os\n\nimport models\nimport pytest\n\nimport tests\nimport utils\n")
+        # Third-party `models` and `pytest` share a block; `tests` is
+        # first-party whatever the disk holds.
+        probe.write_text("import os\n\nimport models\nimport pytest\n\nimport tests\n")
         res = subprocess.run(
             [quality_gate.VENV_PYTHON, "-m", "ruff", "check", "--no-cache", "--select", "I", str(probe)],
             cwd=tmp_path,
@@ -2377,7 +2387,7 @@ class TestCheck:
         assert "[ruff_format] Would reformat: b.py" in err
         assert "[ruff_format] warn: x" in err
         assert (
-            "[ruff_format] fix: venv/bin/ruff format custom_components/quiet_solar/ scripts/ SPHarness/ tests/test_quality_gate.py\n"
+            "[ruff_format] fix: venv/bin/ruff format custom_components/quiet_solar/ scripts/ tests/test_quality_gate.py\n"
             in err
         )
         assert "[cheap-checks] FAIL (ruff_format)" in err
@@ -2391,7 +2401,7 @@ class TestCheck:
         err = capsys.readouterr().err
         assert "[mypy] pyproject.toml: invalid" in err
         assert (
-            "[mypy] rerun: venv/bin/python -m mypy custom_components/quiet_solar/ scripts/ SPHarness/ tests/test_quality_gate.py\n"
+            "[mypy] rerun: venv/bin/python -m mypy custom_components/quiet_solar/ scripts/ tests/test_quality_gate.py\n"
             in err
         )
 
@@ -2401,7 +2411,7 @@ class TestCheck:
         err = capsys.readouterr().err
         assert "[ruff_lint] <exception>: boom" in err
         assert (
-            "[ruff_lint] rerun: venv/bin/ruff check custom_components/quiet_solar/ scripts/ SPHarness/ tests/test_quality_gate.py (add --fix to auto-fix)\n"
+            "[ruff_lint] rerun: venv/bin/ruff check custom_components/quiet_solar/ scripts/ tests/test_quality_gate.py (add --fix to auto-fix)\n"
             in err
         )
 
@@ -4434,7 +4444,7 @@ class TestStep:
 
 
 class TestCiJobs:
-    def test_lint_covers_product_and_harness_and_runs_both_commands(self) -> None:
+    def test_lint_covers_product_and_factory_and_runs_both_commands(self) -> None:
         steps = _Steps({"ruff_lint": 1})
         with patch.object(quality_gate, "_step", steps):
             assert quality_gate.ci_lint() == 1
@@ -4446,7 +4456,6 @@ class TestCiJobs:
                 *args,
                 "custom_components/quiet_solar/",
                 "scripts/",
-                "SPHarness/",
                 "tests/test_quality_gate.py",
             ]
 
@@ -4468,7 +4477,6 @@ class TestCiJobs:
             "mypy",
             "custom_components/quiet_solar/",
             "scripts/",
-            "SPHarness/",
             "tests/test_quality_gate.py",
         ]
 
@@ -4796,7 +4804,8 @@ class TestImpactedExtraTests:
     @pytest.mark.parametrize(
         ("paths", "expected"),
         [
-            (["SPHarness/scripts/agent_templates/sph-implement-task.md.j2"], []),
+            # The submodule: the one path git reports for it.
+            (["SPHarness"], []),
             ([".claude/commands/sph-implement-task.md"], []),
             (["docs/product/concepts/charger-budgeting.md"], []),
             ([".sph/settings.json"], []),
@@ -4806,17 +4815,11 @@ class TestImpactedExtraTests:
             (["scripts/ci_reconcile_shards.py"], [GATE]),
             (["scripts/project/verify.sh"], [GATE]),
             (["scripts/brick-python.sh"], [GATE]),
-            # QS-616: the gate imports nothing of the harness's.
-            (["SPHarness/scripts/change_set.py"], []),
-            (["SPHarness/scripts/gate_helpers.py"], []),
-            (["SPHarness/scripts/task_base.py"], []),
-            (["SPHarness/scripts/check_doc_drift.py"], []),
-            (["SPHarness/scripts/harness_select.py"], []),
-            (["SPHarness/scripts/verify.py"], []),
             # What the gate's tests read: the release step, the workflows and the issue forms, the test settings, what
             # git ignores, and the files that must not name the gate.
             (["scripts/release-step.py"], [GATE]),
             (["pytest.ini"], [GATE]),
+            (["pyproject.toml"], [GATE]),
             ([".gitignore"], [GATE]),
             ([".claude/settings.json"], [GATE]),
             (["AGENTS.md"], [GATE]),
@@ -4824,10 +4827,7 @@ class TestImpactedExtraTests:
             ([".github/workflows/pr-quality.yml"], [GATE]),
             ([".github/workflows/release.yml"], [GATE]),
             ([".github/ISSUE_TEMPLATE/bug-factory.yml"], [GATE]),
-            # QS-590: the check of the project's traces is the harness's run's.
-            (["SPHarness/scripts/review_ledger.py"], []),
-            (["SPHarness/tests/test_targets.py"], []),
-            (["SPHarness/tests/launchers/test_claude.py", "tests/test_quality_gate.py"], [GATE]),
+            (["SPHarness", "tests/test_quality_gate.py"], [GATE]),
             (["custom_components/quiet_solar/ui/quiet_solar_dashboard_template.yaml.j2"], [UI]),
             (["custom_components/quiet_solar/ui/resources/qs-car-card.js"], [UI]),
             # What testmon follows on its own, or what no test reads.
@@ -5427,9 +5427,8 @@ def test_adopt_testmon_keeps_its_lines(tmp_path: Path, capsys: pytest.CaptureFix
 _WORKFLOWS = Path(__file__).resolve().parent.parent / ".github" / "workflows"
 _GATE_CMD = "python scripts/quality_gate.py"
 _GATE_CALL_RE = re.compile(r"python scripts/quality_gate\.py(?: --ci ([a-z-]+))?")
-# The brick, which maps its verbs to the gate's modes; the harness's own tests, in the release.
+# The brick, which maps its verbs to the gate's modes.
 _BRICK_CMD = "bash scripts/project/verify.sh"
-_HARNESS_CMD = "python SPHarness/scripts/verify.py --harness-tests"
 
 
 def _workflow(name: str) -> dict:
@@ -5822,11 +5821,11 @@ def test_the_release_step_needs_one_version(tmp_path: Path, args: list[str]) -> 
     assert result.stderr.startswith("Usage: ")
 
 
-def test_the_release_checks_the_project_then_the_harness() -> None:
-    """QS-616 D14: the project's checks and tests by its brick; of the harness, its environment and its own tests."""
+def test_the_release_runs_the_projects_checks_alone() -> None:
+    """QS-634 D4: the project's checks and tests by its brick, then nothing: a release needs no other repository."""
     runs = [run.strip() for run in _workflow_runs(_workflow("release.yml")["jobs"]["quality-gate"])]
-    setup = "python SPHarness/scripts/harness_env.py --setup"
-    assert runs[-4:] == [f"{_BRICK_CMD} check", f"{_BRICK_CMD} test-all", setup, _HARNESS_CMD]
+    assert runs[-2:] == [f"{_BRICK_CMD} check", f"{_BRICK_CMD} test-all"]
+    assert "SPHarness" not in (_WORKFLOWS / "release.yml").read_text(encoding="utf-8")
 
 
 # ---------------------------------------------------------------------------
@@ -5927,7 +5926,7 @@ def _project_files(*patterns: str) -> list[str]:
     """The project's files: tracked, or new and not ignored."""
     listing = ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *patterns]
     out = subprocess.run(listing, cwd=_ROOT, capture_output=True, text=True, check=True).stdout
-    harness = ("SPHarness/", ".claude/", ".github/workflows/sph-harness.yml")
+    harness = (".claude/", ".github/workflows/sph-harness.yml")
     # A file deleted and not yet committed is listed too.
     return [f for f in out.split("\0") if f and not f.startswith(harness) and (_ROOT / f).is_file()]
 
@@ -5960,6 +5959,8 @@ def _shell_ties(source: str) -> list[str]:
 
 
 def test_no_project_file_imports_or_starts_the_harness() -> None:
+    # With the submodule not filled, as in CI's shards, only the package's name is known: an import of a module of the
+    # harness fails there by itself.
     modules = {"SPHarness", *(path.stem for path in (_ROOT / "SPHarness" / "scripts").glob("*.py"))} - {"__init__"}
     python = _project_files("*.py", "*.pyi")
     shell = _project_files("*.sh", ".github/workflows/*.yml")
@@ -5972,15 +5973,9 @@ def test_no_project_file_imports_or_starts_the_harness() -> None:
         for tie in _python_ties(
             (_ROOT / name).read_text(encoding="utf-8"), modules, name != "tests/test_quality_gate.py"
         )
-        # The lint targets hold the harness's directory (D15), which starts nothing of it.
-        if (name, tie) != ("scripts/quality_gate.py", "SPHarness/")
     ]
     found += [f"{name}: {tie}" for name in shell for tie in _shell_ties((_ROOT / name).read_text(encoding="utf-8"))]
-    # The release runs the harness's own checks: the two lines the contract names.
-    assert found == [
-        ".github/workflows/release.yml: run: python SPHarness/scripts/harness_env.py --setup",
-        f".github/workflows/release.yml: run: {_HARNESS_CMD}",
-    ]
+    assert not found, "\n".join(found)
 
 
 def test_the_guard_sees_an_import_and_a_start() -> None:
