@@ -1,0 +1,162 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "1b885818f3e01403e463d0ba47517877edf06aa2",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:425",
+      "title": "[discuss] Altitude: the words on what did not run are tied to is_empty(), not to the condition that skips the two steps",
+      "note": "Deeper fix: the finish decides to say 'the agents were not rendered and the after-merge step did not run' from a missing SPHarness/.git, while the two steps are skipped when their scripts are missing (finish_task.py:495 and :513). After a download that stops half-way, .git is there and no script is: the warning says the harness could not be brought to its commit, but not that the two steps were skipped, which D5 wants said. Decision: (a) base the sentence on the missing scripts, through one helper shared with the two steps, and reword the contract's 'still empty' to 'holds no script'; or (b) keep the sentence for a fully empty SPHarness/ only, as the contract literally says. The finding's reverse case (a plain directory that git cannot read) is not reached in real use: the merge has just succeeded there.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:425 (is_empty tests only SPHarness/.git, harness_submodule.py:92) against the silent returns at finish_task.py:495 and :513 (render_agents.py / verify.py missing)",
+      "reproduces_when": "the finish of the move: git submodule update --init clones the harness, then fails to get or check out the recorded commit (connection lost, disk full, commit not on the origin); SPHarness/ holds only .git",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix: base the sentence on the missing scripts, and reword the contract's 'still empty' to 'holds no script'"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/harness_submodule.py:173",
+      "title": "A half-filled submodule (.git only) is taken for the user's work by the next update, and never repaired",
+      "note": "Choice: in update, a SPHarness/ with a .git and no scripts/ is an interrupted fill: its missing files are not counted as the user's work, and git is run with --force, as worktree-setup.sh:126-128 already does; commits on no branch of the origin still stop it. The story's contract of harness_submodule.update gets that sentence, and the same fix closes the follow-up D-1. Alternative set aside: leave it to D-1, where the main checkout stays without a harness and the user is told to commit or drop files they never touched.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/harness_submodule.py:232 (status --porcelain lists every file of HEAD as deleted when nothing was checked out), then the refusal at :179-180",
+      "reproduces_when": "a first fill of the main checkout fails between the clone and the checkout, with HEAD not at the recorded commit; then any later finish or release runs",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:132",
+      "title": "The files that stop the setup are cut at 5 without saying so, before a command that deletes the rest",
+      "note": "Naming only the first files is what the pages say; what is missing is the sign that there are more, just before a command that deletes them. Not must-fix: it needs 6 or more such files in a worktree that merged the move.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:133 (head -5), printed as the full content at :139-140, before the rm -rf of :142; the Python twin says 'and N more' at harness_submodule.py:218",
+      "reproduces_when": "a task's worktree that merged the move holds 6 or more files in SPHarness/ that are not .pyc caches (notes, logs, a tool's cache), the setup is run again, and the user moves out the 5 files shown, then runs the printed command",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/.github/workflows/checks.yml:30",
+      "title": "The harness's own CI downloads every package again on each run",
+      "note": "Cheaper: add cache: 'pip' to the setup-python step of checks.yml, with a cache-dependency-path that lists SPHarness/scripts/requirements.txt and SPHarness/scripts/requirements-lint.txt, as the installed workflow does for its one file; same packages installed, not downloaded again at each run. The contract's 'nothing else' is about the commands run, so it is not broken. The assertion at test_github_workflows.py:207 changes with it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/.github/workflows/checks.yml:30-33 (no cache), against SPHarness/install/workflows/sph-harness.yml:117-122 (cache: 'pip' for the same environment, also installed by pip)",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}
