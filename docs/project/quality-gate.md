@@ -77,7 +77,8 @@ the run shows every test problem:
    `scripts/ci_reconcile_shards.py`, the bricks and the file they share,
    `scripts/brick-python.sh`, `scripts/release-step.py`, that test file, a
    file under `.github/` (the workflows, the issue forms), `.gitignore`,
-   `pytest.ini`, `.claude/settings.json`, `AGENTS.md` or `CLAUDE.md`;
+   `pytest.ini`, `pyproject.toml`, `.claude/settings.json`, `AGENTS.md` or
+   `CLAUDE.md`;
    `tests/test_dashboard_rendering.py` when a UI asset changed.
 2. **Impacted tests** — testmon selects the product's tests whose code
    changed, runs them under coverage, and `diff-cover` requires 100% of

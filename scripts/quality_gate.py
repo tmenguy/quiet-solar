@@ -998,8 +998,9 @@ def _path_moves_tool_verdict(p: str) -> bool:
     basename = p.rsplit("/", 1)[-1]
     if basename in _CHEAP_TOOL_CONFIG_BASENAMES and ("/" not in p or p.startswith(_LINT_TOP_DIRS)):
         return True
-    # (e) a root `*.py`/`*.pyi`: mypy resolves the scripts' bare-name imports
-    # (`import utils`) from the repo root, so one can shadow a script module.
+    # (e) a root `*.py`/`*.pyi`: mypy resolves a bare-name import of a script
+    # (the gate's tests' `import quality_gate`) from the repo root, so one can
+    # shadow it.
     return "/" not in p and p.endswith((".py", ".pyi"))
 
 
@@ -1040,8 +1041,8 @@ def _cheap_gate_names(paths: list[str]) -> list[str]:
       `{pyproject.toml, ruff.toml, .ruff.toml, mypy.ini, .mypy.ini, setup.cfg}`
       at the repo root or anywhere under one of those top-level directories —
       such a file OVERRIDES the root ruff config, or (e) is a `.py`/`.pyi` at
-      the repo root, which can shadow a script module that the scripts import
-      by bare name.
+      the repo root, which can shadow a script module that the gate's tests
+      import by bare name.
     - `translations` iff any path is a generator input:
       `custom_components/quiet_solar/strings.json`, anything under
       `custom_components/quiet_solar/translations/`,
@@ -1133,8 +1134,8 @@ def check(paths: list[str] | None) -> int:
 # out (it is slow and covers no product line), so a change to any of these,
 # or to a file under `_GATE_SOURCES_PREFIXES`, runs that file outright: the
 # gate, the bricks and the release step, the CI workflows and the issue
-# forms, the test settings, what git ignores, and the files that must not
-# name the gate.
+# forms, the settings of the tools, what git ignores, and the files that must
+# not name the gate.
 _GATE_SOURCES = frozenset(
     {
         "scripts/quality_gate.py",
@@ -1143,6 +1144,7 @@ _GATE_SOURCES = frozenset(
         "scripts/release-step.py",
         "tests/test_quality_gate.py",
         "pytest.ini",
+        "pyproject.toml",
         ".gitignore",
         ".claude/settings.json",
         "AGENTS.md",

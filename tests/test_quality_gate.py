@@ -2263,9 +2263,9 @@ class TestCheck:
             (["scripts/nb.ipynb"], TOOLS),
             (["docs/x.ipynb"], []),
             # QS-483 review F-001: a root module can shadow a script module that
-            # the scripts import by bare name (`import utils`) for mypy.
-            (["utils.py"], TOOLS),
-            (["create_pr.pyi"], TOOLS),
+            # this file imports by bare name (`import quality_gate`) for mypy.
+            (["quality_gate.py"], TOOLS),
+            (["ci_reconcile_shards.pyi"], TOOLS),
             (["utils/x.py"], []),
             (["custom_components/quiet_solar/ui/resources/x.js"], []),
             ([], []),
@@ -2337,9 +2337,9 @@ class TestCheck:
         (tmp_path / shadow).write_text("")
         probe = tmp_path / "tests" / "probe.py"
         probe.parent.mkdir(parents=True)
-        # Third-party `models` and `pytest` share a block; `tests` and `utils`
-        # are first-party even with no such directory.
-        probe.write_text("import os\n\nimport models\nimport pytest\n\nimport tests\nimport utils\n")
+        # Third-party `models` and `pytest` share a block; `tests` is
+        # first-party whatever the disk holds.
+        probe.write_text("import os\n\nimport models\nimport pytest\n\nimport tests\n")
         res = subprocess.run(
             [quality_gate.VENV_PYTHON, "-m", "ruff", "check", "--no-cache", "--select", "I", str(probe)],
             cwd=tmp_path,
@@ -4819,6 +4819,7 @@ class TestImpactedExtraTests:
             # git ignores, and the files that must not name the gate.
             (["scripts/release-step.py"], [GATE]),
             (["pytest.ini"], [GATE]),
+            (["pyproject.toml"], [GATE]),
             ([".gitignore"], [GATE]),
             ([".claude/settings.json"], [GATE]),
             (["AGENTS.md"], [GATE]),

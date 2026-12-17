@@ -57,7 +57,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["custom_components.quiet_solar", "tests", "utils"]
+known-first-party = ["custom_components.quiet_solar", "tests"]
 
 [tool.mypy]
 python_version = "3.14"
