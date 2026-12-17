@@ -452,15 +452,16 @@ covers the harness's workflow, `sph-harness.yml`, from
 - **In prose** — comments, docstrings, pages, templates — any id is
   refused, an example too: one to five capitals and digits and a number,
   with or without a `-`; `#` and a number; "fix", "PR" or "§" and a
-  number. Prose writes the placeholder (`F-<NNN>`, `AC-<n>`,
+  number, on the next line too. Prose writes the placeholder (`F-<NNN>`, `AC-<n>`,
   `<prefix>-<N>`) or says it in words ("the second finding"). A tool's
   directive (`noqa: …`) is not read.
 - **In code** — the other strings, JSON, and the names of functions,
   classes and constants — only what is certainly a citation is: two
-  capitals or more, `-` and a number; "fix", `#` and a number; in the
+  to sixteen capitals and digits, the first a capital, `-` and a number;
+  "fix", `#` and a number; in the
   name of a function or a class, `fix` and two digits, or one or two
   letters and a number between underscores; a constant that starts with
-  capitals and a number. The ids of a test's data (`F-<NNN>`, `C-<n>`,
+  two capitals or more and a number, leading underscores aside. The ids of a test's data (`F-<NNN>`, `C-<n>`,
   `#<N>`) pass.
 - **What passes** — the prefixes that the tests invent
   (`INVENTED_PREFIXES`); the ids that an agent shows as examples, by file

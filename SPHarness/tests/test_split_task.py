@@ -221,7 +221,7 @@ def _three(first: str, second: str, third: str) -> list[tuple[str, str, str, str
 
 
 _HEADINGS = "#### Why this exists\n\nw\n\n#### Scope\n\ns\n\n#### Done when\n\nd\n"
-_HEAD3 = "### Brief of slice 3 — Slice three\n\n"
+_THIRD_HEAD = "### Brief of slice 3 — Slice three\n\n"
 
 MALFORMED = {
     "no-section": _story(heading="## Splitting"),
@@ -273,8 +273,8 @@ MALFORMED = {
     "a-cycle": _story(_three("slice 3", f"#{N}", "slice 4"), [*BRIEFS, _brief(4, "Slice four")]),
     "a-slice-blocks-two-rows": _story(_three("slice 2", f"#{N}", "slice 2"), [*BRIEFS, _brief(4, "Slice four")]),
     "a-row-blocked-by-itself": _story(_three("", f"#{N}", "slice 3")),
-    "no-labels": _story(briefs=[BRIEFS[0], _HEAD3 + _HEADINGS]),
-    "labels-after-two-blank-lines": _story(briefs=[BRIEFS[0], _HEAD3 + f"\nLabels: {LABELS}\n\n" + _HEADINGS]),
+    "no-labels": _story(briefs=[BRIEFS[0], _THIRD_HEAD + _HEADINGS]),
+    "labels-after-two-blank-lines": _story(briefs=[BRIEFS[0], _THIRD_HEAD + f"\nLabels: {LABELS}\n\n" + _HEADINGS]),
     "labels-without-a-target": _story(briefs=[BRIEFS[0], _brief(3, "Slice three", "kind:feature")]),
     "labels-with-two-targets": _story(
         briefs=[BRIEFS[0], _brief(3, "Slice three", "kind:feature,target:factory,target:product")]

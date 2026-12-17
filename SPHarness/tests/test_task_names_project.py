@@ -11,23 +11,13 @@ import pytest
 
 from SPHarness.tests._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS, PROJECT_ROOT, WORKTREE_SETUP
 from SPHarness.tests.test_task_names import (
-    PINNED_NAMES,
     guard_names,
-    guard_patterns,
     script_offences,
     shell_offences,
     template_offences,
 )
 
 pytestmark = pytest.mark.project_check
-
-
-def test_the_guard_patterns_are_those_of_the_project() -> None:
-    """The guard's patterns are those of the names the tree's settings give."""
-    tree = guard_names(PROJECT_ROOT)
-    standalone, exempt = guard_patterns(tree)
-    assert standalone.pattern == tree.standalone_prefix().pattern
-    assert exempt.pattern == guard_patterns(PINNED_NAMES)[1].pattern
 
 
 def test_no_script_writes_the_prefix() -> None:

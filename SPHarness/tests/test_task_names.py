@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 
 from SPHarness.tests._paths import HARNESS_SCRIPTS
-from SPHarness.tests._sample import SAMPLE_NAMES, SAMPLE_PREFIX
+from SPHarness.tests._sample import SAMPLE_NAMES
 from SPHarness.tests.conftest import git_commit_all, write_settings
 from SPHarness.tests.test_project_settings import BAD_PREFIXES, GOOD_PREFIXES
 
@@ -47,19 +47,14 @@ def guard_names(root: Path) -> Any:
     return _task_names_at_collection.TaskNames(_project_settings_at_collection.project_prefix(root))
 
 
-def guard_patterns(names: Any) -> tuple[re.Pattern[str], re.Pattern[str]]:
-    """``(standalone, exempt)`` for ``names``. ``standalone`` is a standalone ``<prefix>``: not part of a longer
-    word (``<prefix>DataHandler``). ``exempt`` is what any guarded file may still write: the harness's own session
-    variable, the name ``SESSIONS_DIR_ENV`` holds, as a whole identifier."""
-    exempt = re.compile(rf"(?<![A-Za-z0-9_]){re.escape(SESSIONS_DIR_ENV)}(?![A-Za-z0-9_])")
-    return names.standalone_prefix(), exempt
+# What any guarded file may still write, whatever the prefix: the harness's own session variable, as a whole identifier.
+SESSION_VARIABLE = re.compile(rf"(?<![A-Za-z0-9_]){re.escape(SESSIONS_DIR_ENV)}(?![A-Za-z0-9_])")
 
 
 def leaked_prefixes(text: str, names: Any = PINNED_NAMES, *, exempt: bool) -> list[str]:
     """Every standalone occurrence in ``text`` of the prefix of ``names``, the sample's by default; with ``exempt``,
-    its exempt form (:func:`guard_patterns`) is removed first."""
-    standalone, exempt_forms = guard_patterns(names)
-    return standalone.findall(exempt_forms.sub("", text) if exempt else text)
+    the one exempt form (:data:`SESSION_VARIABLE`) is removed first."""
+    return names.standalone_prefix().findall(SESSION_VARIABLE.sub("", text) if exempt else text)
 
 
 def _tn() -> Any:
@@ -265,20 +260,9 @@ def test_standalone_prefix_is_this_prefix_only(text: str, found: list[str]) -> N
     assert _tn().TaskNames("ZZ").standalone_prefix().findall(text) == found
 
 
-def test_the_prefix_is_escaped_in_the_guard_patterns() -> None:
+def test_the_prefix_is_escaped_in_its_pattern() -> None:
     names = _tn().TaskNames("A.B")
     assert names.standalone_prefix().findall("A.B AxB") == ["A.B"]
-
-
-def test_the_guard_patterns_are_built_from_task_names() -> None:
-    """The pinned names are the sample's; those of the project's tree are checked in
-    test_task_names_project.py."""
-    assert not {"STANDALONE", "EXEMPT"} & set(globals()), "every check builds its patterns from its names"
-    other = _task_names_at_collection.TaskNames("AB")
-    standalone, exempt = guard_patterns(other)
-    assert standalone.pattern == other.standalone_prefix().pattern
-    assert exempt.pattern == guard_patterns(PINNED_NAMES)[1].pattern, "the exemption does not depend on the prefix"
-    assert PINNED_NAMES.prefix == SAMPLE_PREFIX
 
 
 @pytest.mark.real_task_names
@@ -342,11 +326,10 @@ def test_the_guard_checks_take_the_names() -> None:
 
 def test_the_session_variable_is_exempt_by_its_name() -> None:
     """The harness's own name, as a whole identifier, not one built from the prefix."""
-    exempt = guard_patterns(_task_names_at_collection.TaskNames("AB"))[1]
-    assert exempt.fullmatch(SESSIONS_DIR_ENV)
-    assert not exempt.search("AB_SESSIONS_DIR")
-    assert not exempt.search("MY_" + SESSIONS_DIR_ENV)
-    assert not exempt.search(SESSIONS_DIR_ENV + "_OLD")
+    assert SESSION_VARIABLE.fullmatch(SESSIONS_DIR_ENV)
+    assert not SESSION_VARIABLE.search("AB_SESSIONS_DIR")
+    assert not SESSION_VARIABLE.search("MY_" + SESSIONS_DIR_ENV)
+    assert not SESSION_VARIABLE.search(SESSIONS_DIR_ENV + "_OLD")
 
 
 # --------------------------------------------------------------------------- #
@@ -357,8 +340,9 @@ def test_the_session_variable_is_exempt_by_its_name() -> None:
 def _offending_lines(text: str, names: Any) -> list[tuple[int, str]]:
     """Every line of ``text`` — code, string, docstring or comment — that holds a standalone prefix of ``names``
     once its exemption is removed, with its number."""
-    standalone, exempt = guard_patterns(names)
-    return [(n, line) for n, line in enumerate(text.splitlines(), 1) if standalone.search(exempt.sub("", line))]
+    standalone = names.standalone_prefix()
+    lines = enumerate(text.splitlines(), 1)
+    return [(n, line) for n, line in lines if standalone.search(SESSION_VARIABLE.sub("", line))]
 
 
 def script_offences(path: Path, names: Any) -> list[str]:

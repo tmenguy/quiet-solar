@@ -6,7 +6,7 @@ the same file from every worktree of the repository, and outlives the
 task's worktree until the finish deletes it::
 
     {
-      "short_name": "launch agents auto",
+      "short_name": "import old recipes",
       "sessions": [
         {"phase": "create-plan", "id": "d689aff2",
          "session_id": "d689aff2-…", "title": "<prefix>_17 sph-plan import old recipes"}

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import ast
 import io
+import itertools
 import os
 import re
 import tokenize
@@ -26,12 +27,13 @@ from pathlib import Path
 import pytest
 
 from SPHarness.tests._paths import HARNESS_DIR
+from SPHarness.tests._sample import SAMPLE_PREFIX
 
 # Words that look like an id and are none: an encoding, a display server, a title's level, two lint codes that a comment
 # explains, and the end of a pattern's range.
 TECHNICAL_WORDS = frozenset({"UTF-8", "X11", "H1", "I001", "PLC2701", "Z0-9"})
 # The prefixes of the projects that the tests invent.
-INVENTED_PREFIXES = ("SMP", "AB", "ZZ")
+INVENTED_PREFIXES = (SAMPLE_PREFIX, "AB", "ZZ")
 # The ids that the agents show as examples of a format, by file below the harness.
 EXAMPLES = {
     "scripts/agent_templates/_macros.md.j2": frozenset({"D15", "K1", "K2", "K3", "K4"}),
@@ -40,15 +42,19 @@ EXAMPLES = {
 
 _ONE_WORD = r"(?<!\w)(?:{})(?!\w)"
 _REVIEW_FIX = r"(?:review[ -])?fix"
+_BEFORE_A_NUMBER = rf"{_REVIEW_FIX}|PR|§"
 PROSE = re.compile(
     "|".join(
         (
             _ONE_WORD.format(r"(?:[A-Z][A-Z0-9]{0,4}|<prefix>)-?[0-9]+(?:-[0-9]+)?"),
-            _ONE_WORD.format(rf"(?i:{_REVIEW_FIX}|PR|§)\s*#?[0-9]+"),
+            _ONE_WORD.format(rf"(?i:{_BEFORE_A_NUMBER})\s*#?[0-9]+"),
             r"#[0-9]{1,5}(?!\w)",
         )
     )
 )
+# A citation that a line break cuts in two: the end of a line of prose, and the start of the next one.
+CUT_WORD = re.compile(rf"(?<!\w)(?i:{_BEFORE_A_NUMBER})\s*$")
+CUT_NUMBER = re.compile(r"\s*(?:#\s+)?(#?[0-9]+)(?!\w)")
 CODE = re.compile(
     "|".join(
         (
@@ -58,11 +64,12 @@ CODE = re.compile(
     )
 )
 FUNCTION_NAME = re.compile(r"fix[0-9]{2}(?![0-9])|_[a-z]{1,2}[0-9]+_", re.IGNORECASE)
-CONSTANT_NAME = re.compile(r"[A-Z]{2,}[0-9]+(?=_|$)")
+CONSTANT_NAME = re.compile(r"_*[A-Z]{2,}[0-9]+(?=_|$)")
 # A directive is read by a tool: its codes are no words of the comment.
 DIRECTIVE = re.compile(r"noqa: ?[A-Z]+[0-9]+(?:, ?[A-Z]+[0-9]+)*|shellcheck [a-z]+=\S+")
 # A `#` inside a word (`${#list}`) opens no comment.
 HASH_COMMENT = re.compile(r"(?:^|(?<=\s))#.*")
+# The `n` of an escaped line break is no letter of the word that follows it.
 ESCAPE = re.compile(r"\\[abfnrtv]")
 
 Piece = tuple[int, str]
@@ -94,9 +101,7 @@ def _python(text: str) -> tuple[list[Piece], list[Piece], list[Piece]]:
         if token.type == tokenize.COMMENT:
             prose += _lines(token.start[0], token.string)
         elif token.type in (tokenize.STRING, tokenize.FSTRING_MIDDLE):
-            (prose if token.start in docstrings else code).extend(
-                _lines(token.start[0], ESCAPE.sub(_blank, token.string))
-            )
+            (prose if token.start in docstrings else code).extend(_lines(token.start[0], token.string))
     return prose, code, names
 
 
@@ -107,6 +112,14 @@ def _with_hash_comments(text: str) -> tuple[list[Piece], list[Piece]]:
         prose += [(number, comment.group())] if comment else []
         code.append((number, line[: comment.start()] if comment else line))
     return prose, code
+
+
+def _cut_in_two(prose: list[Piece]) -> Iterator[Piece]:
+    """The citations whose word ends a line and whose number starts the next one, on the line of the word."""
+    for (number, line), (following, rest) in itertools.pairwise(prose):
+        word, cited = CUT_WORD.search(line), CUT_NUMBER.match(rest)
+        if following == number + 1 and word and cited:
+            yield number, f"{word.group().rstrip()} {cited.group(1)}"
 
 
 def _passes(word: str, examples: frozenset[str]) -> bool:
@@ -128,11 +141,12 @@ def citations(text: str, suffix: str, examples: frozenset[str] = frozenset()) ->
         prose, code = [], list(_lines(1, text))
     else:
         prose, code = _with_hash_comments(text)
-    found = names + [
+    prose = [(number, DIRECTIVE.sub(_blank, piece)) for number, piece in prose]
+    found = [*names, *_cut_in_two(prose)] + [
         (number, match.group())
         for pieces, pattern in ((prose, PROSE), (code, CODE))
         for number, piece in pieces
-        for match in pattern.finditer(DIRECTIVE.sub(_blank, piece) if pattern is PROSE else piece)
+        for match in pattern.finditer(ESCAPE.sub(_blank, piece))
     ]
     return sorted((number, word) for number, word in found if not _passes(word, examples))
 
@@ -244,6 +258,47 @@ def test_code_refuses_what_is_certainly_a_citation(word: str) -> None:
         assert citations(f'echo "{word}"\n', suffix)
 
 
+@pytest.mark.parametrize("escape", ["\\n", "\\t"])
+@pytest.mark.parametrize(
+    ("suffix", "source"),
+    [
+        (".py", 'x = "one{}"\n'),
+        (".json", '{{"note": "one{}"}}\n'),
+        (".sh", 'printf "one{}"\n'),
+        (".yml", 'run: printf "one{}"\n'),
+        (".ini", "note = one{}\n"),
+        (".txt", "one{}\n"),
+    ],
+)
+def test_an_escape_before_an_id_does_not_hide_it(suffix: str, source: str, escape: str) -> None:
+    assert citations(source.format(escape + _TASK), suffix) == [(1, _TASK)]
+
+
+@pytest.mark.parametrize(
+    ("suffix", "source"),
+    [
+        (".py", '"""One, see {}\n{}."""\n'),
+        (".py", "# one, see {}\n# {}.\n"),
+        (".py", "def f():\n    # one, see {}\n    # {}.\n    return 1\n"),
+        (".sh", "# one, see {}\n# {}.\n"),
+        (".yml", "# one, see {}\n# {}.\n"),
+        (".md", "One, see {}\n{}.\n"),
+        (".j2", "{{# One, see {}\n    {}. #}}\n"),
+    ],
+)
+@pytest.mark.parametrize(("word", "number"), [("PR", "456"), ("fix", "04"), ("review fix", "4"), ("§", "7")])
+def test_a_line_break_does_not_hide_a_number(suffix: str, source: str, word: str, number: str) -> None:
+    line = 2 if source.startswith("def") else 1
+    assert citations(source.format(word, number), suffix) == [(line, f"{word} {number}")]
+
+
+@pytest.mark.parametrize(
+    "source", ["One PR\n\n456 files.\n", "One prefix\n4 files.\n", "One PR\n4th file.\n", "PR\n- 4 files\n"]
+)
+def test_a_line_that_starts_with_another_number_passes(source: str) -> None:
+    assert citations(source, ".md") == []
+
+
 @pytest.mark.parametrize("word", _PROSE_ONLY)
 def test_code_lets_the_ids_of_a_tests_data_through(word: str) -> None:
     for source in _as_python(word, prose=False):
@@ -279,6 +334,7 @@ def test_a_directive_is_set_aside(comment: str) -> None:
         ("def test_replay_qs471_ends(): ...", "_qs471_"),
         (f"{'ACME'}471_LEDGER = 1", f"{'ACME'}471"),
         (f"{'ACME'}471: int = 1", f"{'ACME'}471"),
+        (f"_{'ACME'}471_LEDGER = 1", f"_{'ACME'}471"),
     ],
 )
 def test_a_name_that_holds_an_id_is_refused(source: str, word: str) -> None:

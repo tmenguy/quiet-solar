@@ -5,9 +5,9 @@ stays anchored to the source files it claims to ``covers:``. Every
 test here drives the script through an isolated ``tmp_path`` repo —
 no dependency on the real ``docs/product/`` contents.
 
-Twelve tests pin the script's contract. A handful of additional tests
-cover branches that these 12 don't reach (``--paths``-less mode that
-calls git, the non-JSON text output paths, the "covers not a list"
+The first tests give the changed paths and read the exit code. The next
+ones cover the branches that these don't reach (``--paths``-less mode
+that calls git, the non-JSON text output paths, the "covers not a list"
 malformed branch, etc.) so the script reaches 100% coverage without
 any ``# pragma: no cover`` markers.
 
@@ -107,7 +107,7 @@ def _import_module() -> Any:
 
 
 # ---------------------------------------------------------------------------
-# The contract: 12 tests
+# The changed paths given with ``--paths``, and the exit code
 
 
 def test_clean_when_no_changes(tmp_path: Path) -> None:
@@ -389,7 +389,7 @@ def test_works_in_arbitrary_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
 
 
 # ---------------------------------------------------------------------------
-# Additional tests for branches the 12 of the contract don't reach: every
+# The branches that the tests above don't reach: every
 # line of the script is reached by a real test, with no `# pragma: no cover`.
 
 
