@@ -1,0 +1,450 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "d802c16c655ecaf74e4a9d54f691c52e3438e15c",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/tests/test_no_past_task.py:142",
+      "title": "An id right after a `\\n` or `\\t` escape passes in a file that is not `.py`",
+      "note": "Raised: the Contracts refuse this id in the code of a .json, .sh, .yml, .ini or .txt, and AC-2 asks for each form in each kind of file. Escapes are blanked only for .py (line 98), so elsewhere the `n` of `\\n` touches the id and hides it. Fix: blank the escapes in the code pieces of the other suffixes too, with a sample for each.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_no_past_task.py:128",
+      "reproduces_when": "a recorded ledger (.json) whose text holds `one\\nACME-597` (the two characters `\\` and `n`), or a .sh/.yml with `printf \"one\\nACME-597\"`: citations() returns nothing",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/tests/test_no_past_task.py:51",
+      "title": "\"PR\", \"fix\" or \"§\" at the end of a line, with its number on the next one, passes",
+      "note": "Raised: the Contracts refuse \"PR\", \"fix\" or \"§\" followed by a number in prose, and prose is wrapped everywhere here, but the check reads one line at a time. A search found no such wrapped citation in the tree today. Fix: match across to the next line of the same prose, reported on the first line; only documenting the limit would leave the Contract unmet.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_no_past_task.py:72",
+      "reproduces_when": "a wrapped docstring, comment block or page where a line ends with `see PR` and the next one starts with `456`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_no_past_task.py:50",
+      "title": "[discuss] A task prefix of 6 to 16 capitals passes in prose and is refused in code",
+      "note": "Hypothetical: no known project has a prefix of six letters or more, though the setting allows 16. The code follows the Contracts (\"one to five characters\"), while D1 says that any id in prose is a citation. To decide: widen prose to 16 characters, as in code, and change the Contracts; or keep the limit of five.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_no_past_task.py:65",
+      "title": "[discuss] A module-private constant that holds an id passes",
+      "note": "Raised: private capital constants are common in the harness's tests, so the case is real. The code follows the Contracts (a constant that \"starts with two capitals or more\"). To decide: accept leading underscores in the pattern, change the Contracts and rename `_HEAD3` in test_split_task.py; or keep the limit and say it on the page.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_no_past_task.py:92",
+      "reproduces_when": "a harness test defines `_ACME471_LEDGER = 1`; `ACME471_LEDGER` is refused",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Refuse them too: leading underscores are accepted in the pattern, the Contracts say it, _HEAD3 is renamed"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_no_past_task.py:52",
+      "title": "A link to a numbered heading is reported as a citation",
+      "note": "Hypothetical: split.md has numbered headings, but no file of the harness links to one. The day one does, the check fails and names the line; nothing is lost.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/quality-gate.md:460",
+      "title": "The page says that code refuses \"two capitals or more\", the check refuses capitals or digits",
+      "note": "The pattern (test_no_past_task.py:55) and the Contracts say two to sixteen capitals and digits. The page is brought in line: \"two to sixteen capitals and digits, the first a capital\". Not a must-fix: the only effect is a failed test that names the word.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/quality-gate.md:459",
+      "reproduces_when": "an author writes a plan-review id of the form `R<n>-<k>`, with real numbers, in a string of a harness test: by the page it passes, the check refuses it",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/settings.md:316",
+      "title": "The reason given for refusing a term of digits contradicts how a term matches",
+      "note": "The PR replaced a true reason with a false one; the rule itself does not change. Fix: \"would count on every ordinary occurrence of that number\". The story's Design (\"The pages\", `settings.md`) gives the same wrong reason and can get the same correction.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/project_traces.py:122",
+      "reproduces_when": "a maintainer reads the `project_terms` section to change the rule on terms: line 316 says a term `42` counts inside any number, lines 323-325 and the code say it never counts inside a longer one",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_check_doc_drift.py:8",
+      "title": "The module still speaks of a past task's criterion: \"the 12 tests of the contract\"",
+      "note": "Rule: SPHarness/docs/rules.md, \"It cites no task, and no finding, decision or criterion of one\". \"The 12\" is the test list of the old story's criterion, reworded: without that story nobody can tell which tests they are, and the section under line 110 holds 16. Fix lines 8-9, 110 and 392: say what each section covers, with no count.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_check_doc_drift.py:110",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_no_past_task.py:34",
+      "title": "`INVENTED_PREFIXES` re-types the sample project's prefix",
+      "note": "Duplicates: SPHarness/tests/_sample.py:42, `SAMPLE_PREFIX = \"SMP\"`, the home of the sample's prefix, which other harness tests already import. Fix: `INVENTED_PREFIXES = (SAMPLE_PREFIX, \"AB\", \"ZZ\")`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/_sample.py:42",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_task_names.py:280",
+      "title": "The two assertions on the exempt pattern compare a constant with itself",
+      "note": "Simpler: the exempt pattern is built from `SESSIONS_DIR_ENV` alone, so make it one module-level constant (not named `EXEMPT`, which line 276 forbids), call `names.standalone_prefix()` directly, and drop the assertions at test_task_names.py:280 and test_task_names_project.py:30 with the `PINNED_NAMES` import of the latter. Today they would fail only if the exemption depended on the prefix again, which a constant rules out.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_task_names.py:54",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/sessions.py:9",
+      "title": "The example record of the docstring was changed in one half only",
+      "note": "The title is built from the short name (launchers/claude.py:614-615), so the two halves of the example should agree, as they did before the PR. Fix: `\"short_name\": \"import old recipes\"`. Not a must-fix: it misleads a reader only, and the code can write such a record when a later launch is given another short name.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/sessions.py:9",
+      "reproduces_when": "a reader learns the record's format from this docstring: `short_name` is \"launch agents auto\" and the only session's title ends with \"import old recipes\"",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/agent_templates/sph-setup-task.md.j2:58",
+      "title": "[discuss] The setup prompt still shows a real past task's session name as its example",
+      "note": "Lowered: harmless, three ordinary words that name no task or project, and AC-8 and D6 speak of the tests' data only. To decide: replace the example with an invented one (\"import old recipes\"), which widens AC-3 and D7 to a second changed phrase in the rendered agents; or keep it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/sph-setup-task.md.j2:58",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}
