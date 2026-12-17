@@ -969,11 +969,12 @@ def _diff_base(handed: str | None) -> str | None:
 # statement of the root pins on its own.
 _CHEAP_TOOL_CONFIG_PATHS = frozenset({"pyproject.toml", "requirements.txt", "requirements_test.txt"})
 
-# Basenames that, if ADDED at the repo root or under a top-level directory of
-# `LINT_TARGETS` (`_LINT_TOP_DIRS`), would OVERRIDE the root ruff config and so
-# can flip the CI verdict (QS-371 S2). Mypy reads only the config of the
-# directory it runs in, so its two names over-trigger: one cheap run, accepted.
-# None exist today; the trigger fires the moment one is added.
+# Basenames that, at the repo root or under a top-level directory of
+# `LINT_TARGETS` (`_LINT_TOP_DIRS`), OVERRIDE the root ruff config and so can
+# flip the CI verdict (QS-371 S2). Mypy reads only the config of the directory
+# it runs in, so its two names over-trigger: one cheap run, accepted. One exists
+# today, `SPHarness/ruff.toml`, the harness's own settings (`SPHarness/mypy.ini`,
+# beside it, is not read here).
 _CHEAP_TOOL_CONFIG_BASENAMES = frozenset(
     {"pyproject.toml", "ruff.toml", ".ruff.toml", "mypy.ini", ".mypy.ini", "setup.cfg"}
 )
@@ -992,8 +993,8 @@ def _path_moves_tool_verdict(p: str) -> bool:
     # (c) the repo-root dependency / config files (exact paths).
     if p in _CHEAP_TOOL_CONFIG_PATHS:
         return True
-    # (d) a config basename that would override the root config, added at the
-    # repo root (no `/`) or anywhere under a top-level directory. Ruff picks
+    # (d) a config basename that overrides the root config, at the repo root
+    # (no `/`) or anywhere under a top-level directory. Ruff picks
     # the closest config walking up from each file, so a config anywhere in
     # those trees (not just in a target) can flip CI's verdict.
     basename = p.rsplit("/", 1)[-1]
@@ -1040,7 +1041,8 @@ def _cheap_gate_names(paths: list[str]) -> list[str]:
       `requirements_test.txt`, or (d) has a basename in
       `{pyproject.toml, ruff.toml, .ruff.toml, mypy.ini, .mypy.ini, setup.cfg}`
       at the repo root or anywhere under one of those top-level directories —
-      such a file would OVERRIDE the root ruff config (none exists today), or
+      such a file OVERRIDES the root ruff config (`SPHarness/ruff.toml` does,
+      for `SPHarness/`), or
       (e) is a `.py`/`.pyi` at the repo root, which can shadow a script
       module that the scripts import by bare name.
     - `translations` iff any path is a generator input:

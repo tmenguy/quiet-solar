@@ -3,9 +3,8 @@
 This page opens the method by which a task goes from its issue to its
 merged pull request, through the phases of the pipeline. Read
 [SPHarness/docs/rules.md](rules.md) (the method's rules), then the
-project's [docs/project/rules.md](../../docs/project/rules.md) and
-[docs/project/context.md](../../docs/project/context.md), before doing
-substantive work; the method's rules list the docs to read on demand.
+project's `docs/project/rules.md` and `docs/project/context.md`, before
+doing substantive work; the method's rules list the docs to read on demand.
 
 **No auto-memory.** Do not use or write Claude Code auto-memory for this
 project: `AGENTS.md`, `docs/` and `SPHarness/docs/` are the only durable

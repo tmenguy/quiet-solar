@@ -89,7 +89,8 @@ def tree(vf: Any) -> Tree:
 class _Pytest:
     """``subprocess.run`` with no real run of the harness's tests: their pytest is recorded and exits with ``code``,
     the one of the project checks alone with ``checks``; the coverage report prints ``total`` and exits with
-    ``total_code``; any other command runs. ``held`` is what the directory of each run held when it started."""
+    ``total_code``; ``ruff`` and ``mypy`` pass but the ones of ``red``, and the ones of ``missing`` are not there; any
+    other command runs. ``held`` is what the directory of each run held when it started."""
 
     def __init__(
         self, tree: Tree, code: int = 0, total: str = "98.6000", total_code: int = 0, *, checks: int = 0
@@ -101,6 +102,8 @@ class _Pytest:
         self.total = total
         self.total_code = total_code
         self.calls: list[tuple[list[str], dict[str, Any]]] = []
+        self.red: set[str] = set()
+        self.missing: set[str] = set()
         self.real = subprocess.run
 
     def __call__(self, cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
@@ -114,6 +117,15 @@ class _Pytest:
             checks = "project_check" in cmd
             self.tree.record(verb="project checks" if checks else "harness")
             return subprocess.CompletedProcess(cmd, self.checks if checks else self.code)
+        if cmd[1] == "-m" and cmd[2] in ("ruff", "mypy"):
+            if cmd[2] in self.missing:
+                return subprocess.CompletedProcess(cmd, 1, stdout="", stderr=f"No module named {cmd[2]}")
+            if cmd[3:] == ["--version"]:
+                return subprocess.CompletedProcess(cmd, 0, stdout="1.0", stderr="")
+            self.calls.append((cmd, kwargs))
+            name = cmd[3] if cmd[2] == "ruff" else "mypy"
+            self.tree.record(verb=name)
+            return subprocess.CompletedProcess(cmd, 2 if name in self.red else 0)
         return self.real(cmd, **kwargs)
 
     def cmds(self) -> list[list[str]]:
@@ -335,6 +347,9 @@ def test_an_absent_after_merge_prints_nothing(vf: Any, tree: Tree, capfd: pytest
         ["--harness-tests", "--changed"],
         ["--harness-tests", "--branch", "x"],
         ["--harness-tests", "--full"],
+        ["--harness-checks", "--harness-tests"],
+        ["--harness-checks", "SPHarness"],
+        ["--harness-checks", "--branch", "x"],
     ],
     ids=lambda argv: " ".join(argv) or "no-mode",
 )
@@ -960,6 +975,88 @@ def test_harness_tests_without_the_harness_environment_exit_2(
 
 
 # --------------------------------------------------------------------------- #
+# --harness-checks
+# --------------------------------------------------------------------------- #
+
+LINTED = ["check", "format", "mypy"]
+
+
+def test_the_harness_checks_run_then_its_tests(
+    vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """On the harness's environment, from the directory that holds ``SPHarness/``. Ruff finds the settings closest to a
+    file by itself; mypy is given its own."""
+    assert vf.main(["--harness-checks"]) == 0
+    assert tree.order() == [*LINTED, "harness", "project checks"]
+    python = _python(tree)
+    assert [(cmd, kwargs["cwd"]) for cmd, kwargs in fake_pytest.calls[:3]] == [
+        ([python, "-m", "ruff", "check", "SPHarness"], str(tree.root)),
+        ([python, "-m", "ruff", "format", "--check", "SPHarness"], str(tree.root)),
+        ([python, "-m", "mypy", "--config-file", "SPHarness/mypy.ini", "SPHarness"], str(tree.root)),
+    ]
+    assert _last(capfd) == ["[verify] PASS"]
+
+
+@pytest.mark.parametrize(
+    ("red", "what"),
+    [({"check"}, "lint"), ({"format"}, "format"), ({"mypy"}, "types"), ({"check", "mypy"}, "lint, types")],
+)
+def test_a_red_harness_check_stops_before_its_tests(
+    vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str], red: set[str], what: str
+) -> None:
+    """The three run whatever the first gives."""
+    fake_pytest.red = red
+    assert vf.main(["--harness-checks"]) == 1
+    assert tree.order() == LINTED
+    assert _last(capfd) == [f"[verify] FAIL ({what}; no test was run)"]
+
+
+@pytest.mark.parametrize(("code", "checks"), [(1, 0), (0, 1), (5, 0)])
+def test_a_red_harness_test_run_fails_the_harness_checks(
+    vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str], code: int, checks: int
+) -> None:
+    """1, whatever pytest's code."""
+    fake_pytest.code, fake_pytest.checks = code, checks
+    assert vf.main(["--harness-checks"]) == 1
+    assert _last(capfd) == ["[verify] FAIL (harness tests)"]
+
+
+@pytest.mark.parametrize("missing", [{"ruff"}, {"mypy"}, {"ruff", "mypy"}])
+def test_a_missing_tool_stops_the_harness_checks_with_the_command(
+    vf: Any, submodule: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str], missing: set[str]
+) -> None:
+    """Before any check: none is skipped. Nothing was checked, so nothing is said of the tests that were not run."""
+    fake_pytest.missing = missing
+    assert vf.main(["--harness-checks"]) == 2
+    assert submodule.calls() == []
+    out, err = capfd.readouterr()
+    names = " and ".join(tool for tool in ("ruff", "mypy") if tool in missing)
+    assert (out, err) == (
+        "",
+        f"error: {names} missing from the harness's environment — run: "
+        "python3 SPHarness/scripts/harness_env.py --setup --lint\n",
+    )
+
+
+def test_the_harness_checks_without_the_environment_exit_2(
+    vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str]
+) -> None:
+    (tree.root / ".sph" / "venv" / "bin" / "python").unlink()
+    assert vf.main(["--harness-checks"]) == 2
+    assert fake_pytest.calls == []
+    assert capfd.readouterr() == ("", f"{harness_missing(tree.root)}\n")
+
+
+def test_the_harness_checks_with_a_bad_floor_exit_2(
+    vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str]
+) -> None:
+    _floor(tree, "")
+    assert vf.main(["--harness-checks"]) == 2
+    assert tree.order() == LINTED
+    assert "[harness] floor is not set" in capfd.readouterr().err
+
+
+# --------------------------------------------------------------------------- #
 # The harness's coverage settings
 # --------------------------------------------------------------------------- #
 
@@ -978,17 +1075,18 @@ def test_the_coverage_settings_measure_the_harness_with_its_children() -> None:
     assert [section for section in settings.sections() if "fail_under" in settings[section]] == []
 
 
-def test_harness_tests_are_in_the_manual() -> None:
+@pytest.mark.parametrize("mode", ["--harness-tests", "--harness-checks"])
+def test_the_harness_modes_are_in_the_manual(mode: str) -> None:
     result = subprocess.run(
         [sys.executable, "-S", str(HARNESS_SCRIPTS / "verify.py"), "--help"],
         capture_output=True,
         text=True,
         check=False,
     )
-    assert "--harness-tests" in result.stdout
+    assert mode in result.stdout
     import verify  # type: ignore[import-not-found]
 
-    assert "--harness-tests" in (verify.__doc__ or "")
+    assert mode in (verify.__doc__ or "")
 
 
 def test_the_harness_tests_path_and_flag_have_one_definition() -> None:
@@ -1030,6 +1128,40 @@ def test_with_a_submodule_the_harness_tests_are_the_project_checks(
     assert fake_pytest.cmds() == [[_python(submodule), "-m", "pytest", *PROJECT_CHECKS]]
     assert fake_pytest.calls[0][1]["cwd"] == str(submodule.root)
     assert f"[harness] running the project checks only ({WHY})" in capfd.readouterr().out.splitlines()
+
+
+NOT_THERE = (
+    "[verify] the harness's own tests were not run (SPHarness/ is a submodule); run them here: "
+    "python SPHarness/scripts/verify.py --quick SPHarness/tests"
+)
+
+
+@pytest.mark.parametrize(("red", "checks"), [(set(), 0), (set(), 1), ({"check"}, 0)])
+def test_with_a_submodule_the_harness_checks_say_the_tests_they_do_not_run(
+    vf: Any,
+    submodule: Tree,
+    fake_pytest: _Pytest,
+    capfd: pytest.CaptureFixture[str],
+    red: set[str],
+    checks: int,
+) -> None:
+    """A green answer must not read as "the harness is good"; the last line, after the verdict, red or green."""
+    fake_pytest.red, fake_pytest.checks = red, checks
+    assert vf.main(["--harness-checks"]) == int(bool(red or checks))
+    assert submodule.order() == [*LINTED, *([] if red else ["project checks"])]
+    verdict, last = _last(capfd, 2)
+    assert verdict.startswith("[verify] FAIL" if red or checks else "[verify] PASS")
+    assert last == NOT_THERE
+
+
+@pytest.mark.parametrize("around", [True, False], ids=["a directory", "alone"])
+def test_without_a_submodule_the_harness_checks_say_nothing_more(
+    vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str], around: bool
+) -> None:
+    """Alone: its own repository in ``SPHarness/``, and none around."""
+    subprocess.run(["git", "init", "-q", str(tree.root if around else tree.root / "SPHarness")], check=True)
+    assert vf.main(["--harness-checks"]) == 0
+    assert "were not run" not in capfd.readouterr().err
 
 
 def test_with_a_submodule_the_full_run_ends_on_the_project_checks(

@@ -10,8 +10,9 @@ A script that read a file of the project would not find it. GitHub and
 real.
 
 The chain runs in the two cases: ``SPHarness/`` a directory, and a submodule
-whose origin is local. Two shorter runs are the submodule's alone: two
-worktrees on two versions, and a task that moves the harness.
+whose origin is local. Shorter runs: two worktrees on two versions of the
+submodule, a task that moves it to another one, and a task that replaces the
+directory by the submodule.
 """
 
 from __future__ import annotations
@@ -41,6 +42,7 @@ from SPHarness.tests._sample import (
     Sample,
     make_sample,
     make_submodule,
+    publish_harness,
     write_files,
 )
 from SPHarness.tests.conftest import FakeClaude, write_harness_python
@@ -535,3 +537,51 @@ def test_a_setup_whose_harness_cannot_be_reached_says_it(installed: Chain) -> No
     chain.harness.back()
     work = Path(chain.json(main, "setup_task.py", str(ISSUE), "--short-name", "a word")["worktree_path"])
     assert chain.script(work, "which.py").strip() == "the new version"
+
+
+# --------------------------------------------------------------------------- #
+# From a directory to a submodule
+# --------------------------------------------------------------------------- #
+
+
+def _commands(after: str) -> str:
+    """The first block of commands of ``SPHarness/docs/install.md`` after the words ``after``."""
+    page = (HARNESS_DOCS / "install.md").read_text(encoding="utf-8")
+    assert page.count(after) == 1, after
+    block = re.search(r"^```bash\n(.*?)^```$", page.partition(after)[2], re.MULTILINE | re.DOTALL)
+    assert block is not None
+    return block.group(1)
+
+
+@pytest.mark.parametrize("started", ["worktree", "main checkout"])
+def test_a_task_that_replaces_the_directory_by_the_submodule_goes_to_its_finish(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaude, started: str
+) -> None:
+    """With the commands of the page, as they are written there. The main checkout, where the harness ran, holds its
+    caches: the finish removes them, whichever of the two harnesses runs it."""
+    chain = _chain(tmp_path, monkeypatch, fake_claude, submodule=False)
+    _install(chain)
+    main = chain.sample.main
+    work = Path(chain.json(main, "setup_task.py", str(ISSUE), "--short-name", "move it")["worktree_path"])
+    shutil.copytree(main / "SPHarness", tmp_path / "content", ignore=shutil.ignore_patterns("__pycache__"))
+    origin = publish_harness(chain.sample.root, tmp_path / "content").origin
+    chain.ran()
+
+    for after in ("### Replace the directory by the submodule", "**Add it**"):
+        commands = _commands(after).replace("<the harness's URL>", str(origin))
+        subprocess.run(["bash", "-ec", commands], cwd=work, env=chain.env, check=True, capture_output=True)
+    assert chain.script(work, "sync_project.py").strip() == "nothing to change"
+    assert _missing(chain.script(work, "check_project.py")) == {}
+    assert chain.sample.git("status", "--porcelain", cwd=work).stdout == ""
+    chain.json(work, "create_pr.py", "--title", "Move it", "--summary", "- a submodule", "--issue", str(ISSUE))
+
+    caches = list((main / "SPHarness").rglob("*.pyc"))
+    assert caches
+    done = chain.json(work if started == "worktree" else main, "finish_task.py", "--work-dir", str(work))
+    assert done["status"] == "done", done
+    assert not [line for line in done["done"] if line.startswith("Warning")], done
+    assert "Agents rendered on main." in done["done"]
+    assert _checked_out(chain, main) == chain.sample.git("ls-files", "-s", "SPHarness").stdout.split()[1]
+    assert (main / ".claude" / "agents" / "sph-finish-task.md").is_file()
+    assert chain.sample.git("status", "--porcelain").stdout == ""
+    assert not work.exists()

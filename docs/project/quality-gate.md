@@ -41,7 +41,13 @@ goes wrong locally therefore cannot turn CI green.
 
 Every run leaves `SPHarness/tests` out (`--ignore=SPHarness/tests`), and
 `--quick` refuses a path inside it: the harness runs its own tests. Ruff
-and mypy do cover `SPHarness/`: its files are Python like the others.
+and mypy do cover `SPHarness/`: its files are Python like the others. Ruff
+takes the settings closest to a file, so it checks `SPHarness/` with the
+harness's own, `SPHarness/ruff.toml`, and the rest with the root's
+`pyproject.toml`. Mypy reads the root's `pyproject.toml` for all of them;
+`SPHarness/mypy.ini` is for the harness's own checks
+([SPHarness/docs/quality-gate.md](../../SPHarness/docs/quality-gate.md), "The
+harness's own checks").
 
 ## `--check`
 

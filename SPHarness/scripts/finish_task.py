@@ -30,8 +30,9 @@ What a run does, by the state it finds:
   unblocked (``what_next.py``); the main checkout fast-forwarded to
   ``origin/<base>`` when it is on the PR's base, its ``SPHarness/`` brought
   to the recorded commit when it is a submodule (``harness_submodule.py``;
-  a warning when it holds work or git fails), its agents rendered, the
-  project's after-merge step run there; the remote branch deleted, the worktree
+  a warning when it holds work or git fails, which also says what did not
+  run when it is still empty), its agents rendered, the project's
+  after-merge step run there; the remote branch deleted, the worktree
   removed. A failed label or close is a warning that names the command to
   run by hand.
 - **no PR, or a PR closed unmerged** — the task is abandoned: the remote
@@ -413,8 +414,15 @@ def _update_main(task: Task, base: str, done: list[str]) -> bool:
         return False
     done.append(f"Main checkout fast-forwarded to origin/{base}.")
     harness = harness_submodule.update(task.main_dir)
-    if harness is not None:
-        done.append(harness.text if harness.done else f"Warning: {harness.text}")
+    if harness is not None and harness.done:
+        done.append(harness.text)
+    elif harness is not None:
+        # Empty, it has no script to start, and the two next steps find nothing to run.
+        skipped = (
+            " — the agents were not rendered and the project's after-merge step did not run: once "
+            f"{harness_submodule.NAME}/ is filled, run python SPHarness/scripts/render_agents.py there."
+        )
+        done.append(f"Warning: {harness.text}{skipped if harness_submodule.is_empty(task.main_dir) else ''}")
     return True
 
 

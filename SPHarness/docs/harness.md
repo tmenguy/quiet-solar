@@ -201,8 +201,10 @@ that starts its phase again while the phase is not over. Limits:
   nothing.
 - Without the guard's own file, the guard does not run either:
   `SPHarness/` is empty, as a clone leaves it when the harness is a
-  submodule ([install.md](install.md)). Each hook says so, with the
-  command that fills it, an error that blocks nothing: the hooks' command
+  submodule ([install.md](install.md)), or holds only what git does not
+  track, after a merge that replaced the directory by the submodule. Each
+  hook says so, with the command that fills it and the one for a directory
+  that git finds not empty, an error that blocks nothing: the hooks' command
   is in the project's `.claude/settings.json`, so it is there when the
   harness is not.
 - A session archived while idle runs no hook: it stays listed, idle,

@@ -25,6 +25,7 @@ from SPHarness.tests._sample import Sample
 from SPHarness.tests.conftest import harness_missing, write_harness_python
 
 REQUIREMENTS = HARNESS_SCRIPTS / "requirements.txt"
+LINT_REQUIREMENTS = HARNESS_SCRIPTS / "requirements-lint.txt"
 VERSION_FILE = HARNESS_SCRIPTS / ".python-version"
 SETUP = "python3 SPHarness/scripts/harness_env.py --setup"
 
@@ -41,9 +42,9 @@ def he() -> Any:
 # --------------------------------------------------------------------------- #
 
 
-def _requirements() -> dict[str, str]:
+def _requirements(path: Path = REQUIREMENTS) -> dict[str, str]:
     pins: dict[str, str] = {}
-    for raw in REQUIREMENTS.read_text(encoding="utf-8").splitlines():
+    for raw in path.read_text(encoding="utf-8").splitlines():
         line = raw.split("#", 1)[0].strip()
         if line:
             name, sep, version = line.partition("==")
@@ -57,6 +58,11 @@ def test_the_requirements_pin_the_harness_packages() -> None:
     requirements = _requirements()
     assert set(requirements) == {"jinja2", "pyyaml", "pytest", "pytest-xdist", "pytest-cov", "coverage"}
     assert tuple(int(part) for part in requirements["coverage"].split(".")[:2]) >= (7, 10)
+
+
+def test_the_lint_requirements_are_a_file_of_their_own() -> None:
+    """A project that only uses the harness downloads neither."""
+    assert set(_requirements(LINT_REQUIREMENTS)) == {"ruff", "mypy"}
 
 
 def test_the_minimum_python_is_one_line(he: Any) -> None:
@@ -264,6 +270,43 @@ def test_an_older_interpreter_is_refused(
     assert "3.14" in line and "3.12" in line
 
 
+def test_lint_adds_the_second_file(he: Any, fakes: Fakes, sample: Sample) -> None:
+    """In the same environment, in one install; the setup alone never installs it."""
+    requirements = _requirements_file(sample.main)
+    assert he.setup(sample.main, lint=True) == 0
+    assert fakes.calls[-1][-4:] == ["-r", str(requirements), "-r", str(requirements.with_name("requirements-lint.txt"))]
+    assert he.setup(sample.main) == 0
+    assert not any("requirements-lint" in part for part in fakes.calls[-1])
+
+
+def test_the_harness_alone_gets_its_environment_beside_it(
+    he: Any, fakes: Fakes, sample: Sample, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """Its repository checked out as ``SPHarness`` in a directory that is no repository, as a CI does."""
+    alone = tmp_path_factory.mktemp("alone")
+    _requirements_file(alone)
+    sample.git("init", "-q", str(alone / "SPHarness"))
+    assert he.setup(alone) == 0
+    assert fakes.calls[0] == [sys.executable, "-m", "venv", str(alone / ".sph" / "venv")]
+    assert he.python(alone) == str(alone / ".sph" / "venv" / "bin" / "python")
+    assert not (alone / ".sph" / "venv").is_symlink()
+
+
+@pytest.mark.parametrize("where", ["tree", "above"])
+def test_a_lost_repository_around_the_submodule_is_refused(
+    he: Any, fakes: Fakes, tmp_path: Path, where: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A worktree whose main checkout is gone holds a ``SPHarness/`` with its own repository too: it is not the harness
+    alone."""
+    tree = tmp_path / "tree"
+    (_requirements_file(tree).parents[1] / ".git").write_text("gitdir: ../nowhere\n", encoding="utf-8")
+    ((tree if where == "tree" else tmp_path) / ".git").write_text("gitdir: /nowhere/at/all\n", encoding="utf-8")
+    assert he.setup(tree) == 1
+    assert fakes.calls == []
+    [line] = capsys.readouterr().err.splitlines()
+    assert "main checkout" in line and str(tree) in line
+
+
 def test_an_unknown_main_checkout_is_refused(
     he: Any, fakes: Fakes, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -286,21 +329,23 @@ def test_a_failed_step_is_refused(
 
 
 def test_the_cli_sets_up_the_tree_it_belongs_to(he: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    seen: list[Path] = []
+    seen: list[tuple[Path, bool]] = []
 
-    def setup(tree: Path) -> int:
-        seen.append(tree)
+    def setup(tree: Path, *, lint: bool) -> int:
+        seen.append((tree, lint))
         return 0
 
     monkeypatch.setattr(he, "setup", setup)
     assert he.main(["--setup"]) == 0
-    [tree] = seen
-    assert tree / "SPHarness" / "scripts" == HARNESS_SCRIPTS
+    assert he.main(["--setup", "--lint"]) == 0
+    assert [lint for _, lint in seen] == [False, True]
+    assert {tree / "SPHarness" / "scripts" for tree, _ in seen} == {HARNESS_SCRIPTS}
 
 
-def test_the_cli_needs_a_mode(he: Any) -> None:
+@pytest.mark.parametrize("args", [[], ["--lint"]])
+def test_the_cli_needs_a_mode(he: Any, args: list[str]) -> None:
     with pytest.raises(SystemExit) as caught:
-        he.main([])
+        he.main(args)
     assert caught.value.code == 2
 
 

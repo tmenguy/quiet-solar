@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import subprocess
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -32,6 +33,7 @@ from SPHarness.tests._sample import (
     SAMPLE_PRODUCT,
     HarnessOrigin,
     make_submodule,
+    write_files,
 )
 from SPHarness.tests.conftest import write_brick
 
@@ -799,6 +801,85 @@ def test_a_worktree_left_empty_is_filled_where_it_is(repo: Repo, harness: Harnes
     assert "already set up" in res.stdout
     assert _version(wt) == "1\n"
     assert (wt / "notes.txt").is_file()
+
+
+def _merged_the_move(repo: Repo, leftovers: dict[str, str]) -> Path:
+    """A task's worktree that held ``SPHarness/`` as a directory, with ``leftovers``, and merged the base that made it
+    a submodule."""
+    (repo.clone / "SPHarness" / "version").write_text("1\n", encoding="utf-8")
+    repo.git("add", "SPHarness")
+    repo.git("commit", "-q", "-m", "a version")
+    repo.git("push", "-q")
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    write_files(wt / "SPHarness", leftovers)
+    make_submodule(repo.root, repo.main)
+    repo.git("merge", "-q", SAMPLE_BASE, cwd=wt)
+    return wt
+
+
+CACHES = {"scripts/__pycache__/a.cpython-314.pyc": "x", "tests/agents/__pycache__/b.cpython-314.pyc": "x"}
+
+
+@pytest.mark.parametrize("leftovers", [CACHES, {}], ids=["caches", "nothing"])
+def test_a_worktree_that_merged_the_move_is_filled(repo: Repo, leftovers: dict[str, str]) -> None:
+    """Its caches look like a harness, and git fills no directory that holds something."""
+    wt = _merged_the_move(repo, leftovers)
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "already set up" in res.stdout
+    assert _version(wt) == "1\n"
+    assert not (wt / "SPHarness" / "tests").exists()
+    assert repo.git("status", "--porcelain", cwd=wt).stdout == ""
+
+
+@pytest.mark.parametrize("name", ["mine.log", "scripts/__pycache__/mine.md", "scripts/__pycache__/sub/a.pyc", "a.pyc"])
+def test_another_file_there_stops_the_setup(repo: Repo, name: str) -> None:
+    """Named, with nothing removed; what the message says works."""
+    wt = _merged_the_move(repo, {**CACHES, name: "mine\n"})
+    before = sorted(wt.rglob("*"))
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert "already set up" not in res.stdout
+    said = res.stderr.splitlines()
+    assert f"  {name}" in said and not any(line.endswith("cpython-314.pyc") for line in said)
+    command = f"  rm -rf SPHarness && {SUBMODULE_COMMAND}"
+    assert command in said and "move out what you want to keep" in res.stderr
+    assert sorted(wt.rglob("*")) == before
+    subprocess.run(["sh", "-c", command], cwd=wt, check=True, capture_output=True)
+    assert repo.setup(BRANCH).returncode == 0
+    assert _version(wt) == "1\n"
+
+
+def test_a_directory_there_that_cannot_be_read_stops_the_setup(repo: Repo) -> None:
+    if os.geteuid() == 0:
+        pytest.skip("root reads any directory")
+    wt = _merged_the_move(repo, CACHES)
+    closed = wt / "SPHarness" / "tests"
+    closed.chmod(0)
+    try:
+        res = repo.setup(BRANCH)
+    finally:
+        closed.chmod(0o755)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert "could not list the content of" in res.stderr
+    assert all((wt / "SPHarness" / name).is_file() for name in CACHES)
+
+
+def test_a_fill_killed_after_its_git_file_is_finished(repo: Repo, harness: HarnessOrigin) -> None:
+    """The submodule is cloned and none of its files is written: git, whose ``HEAD`` is already at the recorded commit,
+    finds nothing to do."""
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    (Path(harness.git("rev-parse", "--absolute-git-dir", cwd=wt / "SPHarness")) / "index").unlink()
+    shutil.rmtree(wt / "SPHarness" / "scripts")
+    (wt / "SPHarness" / "version").unlink()
+    assert [path.name for path in (wt / "SPHarness").iterdir()] == [".git"]
+    repo.git("submodule", "update", "--init", "SPHarness", cwd=wt)
+    assert not (wt / "SPHarness" / "version").exists()
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _version(wt) == "1\n"
 
 
 def test_a_moved_worktree_that_holds_the_submodule_stops_the_setup(repo: Repo, harness: HarnessOrigin) -> None:

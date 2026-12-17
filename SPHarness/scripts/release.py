@@ -16,7 +16,8 @@ Then both refuse unless the checkout is on the base. They pull, re-render
 the main checkout's agents (the pull may have brought newer templates; when
 ``SPHarness/`` is a submodule, its files are first brought to the commit that
 the project records, or left as they are, with a warning on stderr, when they
-hold work: the tree is then unclean),
+hold work: the tree is then unclean; a submodule that could not be filled
+leaves the tree clean, and the release goes on with the warning),
 and refuse a dirty tree or commits on the base that ``origin`` does not
 have (the release would publish them).
 

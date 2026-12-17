@@ -3,7 +3,7 @@
 
 Usage::
 
-    python3 SPHarness/scripts/harness_env.py --setup
+    python3 SPHarness/scripts/harness_env.py --setup [--lint]
 
 The rule: the harness's interpreter of a tree — a worktree or the main
 checkout — is ``<tree>/.sph/venv/bin/python`` (:func:`interpreter`). One
@@ -19,11 +19,19 @@ interpreter when it has no interpreter yet (``<python> -m venv``, with
 ``--clear`` over a ``.sph/venv`` whose interpreter is gone), then
 installs the requirements file of the tree it runs in
 (``SPHarness/scripts/requirements.txt``) into it; run in a worktree, it then links
-the worktree's ``.sph/venv`` to it. Rerun, it updates. Exit 0 when the
-environment is ready; exit 1, with one ``error:`` line on stderr, when the
-running interpreter is older than ``SPHarness/scripts/.python-version``, when the
-main checkout cannot be found, when the worktree holds a ``.sph/venv`` that
-is not that link, or when ``venv`` or ``pip`` fails.
+the worktree's ``.sph/venv`` to it. Rerun, it updates. ``--lint`` also
+installs ``SPHarness/scripts/requirements-lint.txt``, the tools of
+``verify.py --harness-checks``; without it, nothing is removed.
+
+The harness may be alone: its repository checked out as ``SPHarness`` in a
+directory that no repository holds, as its own CI does. The environment is
+then that directory's.
+
+Exit 0 when the environment is ready; exit 1, with one ``error:`` line on
+stderr, when the running interpreter is older than
+``SPHarness/scripts/.python-version``, when the main checkout cannot be found,
+when the worktree holds a ``.sph/venv`` that is not that link, or when
+``venv`` or ``pip`` fails.
 
 :func:`reach` is the re-run of the scripts that need a third-party package:
 it puts them on their tree's harness interpreter before they do anything
@@ -50,7 +58,9 @@ TREE = HARNESS_DIR.parents[1]
 VERSION_FILE = HARNESS_DIR / ".python-version"
 VENV = Path(".sph") / "venv"
 REQUIREMENTS = Path("SPHarness") / "scripts" / "requirements.txt"
+LINT_REQUIREMENTS = REQUIREMENTS.with_name("requirements-lint.txt")
 SETUP = "python3 SPHarness/scripts/harness_env.py --setup"
+SETUP_LINT = f"{SETUP} --lint"
 # The process's stderr, by its descriptor: a caller's sys.stderr may be no file (a capture).
 _STDERR_FD = 2
 
@@ -136,10 +146,20 @@ def _dotted(version: tuple[int, ...]) -> str:
     return ".".join(str(part) for part in version)
 
 
+def _alone(tree: Path) -> bool:
+    """True when ``tree`` holds the harness's repository in ``SPHarness/`` and no repository holds ``tree``. A ``.git``
+    around it that git cannot read is a repository that is lost, not none."""
+    return os.path.exists(str(tree / "SPHarness" / ".git")) and not any(
+        os.path.lexists(str(directory / ".git")) for directory in (tree, *tree.parents)
+    )
+
+
 def _main_checkout(tree: Path) -> Path:
     import project_settings  # type: ignore[import-not-found]  # noqa: PLC0415 - after the version check
 
     main = project_settings.main_checkout_of(tree)
+    if main is None and _alone(tree):
+        return tree
     if main is None:
         raise _Refused(f"the main checkout of {tree} cannot be found (git worktree list failed)")
     return main
@@ -166,9 +186,9 @@ def _step(name: str, cmd: list[str]) -> None:
         raise _Refused(f"{name} failed (exit {rc}): {' '.join(cmd)}")
 
 
-def build(tree: Path) -> str | None:
+def build(tree: Path, *, lint: bool = False) -> str | None:
     """The setup run in ``tree``, its steps said on stderr: ``None`` when the environment is ready, else the
-    cause."""
+    cause. ``lint``: with the tools of the harness's own checks."""
     try:
         wanted, running = minimum(), _running()
         if running < wanted:
@@ -194,6 +214,7 @@ def build(tree: Path) -> str | None:
                 "--disable-pip-version-check",
                 "-r",
                 str(tree / REQUIREMENTS),
+                *(["-r", str(tree / LINT_REQUIREMENTS)] if lint else []),
             ],
         )
         if link:
@@ -205,9 +226,9 @@ def build(tree: Path) -> str | None:
     return None
 
 
-def setup(tree: Path) -> int:
+def setup(tree: Path, *, lint: bool = False) -> int:
     """``--setup`` run in ``tree``: exit 0 when the environment is ready, else 1 and the ``error:`` line."""
-    problem = build(tree)
+    problem = build(tree, lint=lint)
     if problem is not None:
         print(f"error: {problem}", file=sys.stderr)
         return 1
@@ -232,8 +253,13 @@ def main(argv: list[str] | None = None) -> int:
         required=True,
         help="Build or update the main checkout's .sph/venv from this tree's requirements; link a worktree's to it.",
     )
-    parser.parse_args(argv)
-    return setup(TREE)
+    parser.add_argument(
+        "--lint",
+        action="store_true",
+        help="Also install ruff and mypy, which check the harness's own code (verify.py --harness-checks).",
+    )
+    args = parser.parse_args(argv)
+    return setup(TREE, lint=args.lint)
 
 
 if __name__ == "__main__":

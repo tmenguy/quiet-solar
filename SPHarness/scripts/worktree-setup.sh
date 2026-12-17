@@ -19,9 +19,12 @@
 # In a new or rebuilt worktree whose branch records SPHarness as a git submodule,
 # the script first fills it at the recorded commit: git leaves it empty. On a
 # failure, the worktree is removed and its branch kept, as after a failed step of
-# the project. A worktree already set up whose SPHarness is empty (a setup was
-# killed) is filled too, and kept whatever happens. Then it links the worktree's .sph/venv to the
-# main checkout's when that exists (SPHarness/scripts/harness_env.py holds
+# the project. A worktree already set up whose SPHarness is not filled is filled
+# too, and kept whatever happens: a setup was killed, or its branch merged the
+# commit that replaces a plain directory by the submodule. The caches of Python
+# that this directory left are removed first; anything else there stops the
+# setup, with nothing removed. Then the script links the worktree's .sph/venv to
+# the main checkout's when that exists (SPHarness/scripts/harness_env.py holds
 # the rule), then runs the project's brick, the main checkout's
 # scripts/project/worktree.sh, when there is one
 # (SPHarness/docs/project-scripts.md): what else a worktree takes from the main
@@ -94,18 +97,56 @@ _sph_drop_worktree() {
 # The harness's files in the worktree, when it is a submodule: its own copy, at
 # the commit the index records, downloaded from its origin. On a failure, the
 # worktree that this run created is removed: it is of no use. With `keep`, it is
-# left: another run created it, and it may hold work.
+# left: another run created it, and it may hold work. What follows `keep` goes
+# to git.
 # The address of a submodule is kept in the repository's configuration, which no
 # update changes; the script does not either, since the user may have set it.
 _sph_fill_harness() {
     if ! git -C "$WORKTREE_DIR" ls-files -s -- SPHarness | _sph_records_submodule; then
         return 0
     fi
-    if ! git -C "$WORKTREE_DIR" submodule update --init SPHarness >&2; then
+    if ! git -C "$WORKTREE_DIR" submodule update --init "${@:2}" SPHarness >&2; then
         [ "${1:-}" = "keep" ] || _sph_drop_worktree
         echo "Error: SPHarness/ could not be filled in ${WORKTREE_DIR} (git submodule update --init SPHarness): fix what git says above (when the address of the harness changed in .gitmodules: git submodule sync SPHarness, in the main checkout), then run the setup again" >&2
         exit 1
     fi
+}
+
+# The same in a worktree already set up, when its submodule is not filled.
+# Without a `.git` there, it may hold what the plain directory left, and git fills
+# no directory that holds something. What Python alone wrote goes, the `.pyc` files
+# of the `__pycache__` directories and the directories then empty, as in
+# SPHarness/scripts/harness_submodule.py; with anything else, nothing is removed.
+_sph_refill_harness() {
+    local harness="${WORKTREE_DIR}/SPHarness" caches='.*/__pycache__/[^/]*\.pyc' others
+    if ! git -C "$WORKTREE_DIR" ls-files -s -- SPHarness | _sph_records_submodule; then
+        return 0
+    fi
+    if [ -e "${harness}/.git" ]; then
+        # Only an interrupted fill leaves no script there. Its HEAD may already be
+        # at the recorded commit, and git then writes no file unless it is forced.
+        [ -e "${harness}/scripts" ] || _sph_fill_harness keep --force
+        return 0
+    fi
+    if [ -d "$harness" ]; then
+        # 141: `head` closed the pipe early, as in _sph_visible_content.
+        if ! others="$({ (cd "$harness" && find . ! -type d ! -regex "$caches" -print) || [ $? -eq 141 ]; } | head -5)"; then
+            echo "Error: could not list the content of ${harness}: nothing was removed." >&2
+            exit 1
+        fi
+        if [ -n "$others" ]; then
+            {
+                echo "Error: SPHarness/ is now a submodule, and git cannot fill it in ${WORKTREE_DIR}, where it holds:"
+                echo "$others" | sed 's|^\./|  |'
+                echo "Nothing was removed: move out what you want to keep, then run in ${WORKTREE_DIR}:"
+                echo "  rm -rf SPHarness && git submodule update --init SPHarness"
+            } >&2
+            exit 1
+        fi
+        # What cannot be removed is said by find, then stops git below.
+        find "$harness" -mindepth 1 \( -type d -o -regex "$caches" \) -delete || true
+    fi
+    _sph_fill_harness keep
 }
 
 USAGE="Usage: $0 <branch> <worktrees_dir> <base>"
@@ -360,8 +401,7 @@ if [ -d "$WORKTREE_DIR" ]; then
         fi
         ACTUAL_UPSTREAM="$(git -C "$WORKTREE_DIR" rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null || echo "")"
         if [ "$ACTUAL_HEAD" = "$BRANCH" ] && [ "$ACTUAL_UPSTREAM" = "origin/${BRANCH}" ]; then
-            # Only an interrupted fill leaves no script there.
-            [ -e "${WORKTREE_DIR}/SPHarness/scripts" ] || _sph_fill_harness keep
+            _sph_refill_harness
             # setup_task.py (_worktree_kept) reads this line: keep its wording in step.
             echo "Worktree ${WORKTREE_DIR} already set up on ${BRANCH} tracking origin/${BRANCH}."
             exit 0

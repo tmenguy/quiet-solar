@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from SPHarness.tests._sample import SAMPLE_BASE, HarnessOrigin, Sample, make_sample, make_submodule
+from SPHarness.tests._sample import SAMPLE_BASE, HarnessOrigin, Sample, make_sample, make_submodule, write_files
 
 NAME = "SPHarness"
 COMMAND = "git submodule update --init SPHarness"
@@ -237,8 +239,12 @@ def test_the_files_follow_the_recorded_commit(hs: Any, plain: Sample, harness: H
     assert hs.update(plain.main) is None  # nothing more to do
 
 
-def test_an_empty_directory_is_filled(hs: Any, plain: Sample, harness: HarnessOrigin) -> None:
+@pytest.mark.parametrize("gone", [False, True])
+def test_an_empty_directory_is_filled(hs: Any, plain: Sample, harness: HarnessOrigin, gone: bool) -> None:
+    """So is one that was removed by hand."""
     plain.git("submodule", "--quiet", "deinit", "-f", NAME)
+    if gone:
+        (plain.main / NAME).rmdir()
     assert hs.checked_out(plain.main) is None
     assert hs.update(plain.main).done
     assert (plain.main / NAME / "tool.py").is_file()
@@ -302,6 +308,110 @@ def test_a_failed_update_says_what_git_said_and_the_command(hs: Any, plain: Samp
     assert hs.checked_out(plain.main) == old
     harness.back()
     assert hs.update(plain.main).done  # the next one repairs it
+
+
+# --------------------------------------------------------------------------- #
+# A directory that became a submodule
+# --------------------------------------------------------------------------- #
+
+REPLACE = f"rm -rf {NAME} && {COMMAND}"
+
+
+def _replaced(plain: Sample, leftovers: dict[str, str]) -> Path:
+    """The main checkout of ``plain``, whose ``SPHarness/`` holds ``leftovers``, after the fast-forward to the commit
+    that makes it a submodule; its ``SPHarness/``."""
+    other = plain.root / "replaces"
+    plain.git("clone", "-q", str(plain.origin), str(other), cwd=plain.root)
+    make_submodule(plain.root, other)
+    write_files(plain.main / NAME, leftovers)
+    plain.git("pull", "-q", "--ff-only")
+    return plain.main / NAME
+
+
+def _files(directory: Path) -> set[str]:
+    return {str(path.relative_to(directory)) for path in directory.rglob("*")}
+
+
+CACHES = {"__pycache__/tool.cpython-314.pyc": "x", "scripts/launchers/__pycache__/a.cpython-314.opt-1.pyc": "x"}
+
+
+@pytest.mark.parametrize("ignored", [True, False])
+@pytest.mark.parametrize("left", ["caches", "empty directories", "nothing"])
+def test_the_caches_of_the_directory_do_not_stop_the_submodule(
+    hs: Any, plain: Sample, left: str, ignored: bool
+) -> None:
+    """Git removes the tracked files only, and refuses to fill a directory that is not empty."""
+    if ignored:
+        (plain.main / ".git" / "info" / "exclude").write_text("__pycache__/\n", encoding="utf-8")
+    where = _replaced(plain, CACHES if left == "caches" else {})
+    if left == "empty directories":
+        (where / "scripts" / "__pycache__").mkdir(parents=True)
+    if left != "nothing":
+        assert plain.git("submodule", "update", "--init", NAME, check=False).returncode != 0
+    brought = hs.update(plain.main)
+    assert brought.done, brought.text
+    assert (where / "tool.py").read_text(encoding="utf-8") == "VERSION = 1\n"
+    assert plain.git("status", "--porcelain").stdout == ""
+    assert not (where / "scripts").exists()
+    assert hs.update(plain.main) is None
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "run.log",
+        "scripts/notes.md",
+        "scripts/__pycache__/notes.md",
+        "scripts/__pycache__/sub/tool.pyc",
+        "tool.pyc",
+        ".DS_Store",
+    ],
+)
+def test_another_file_is_kept_with_all_there_is_and_named(hs: Any, plain: Sample, name: str) -> None:
+    """A log that git ignores, or a file among the caches: it may be the user's, and nothing at all is removed. The
+    command that the text gives works."""
+    (plain.main / ".git" / "info" / "exclude").write_text("*.log\n", encoding="utf-8")
+    where = _replaced(plain, {**CACHES, name: "mine\n"})
+    before = _files(where)
+    left = hs.update(plain.main)
+    assert not left.done
+    assert f"it holds {name}:" in left.text
+    assert "move out what you want to keep" in left.text
+    assert left.text.endswith(f"then run in {plain.main}: {REPLACE}")
+    assert _files(where) == before
+    subprocess.run(["sh", "-c", REPLACE], cwd=plain.main, check=True, capture_output=True)
+    assert (where / "tool.py").is_file()
+    assert plain.git("status", "--porcelain").stdout == ""
+
+
+def test_a_link_to_a_directory_is_another_file(hs: Any, plain: Sample) -> None:
+    where = _replaced(plain, CACHES)
+    (plain.root / "mine").mkdir()
+    (where / "link").symlink_to(plain.root / "mine")
+    left = hs.update(plain.main)
+    assert not left.done and "it holds link:" in left.text
+    assert (where / "link").is_symlink()
+
+
+def test_the_first_files_are_named(hs: Any, plain: Sample) -> None:
+    _replaced(plain, {f"n{number}.md": "mine\n" for number in range(7)})
+    assert "it holds n0.md, n1.md, n2.md and 4 more:" in hs.update(plain.main).text
+
+
+def test_a_directory_that_cannot_be_read_is_left(hs: Any, plain: Sample) -> None:
+    """What it holds is not known: the same answer as for another file."""
+    if os.geteuid() == 0:
+        pytest.skip("root reads any directory")
+    where = _replaced(plain, CACHES)
+    closed = where / "scripts"
+    closed.chmod(0)
+    try:
+        left = hs.update(plain.main)
+    finally:
+        closed.chmod(0o755)
+    assert not left.done
+    assert "could not be emptied" in left.text and left.text.endswith(REPLACE)
+    assert set(CACHES) <= _files(where)
 
 
 # --------------------------------------------------------------------------- #

@@ -8,10 +8,9 @@ harness's CI workflow and the check of the project's traces. What a
 project must hold for the harness is another check, `check_project.py`
 ([install.md](install.md)). The project's gate — its runs,
 its own CI workflow — is described in the project's pages:
-[docs/project/rules.md](../../docs/project/rules.md) "The quality
-gate" and, when the project has one, `docs/project/quality-gate.md`. The rules every phase follows are in [rules.md](rules.md)
-and [docs/project/rules.md](../../docs/project/rules.md) "The quality
-gate";
+`docs/project/rules.md` "The quality gate" and, when the project has one,
+`docs/project/quality-gate.md`. The rules every phase follows are in
+[rules.md](rules.md) and `docs/project/rules.md` "The quality gate";
 `python SPHarness/scripts/verify.py --help`, the project's gate's `--help` and
 their module docstrings are the reference.
 
@@ -31,6 +30,7 @@ harness's own checks and the project's bricks, the scripts of
 | `--after-merge <worktree>` | `after_merge.sh`; its output and nothing else | `finish_task.py`, in the main checkout after a merge |
 | `--lane-check`, `--doc-drift` | one harness check alone, on the committed change set | CI's `SPH Lane Check` job |
 | `--harness-tests` | all the harness's tests in a copy of `SPHarness/` alone, measured and held to their coverage floor, then the project checks in the tree | CI's `SPH Harness tests` job; a project's release |
+| `--harness-checks` | ruff and mypy on `SPHarness/`, then `--harness-tests` ("The harness's own checks", below) | the CI of the harness's own repository; whoever works on the harness |
 
 A path of `--quick` inside `SPHarness/tests` is the harness's. A directory
 that holds it goes to the harness, and also to the project unless it is
@@ -51,15 +51,16 @@ harness imports one of the project's
 
 ### The verdict
 
-Of `--quick`, `--commit` and `--full`:
+Of `--quick`, `--commit`, `--full` and `--harness-checks`:
 
-- A lane check, doc drift or `check` that fails, or could not run, stops
-  the run before any test. From the tests on, nothing stops the rest.
+- A lane check, doc drift, `check` or check of the harness's code that
+  fails, or could not run, stops the run before any test. From the tests
+  on, nothing stops the rest.
 - The last line, on stderr, is `[verify] PASS` or
   `[verify] FAIL (<what failed>)`: each of `lane check`, `doc drift`,
-  `check`, `test`, `test-impacted`, `test-all` and `harness tests` that
-  did not pass, followed by ` could not run` when it could not. A run that
-  stopped early adds `; no test was run`.
+  `check`, `test`, `test-impacted`, `test-all`, `lint`, `format`, `types`
+  and `harness tests` that did not pass, followed by ` could not run` when
+  it could not. A run that stopped early adds `; no test was run`.
 - When a project's test run failed, the line before says how to rerun:
   `python SPHarness/scripts/verify.py --quick <paths>`.
 - The exit code is 0 when all passed, 1 when something failed, 2 when
@@ -78,7 +79,10 @@ the project's environment is the project's.
   (`SPHarness/pytest.ini` passes `--cov-report`, which pytest refuses
   without `pytest-cov`). Its minimum Python is written once,
   `SPHarness/scripts/.python-version`: the setup reads it, and CI passes it to
-  `actions/setup-python`.
+  `actions/setup-python`. The tools that check the harness's own code, `ruff`
+  and `mypy`, are pinned in a file of their own,
+  `SPHarness/scripts/requirements-lint.txt`: a project that only uses the
+  harness never runs them, and does not download them.
 - **The rule** — the harness's interpreter of a tree, a worktree or the
   main checkout, is `<tree>/.sph/venv/bin/python`
   (`SPHarness/scripts/harness_env.py`, the one module that builds the path);
@@ -93,11 +97,15 @@ the project's environment is the project's.
   Python was removed), then installs the requirements of the tree it runs in into it;
   run in a worktree, it then links the worktree's `.sph/venv` to it.
   Rerun, it updates: after a change of the requirements, run it again (it
-  does not tell a stale environment from a fresh one). It refuses, exit 1
+  does not tell a stale environment from a fresh one). `--setup --lint`
+  also installs the tools of `requirements-lint.txt`; `--setup` alone does
+  not, and removes nothing. It refuses, exit 1
   and one `error:` line, an interpreter older than `.python-version`, a
   tree whose main checkout git cannot name, a worktree whose `.sph/venv`
-  is not that link, and a failed `venv` or `pip`. Run it once per
-  machine, and in a worktree made before the environment existed.
+  is not that link, and a failed `venv` or `pip`. The harness alone is no
+  such tree: with its own repository in `SPHarness/` and no `.git` in the
+  directory around it or above, the environment is that directory's. Run it
+  once per machine, and in a worktree made before the environment existed.
 - **What runs on it** — the hooks of `.claude/settings.json` (the archive
   guard, [harness.md](harness.md)); the doc-drift checker and the
   harness tests' runs that `verify.py` starts; the finish's and the
@@ -116,7 +124,8 @@ the project's environment is the project's.
   `the harness's environment is missing: <path> — run: python3 SPHarness/scripts/harness_env.py --setup`.
   The hooks print it on stderr and exit 1, an error that blocks nothing
   (in a session whose worktree is gone, they say nothing);
-  `verify.py --doc-drift` and `--harness-tests` print it and exit 2, and
+  `verify.py --doc-drift`, `--harness-tests` and `--harness-checks` print it
+  and exit 2, and
   the pre-commit run's doc drift fails with it; the finish skips its two
   steps, a `Warning:` line each; `render_agents.py` and
   `check_doc_drift.py` print it and exit 2, `next_step.py` and
@@ -399,10 +408,39 @@ empty repository that holds this harness and nothing else: the check says
 what is missing, the sync runs, the test writes what the check asks for,
 then a task goes from setup to finish.
 
+## The harness's own checks
+
+`python SPHarness/scripts/verify.py --harness-checks` is all that checks the
+harness's own code, in its repository as in a project:
+
+1. ruff (lint), ruff (format, which changes nothing) and mypy, on
+   `SPHarness/`, the three whatever the first gives. Their settings are the
+   harness's, `SPHarness/ruff.toml` and `SPHarness/mypy.ini`. Ruff takes the
+   settings closest to a file: a project whose own checks run ruff on
+   `SPHarness/` gets these too. Ruff's cache is beside `SPHarness/`, never
+   inside;
+2. when the three pass, what `--harness-tests` does.
+
+It needs the two tools in the harness's environment. Without one, it runs
+nothing and exits 2, with the command that installs them:
+`python3 SPHarness/scripts/harness_env.py --setup --lint`. It exits 0 when all
+passed, 1 when something failed, 2 when it could not run.
+
+When the harness is a submodule, the project checks are its only tests here:
+the last line, after the verdict, says that the harness's own tests were not
+run, and gives the command that runs them there,
+`python SPHarness/scripts/verify.py --quick SPHarness/tests`.
+
+In the harness's own repository, CI runs it on every pull request and on a
+push to its `main` (`SPHarness/.github/workflows/checks.yml`): the checkout
+goes in `SPHarness`, then the setup with `--lint`, then this command. A project
+never runs that workflow: GitHub reads only the ones at the root of a
+repository.
+
 ## CI
 
-`.github/workflows/sph-harness.yml` is the harness's workflow. It runs on
-every PR, whatever its base (a task may be based on another
+`.github/workflows/sph-harness.yml` is the harness's workflow in a
+project. It runs on every PR, whatever its base (a task may be based on another
 branch than `main`), with no `branches` or path filter and no `if:` on a
 job, since a skipped check would read as passing. Every line of its
 `run:` steps is the harness's setup (`harness_env.py --setup`), a call

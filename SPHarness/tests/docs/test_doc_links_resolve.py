@@ -1,6 +1,6 @@
 """Every relative Markdown link of the pipeline's docs resolves.
 
-The links between the harness's own pages are checked here, with no project
+The links of the harness's own pages are checked here, with no project
 around them; ``test_doc_links_resolve_project.py`` checks every link of the
 project's pages and of the harness's. What is read: inline links and images,
 ``[text](target)`` and ``![alt](target)``, and reference definitions
@@ -67,9 +67,8 @@ def _local_path(target: str) -> str:
     return unquote(re.split(r"[#?]", target, maxsplit=1)[0])
 
 
-def _broken(path: Path, root: Path, within: Path | None = None) -> list[str]:
-    """The links of ``path`` that do not resolve; a target that starts with ``/`` is read from ``root``. With
-    ``within``, the links that lead out of this directory are left out."""
+def _broken(path: Path, root: Path) -> list[str]:
+    """The links of ``path`` that do not resolve; a target that starts with ``/`` is read from ``root``."""
     broken = []
     for line, target in _targets(path.read_text(encoding="utf-8")):
         local = _local_path(target)
@@ -77,25 +76,18 @@ def _broken(path: Path, root: Path, within: Path | None = None) -> list[str]:
         if not local:
             continue
         linked = Path(os.path.normpath(base / local.lstrip("/")))
-        if (within is None or linked.is_relative_to(within)) and not linked.exists():
+        if not linked.exists():
             broken.append(f"line {line}: {target}")
     return broken
 
 
-def test_the_links_between_the_harness_pages_resolve(harness_alone: Path) -> None:
-    """A page of the harness may also link to a page every project has: those links are checked with the project."""
-    harness = harness_alone / "SPHarness"
-    pages = sorted((harness / "docs").rglob("*.md"))
-    assert pages
-    broken = {page.name: found for page in pages if (found := _broken(page, harness_alone, within=harness))}
+def test_every_link_of_a_harness_page_resolves_with_the_harness_alone(harness_alone: Path) -> None:
+    """One that leaves ``SPHarness/`` leads nowhere in the harness's own repository: a page names a page of the project
+    by its path, as code."""
+    pages = sorted((harness_alone / "SPHarness").rglob("*.md"))
+    assert {"README.md", "rules.md"} <= {page.name for page in pages}
+    broken = {page.name: found for page in pages if (found := _broken(page, harness_alone))}
     assert broken == {}
-
-
-def test_a_link_that_leaves_the_directory_is_left_out(tmp_path: Path) -> None:
-    page = tmp_path / "inside" / "page.md"
-    page.parent.mkdir()
-    page.write_text("[a](gone.md) [b](../outside.md)\n[c](/inside/gone.md) [d](/outside.md)\n", encoding="utf-8")
-    assert _broken(page, tmp_path, within=page.parent) == ["line 1: gone.md", "line 2: /inside/gone.md"]
 
 
 def test_the_scan_finds_inline_links_images_and_reference_definitions() -> None:
