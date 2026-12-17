@@ -15,6 +15,20 @@
         "F-004": "new",
         "F-005": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "de9d851817804ff09fc34f318d5241b724cadee6",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved"
+      }
     }
   ],
   "findings": [
@@ -35,7 +49,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -50,6 +64,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Ignore only the harness's agents, .claude/agents/sph-*.md; correct AC-2 and the Design"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/install/gitignore:4 (`.claude/agents/sph-*.md`), same pattern in .gitignore:204; test at SPHarness/tests/test_gitignore_claude_local_settings.py:102-103; AC-2 at docs/stories/QS-624.story.md:212-216 and the Design at docs/stories/QS-624.story.md:143 corrected"
         }
       ]
     },
@@ -105,7 +125,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -120,6 +140,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/targets.py:51 defines PROJECT_RULES, used by REQUIRED_PAGES at SPHarness/scripts/targets.py:54 and by SPHarness/scripts/check_project.py:150-154,174; check_project.py no longer builds the path itself"
         }
       ]
     },
@@ -140,7 +166,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -155,6 +181,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_check_project.py:465-471 is now the end of the file: the duplicate test is gone, and so is the HARNESS_INSTALL import"
         }
       ]
     },
@@ -175,7 +207,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -190,6 +222,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/check_project.py:382-383 gives `skipped: blank issues` with the environment as the reason when config.yml exists; asserted at SPHarness/tests/test_check_project.py:412"
         }
       ]
     }
