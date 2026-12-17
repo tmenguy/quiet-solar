@@ -16,7 +16,10 @@
 # origin/<base>. The caller (setup_task.py) has checked that it exists on
 # origin; the script only checks that it is a branch name.
 #
-# In a new or rebuilt worktree, the script links the worktree's .sph/venv to the
+# In a new or rebuilt worktree whose branch records SPHarness as a git submodule,
+# the script first fills it at the recorded commit: git leaves it empty. On a
+# failure, the worktree is removed and its branch kept, as after a failed step of
+# the project. Then it links the worktree's .sph/venv to the
 # main checkout's when that exists (SPHarness/scripts/harness_env.py holds
 # the rule), then runs the project's brick, the main checkout's
 # scripts/project/worktree.sh, when there is one
@@ -68,6 +71,37 @@ _sph_visible_content() {
         args+=(! -name "$name")
     done
     { find "$1" -mindepth 1 -maxdepth 1 "${args[@]}" -print 2>/dev/null || [ $? -eq 141 ]; } | head -5
+}
+
+# Whether the output of `git ls-files -s` or `git ls-tree` read on stdin records
+# SPHarness as a submodule; the same question as SPHarness/scripts/harness_submodule.py
+# asks. The whole input is read: an early exit would kill git by SIGPIPE.
+_sph_records_submodule() {
+    awk '$1 == "160000" && $NF == "SPHarness" { found = 1 } END { exit !found }'
+}
+
+# Remove the worktree that this run created, whatever it holds; its branch is kept.
+_sph_drop_worktree() {
+    if ! git -C "$MAIN_DIR" worktree remove --force "$WORKTREE_DIR" >&2; then
+        {
+            echo "Warning: could not remove the worktree ${WORKTREE_DIR}; remove it before the next setup:"
+            echo "  git worktree remove --force --force ${WORKTREE_DIR}"
+        } >&2
+    fi
+}
+
+# The harness's files in the worktree, when it is a submodule: its own copy, at
+# the commit the index records, downloaded from its origin. A worktree without
+# them is of no use, and the next run would keep it as already set up.
+_sph_fill_harness() {
+    if ! git -C "$WORKTREE_DIR" ls-files -s -- SPHarness | _sph_records_submodule; then
+        return 0
+    fi
+    if ! git -C "$WORKTREE_DIR" submodule update --init SPHarness >&2; then
+        _sph_drop_worktree
+        echo "Error: SPHarness/ could not be filled in ${WORKTREE_DIR} (git submodule update --init SPHarness): fix what git says above, then run the setup again" >&2
+        exit 1
+    fi
 }
 
 USAGE="Usage: $0 <branch> <worktrees_dir> <base>"
@@ -168,6 +202,16 @@ if [ -f "${WORKTREE_DIR}/.git" ]; then
         && [ "$(cd "${MOVED_FROM}/../.." && pwd -P)" = "$(cd "$COMMON_DIR" && pwd -P)" ] \
         && [ "$(cat "${MOVED_FROM}/HEAD" 2>/dev/null)" = "ref: refs/heads/${BRANCH}" ] \
         && [ -n "$OLD_PLACE" ] && [ ! -e "$OLD_PLACE" ]; then
+        # Git manages no moved worktree that holds a submodule: the repair
+        # relinks the worktree alone, and git then fails inside.
+        if git -C "$MAIN_DIR" ls-tree "refs/heads/${BRANCH}" -- SPHarness | _sph_records_submodule; then
+            {
+                echo "Error: worktree ${WORKTREE_DIR} was moved here by hand, and git cannot manage a moved worktree that holds a submodule (SPHarness/)."
+                echo "Nothing was changed. Move it back, and re-run the setup with the directory it was in:"
+                echo "  mv ${WORKTREE_DIR} ${OLD_PLACE%/.git}"
+            } >&2
+            exit 1
+        fi
         echo "Worktree ${WORKTREE_DIR} was moved here by hand: repairing its registration..."
         git -C "$MAIN_DIR" worktree repair "$WORKTREE_DIR"
     fi
@@ -419,7 +463,8 @@ fi
 
 # Fetch latest so origin/<base> is up to date (safe whatever branch the main checkout is on)
 echo "Fetching latest from origin..."
-git -C "$MAIN_DIR" fetch origin
+# The main checkout's copy of a submodule is not used: its origin out of reach is no reason to stop here.
+git -C "$MAIN_DIR" fetch --no-recurse-submodules origin
 
 # Create worktrees parent directory if needed
 mkdir -p "$WORKTREES_DIR"
@@ -438,6 +483,8 @@ else
     echo "Creating worktree at ${WORKTREE_DIR} on new branch ${BRANCH}..."
     git -C "$MAIN_DIR" worktree add "$WORKTREE_DIR" -b "$BRANCH" "origin/${BASE}"
 fi
+
+_sph_fill_harness
 
 # One harness environment per repository, the main checkout's
 # .sph/venv; a new or rebuilt worktree gets a link to it, before the project's
@@ -471,12 +518,7 @@ if [ -e "$BRICK" ] || [ -L "$BRICK" ]; then
     BRICK_RC=$?
     set -e
     if [ "$BRICK_RC" -ne 0 ]; then
-        if ! git -C "$MAIN_DIR" worktree remove --force "$WORKTREE_DIR" >&2; then
-            {
-                echo "Warning: could not remove the worktree ${WORKTREE_DIR}; remove it before the next setup:"
-                echo "  git worktree remove --force --force ${WORKTREE_DIR}"
-            } >&2
-        fi
+        _sph_drop_worktree
         echo "Error: the project's worktree step failed (exit ${BRICK_RC}): ${BRICK}" >&2
         exit 1
     fi
@@ -548,7 +590,7 @@ if [ "$WORKTREE_RECOVERED" = "yes" ] && [ -n "$REMOTE_TIP" ]; then
     # Need the remote ref locally before we can reset to it.
     FETCH_RECOVERY_STDERR="$(mktemp -t worktree-setup.XXXXXX)"
     TMPFILES+=("$FETCH_RECOVERY_STDERR")
-    if ! git -C "$WORKTREE_DIR" fetch origin "$BRANCH" 2>"$FETCH_RECOVERY_STDERR"; then
+    if ! git -C "$WORKTREE_DIR" fetch --no-recurse-submodules origin "$BRANCH" 2>"$FETCH_RECOVERY_STDERR"; then
         echo "Warning: fetch of origin/${BRANCH} for post-recovery reset failed."
         echo "  Stderr: $(cat "$FETCH_RECOVERY_STDERR")"
         echo "Continuing — divergence check below will report if push would non-FF."
@@ -558,6 +600,8 @@ if [ "$WORKTREE_RECOVERED" = "yes" ] && [ -n "$REMOTE_TIP" ]; then
         echo "  cd ${WORKTREE_DIR} && git reset --hard origin/${BRANCH}"
         exit 1
     fi
+    # The reset moved the recorded commit, not the files.
+    _sph_fill_harness
 fi
 
 if [ -n "$REMOTE_TIP" ]; then

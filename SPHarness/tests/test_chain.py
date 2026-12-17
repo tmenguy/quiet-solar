@@ -8,6 +8,10 @@ PR, one review round, the readiness verdict, the finish.
 A script that read a file of the project would not find it. GitHub and
 ``claude`` (the conftest's fake) are executables first on ``PATH``; git is
 real.
+
+The chain runs in the two cases: ``SPHarness/`` a directory, and a submodule
+whose origin is local. Two shorter runs are the submodule's alone: two
+worktrees on two versions, and a task that moves the harness.
 """
 
 from __future__ import annotations
@@ -23,7 +27,7 @@ from typing import Any
 
 import pytest
 
-from SPHarness.tests._paths import HARNESS_DOCS, HARNESS_INSTALL, HARNESS_SCRIPTS
+from SPHarness.tests._paths import HARNESS_DIR, HARNESS_DOCS, HARNESS_INSTALL, HARNESS_SCRIPTS
 from SPHarness.tests._sample import (
     SAMPLE_BASE,
     SAMPLE_BRICKS,
@@ -33,8 +37,10 @@ from SPHarness.tests._sample import (
     SAMPLE_PRODUCT,
     SAMPLE_SETTINGS,
     SAMPLE_TESTS,
+    HarnessOrigin,
     Sample,
     make_sample,
+    make_submodule,
     write_files,
 )
 from SPHarness.tests.conftest import FakeClaude, write_harness_python
@@ -122,21 +128,31 @@ else:
 path.write_text(json.dumps(state), encoding="utf-8")
 """
 
-# A stand-in for the harness's tests, which the pre-commit run starts too: it logs that it ran, after the bricks.
+# A stand-in for the harness's tests, which the pre-commit run starts too: each logs that it ran, after the bricks.
 _HARNESS_TEST = """\
 import os
+import pytest
+
+def log(line):
+    with open(os.environ["SAMPLE_LOG"], "a", encoding="utf-8") as log:
+        log.write(line + "\\n")
 
 def test_the_harness():
-    with open(os.environ["SAMPLE_LOG"], "a", encoding="utf-8") as log:
-        log.write("the harness's tests\\n")
+    log("a test of the harness")
+
+@pytest.mark.project_check
+def test_the_project():
+    log("a project check")
 """
+_HARNESS_SETTINGS = "[pytest]\nmarkers =\n    project_check: a check of the project\n"
 
 
 class Chain:
     """The sample, its fakes, and a way to run a script of a tree's own copy of the harness."""
 
-    def __init__(self, sample: Sample, directory: Path) -> None:
+    def __init__(self, sample: Sample, directory: Path, harness: HarnessOrigin | None) -> None:
         self.sample = sample
+        self.harness = harness  # its own repository, when it is a submodule
         self.state_file = directory / "github.json"
         self.log = directory / "bricks.log"
         fakes = directory / "bin"
@@ -161,8 +177,9 @@ class Chain:
             "SPH_FAKE_GH_STATE": str(self.state_file),
             "SAMPLE_LOG": str(self.log),
         }
-        # The real directory, under the sample's git directory.
-        self.env.pop("SPH_SESSIONS_DIR", None)
+        # The real directory, under the sample's git directory; and the caches of Python, beside the scripts.
+        for name in ("SPH_SESSIONS_DIR", "PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX"):
+            self.env.pop(name, None)
 
     @property
     def github(self) -> dict[str, Any]:
@@ -201,22 +218,38 @@ class Chain:
         assert (result.returncode, result.stderr) == (0, ""), result.stderr
         return set(self.sample.git("diff", "--cached", "--name-only", cwd=tree).stdout.splitlines())
 
-    def json(self, tree: Path, name: str, *args: str, stdin: str = "") -> dict[str, Any]:
-        return json.loads(self.script(tree, name, *args, stdin=stdin))
+    def json(self, tree: Path, name: str, *args: str, stdin: str = "", code: int = 0) -> dict[str, Any]:
+        return json.loads(self.script(tree, name, *args, stdin=stdin, code=code))
 
 
-@pytest.fixture
-def chain(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaude) -> Chain:
+def _chain(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaude, *, submodule: bool) -> Chain:
     sample = make_sample(tmp_path / "sample", monkeypatch, empty=True)
     harness = sample.main / "SPHarness"
     for directory in (HARNESS_SCRIPTS, HARNESS_DOCS, HARNESS_INSTALL):
         shutil.copytree(directory, harness / directory.name, ignore=shutil.ignore_patterns("__pycache__"))
-    write_files(harness, {"pytest.ini": "[pytest]\n", "tests/test_h.py": _HARNESS_TEST})
+    shutil.copy(HARNESS_DIR / ".gitignore", harness)
+    write_files(harness, {"pytest.ini": _HARNESS_SETTINGS, "tests/test_h.py": _HARNESS_TEST})
     sample.git("add", "-A")
     sample.git("commit", "-q", "-m", "the harness")
     sample.git("push", "-q")
+    origin = make_submodule(sample.root, sample.main) if submodule else None
     fake_claude.background(SESSION)
-    return Chain(sample, tmp_path)
+    return Chain(sample, tmp_path, origin)
+
+
+@pytest.fixture(params=[False, True], ids=["directory", "submodule"])
+def chain(
+    request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaude
+) -> Chain:
+    return _chain(tmp_path, monkeypatch, fake_claude, submodule=request.param)
+
+
+@pytest.fixture
+def installed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaude) -> Chain:
+    """The sample with its harness as a submodule, installed."""
+    chain = _chain(tmp_path, monkeypatch, fake_claude, submodule=True)
+    _install(chain)
+    return chain
 
 
 def _missing(report: str) -> dict[str, str]:
@@ -273,7 +306,9 @@ def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain,
     main = chain.sample.main
     _install(chain)
     tops = {path.split("/", 1)[0] for path in chain.sample.git("ls-files").stdout.splitlines()}
+    submodule = chain.harness is not None
     installed = {".claude", ".github", ".gitignore", ".sph", "AGENTS.md", "CLAUDE.md", "SPHarness"}
+    installed |= {".gitmodules"} if submodule else set()
     assert tops == {*installed, "README.md", "build.cfg", "checks", "docs", "scripts", "src"}
     # The three required pages, and no optional one.
     assert set(chain.sample.git("ls-files", "docs").stdout.splitlines()) == set(SAMPLE_PAGES)
@@ -320,12 +355,17 @@ def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain,
     assert chain.ran() == ["verify.sh check"]
     (work / "broken").unlink()
     chain.script(work, "verify.py", "--commit")
-    assert chain.ran() == ["verify.sh check", "verify.sh test-impacted", "the harness's tests"]
+    *bricks, first, second = [*chain.ran(), *([""] if submodule else [])]
+    assert bricks == ["verify.sh check", "verify.sh test-impacted"]
+    # A submodule's own tests are its repository's business.
+    assert {first, second} == {"a project check", "" if submodule else "a test of the harness"}
     # The commit takes what the rendered `git add` line of each implement agent stages, run as printed: every listed
     # path that exists, though one does not.
     product = [f"{SAMPLE_PRODUCT}/hello.py", f"{SAMPLE_TESTS}/test_sample.py", "docs/product/principles.md"]
     factory = [".gitignore", ".sph/settings.json", "build.cfg", "docs/project/rules.md", "scripts/project/release.sh"]
-    factory += ["SPHarness/pytest.ini", f"{SAMPLE_TESTS}/test_build.py", "docs/a-page.md"]
+    factory += [f"{SAMPLE_TESTS}/test_build.py", "docs/a-page.md"]
+    # The file that declares the submodules; what is inside one is not the project's to stage.
+    factory.append(".gitmodules" if submodule else "SPHarness/pytest.ini")
     for path in [*product, *factory]:
         with open(work / path, "a", encoding="utf-8") as changed:
             changed.write("\n")
@@ -383,3 +423,120 @@ def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain,
     assert "/sph-release" in done["message"]  # a shipped path of the sample was merged
     assert not work.exists()
     assert not record.exists()
+    # What the scripts wrote beside themselves, in the main checkout too, is ignored in both cases.
+    assert list((main / "SPHarness").rglob("__pycache__"))
+    assert chain.sample.git("status", "--porcelain").stdout == ""
+
+
+# --------------------------------------------------------------------------- #
+# The versions of a submodule
+# --------------------------------------------------------------------------- #
+
+# The template that a new version changes: what it renders says which version rendered it.
+_TEMPLATE = "scripts/agent_templates/sph-finish-task.md.j2"
+
+
+def _new_version(chain: Chain, word: str) -> str:
+    """Publish a version of the harness whose finish agent says ``word``, and whose ``which.py`` prints it."""
+    assert chain.harness is not None
+    before, block, after = (chain.harness.clone / _TEMPLATE).read_text(encoding="utf-8").rpartition("[% endblock")
+    assert block
+    return chain.harness.version(
+        {_TEMPLATE: f"{before}\n{word}\n{block}{after}", "scripts/which.py": f"print({word!r})\n"}
+    )
+
+
+def _take(chain: Chain, tree: Path, commit: str) -> None:
+    """Check out ``commit`` in the submodule of ``tree``, as a task that moves the harness does."""
+    chain.sample.git("fetch", "-q", "origin", cwd=tree / "SPHarness")
+    chain.sample.git("checkout", "-q", commit, cwd=tree / "SPHarness")
+
+
+def _checked_out(chain: Chain, tree: Path) -> str:
+    return chain.sample.git("rev-parse", "HEAD", cwd=tree / "SPHarness").stdout.strip()
+
+
+def _agent(tree: Path) -> str:
+    return (tree / ".claude" / "agents" / "sph-finish-task.md").read_text(encoding="utf-8")
+
+
+def test_two_worktrees_run_the_version_that_each_branch_records(installed: Chain) -> None:
+    chain, main = installed, installed.sample.main
+    trees = {}
+    for number, word in ((ISSUE, "the first version"), (ISSUE + 4, "the second version")):
+        _take(chain, main, _new_version(chain, word))
+        chain.sample.git("commit", "-q", "-m", word, "SPHarness")
+        chain.sample.git("push", "-q")
+        trees[word] = Path(chain.json(main, "setup_task.py", str(number), "--short-name", "a word")["worktree_path"])
+    assert len(set(trees.values())) == 2
+    for word, tree in trees.items():
+        assert chain.script(tree, "which.py").strip() == word
+        assert word in _agent(tree)
+        assert chain.sample.git("status", "--porcelain", cwd=tree).stdout == ""
+
+
+def test_a_task_that_moves_the_harness_goes_from_setup_to_finish(installed: Chain) -> None:
+    """The main checkout follows: its files, then its agents, rendered by the new version. The finish runs from the
+    files that it replaces."""
+    chain, main = installed, installed.sample.main
+    chain.script(main, "render_agents.py")
+    old = _checked_out(chain, main)
+    work = Path(chain.json(main, "setup_task.py", str(ISSUE), "--short-name", "move it")["worktree_path"])
+    new = _new_version(chain, "the new version")
+    chain.ran()
+
+    # Not staged yet, the new commit is an accident for the check; then the one change of the task.
+    _take(chain, work, new)
+    assert _missing(chain.script(work, "check_project.py", code=1)).keys() == {
+        "SPHarness/, at the commit the project records"
+    }
+    assert chain.stage(work, "sph-implement-setup-task") == {"SPHarness"}
+    assert _missing(chain.script(work, "check_project.py")) == {}
+    checked = chain.script(work, "verify.py", "--commit")
+    assert chain.ran() == ["verify.sh check", "verify.sh test-impacted", "a project check"]
+    assert "SKIP" not in checked and "WARNING" not in checked.upper(), checked
+    chain.sample.git("commit", "-q", "-m", "move the harness", cwd=work)
+    chain.script(work, "render_agents.py")
+
+    chain.json(work, "create_pr.py", "--title", "Move it", "--summary", "- the harness", "--issue", str(ISSUE))
+    assert "## Lane note" not in chain.github["pr"]["body"]
+    ledger = ("--issue", str(ISSUE))
+    chain.json(work, "review_ledger.py", "start-round", *ledger)
+    folder = chain.json(work, "review_ledger.py", "consolidate", *ledger, stdin="[]")["verifier_input"]
+    diff = (work / folder / "diff.patch").read_text(encoding="utf-8").splitlines()
+    assert [f"-Subproject commit {old}", f"+Subproject commit {new}"] == diff[-2:]
+    chain.sample.git("clean", "-fdq", "docs/stories", cwd=work)  # the ledger of a round that goes no further
+
+    # Back on the old commit, as a merge of the base would leave a worktree: the finish says how to go on.
+    _take(chain, work, old)
+    blocked = chain.json(main, "finish_task.py", "--work-dir", str(work), code=1)
+    assert "git submodule update --init SPHarness" in blocked["message"]
+    _take(chain, work, new)
+
+    assert "the new version" not in _agent(main)
+    done = chain.json(main, "finish_task.py", "--work-dir", str(work))
+    assert done["status"] == "done", done
+    assert not [line for line in done["done"] if line.startswith("Warning")], done
+    assert _checked_out(chain, main) == new
+    assert "the new version" in _agent(main)
+    assert chain.sample.git("status", "--porcelain").stdout == ""
+    assert not work.exists()
+
+
+def test_a_setup_whose_harness_cannot_be_reached_says_it(installed: Chain) -> None:
+    """The base moved the harness since the main checkout was updated, and its origin does not answer."""
+    chain, main = installed, installed.sample.main
+    assert chain.harness is not None
+    commit = _new_version(chain, "the new version")
+    other = chain.sample.root / "other"
+    chain.sample.git("clone", "-q", str(chain.sample.origin), str(other), cwd=chain.sample.root)
+    chain.sample.git("update-index", "--cacheinfo", f"160000,{commit},SPHarness", cwd=other)
+    chain.sample.git("commit", "-q", "-m", "move the harness", cwd=other)
+    chain.sample.git("push", "-q", cwd=other)
+    chain.harness.gone()
+    failed = chain.json(main, "setup_task.py", str(ISSUE), "--short-name", "a word", code=1)
+    assert failed["error"] == "Worktree setup failed"
+    assert failed["detail"].splitlines()[-1].endswith("then run the setup again")
+    chain.harness.back()
+    work = Path(chain.json(main, "setup_task.py", str(ISSUE), "--short-name", "a word")["worktree_path"])
+    assert chain.script(work, "which.py").strip() == "the new version"

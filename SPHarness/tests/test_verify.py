@@ -21,7 +21,7 @@ import pytest
 
 from SPHarness.tests._paths import HARNESS_SCRIPTS
 from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_SETTINGS, SAMPLE_TESTS, Sample
-from SPHarness.tests.conftest import harness_missing, write_brick, write_harness_python, write_settings
+from SPHarness.tests.conftest import harness_missing, write_brick, write_harness_python, write_settings, write_step
 
 # One JSON line per call; the changed paths are copied, since their file goes with the run.
 RECORDER = """\
@@ -1000,3 +1000,75 @@ def test_the_harness_tests_path_and_flag_have_one_definition() -> None:
     assert verify.HARNESS_TESTS is gate_helpers.HARNESS_TESTS
     assert verify.HARNESS_CONFCUTDIR is gate_helpers.HARNESS_CONFCUTDIR
     assert '"SPHarness/tests"' not in (HARNESS_SCRIPTS / "verify.py").read_text(encoding="utf-8")
+
+
+# --------------------------------------------------------------------------- #
+# The harness as a submodule
+# --------------------------------------------------------------------------- #
+
+PROJECT_CHECKS = ["SPHarness/tests", *SETTINGS, "--confcutdir=SPHarness/tests", "-n", "auto", "-m", "project_check"]
+WHY = "SPHarness/ is a submodule: its own tests run in its repository"
+
+
+@pytest.fixture
+def submodule(tree: Tree) -> Tree:
+    """``tree``, a repository whose index records its ``SPHarness`` as a submodule."""
+    entry = f"160000,{'a' * 40},SPHarness"
+    for args in (["init", "-q"], ["update-index", "--add", "--cacheinfo", entry]):
+        subprocess.run(["git", "-C", str(tree.root), *args], check=True)
+    return tree
+
+
+@pytest.mark.parametrize("code", [0, 1])
+def test_with_a_submodule_the_harness_tests_are_the_project_checks(
+    vf: Any, submodule: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str], code: int
+) -> None:
+    """In the tree, with no copy alone and no floor, not even a readable one."""
+    _floor(submodule, "")
+    fake_pytest.checks = code
+    assert vf.main(["--harness-tests"]) == code
+    assert fake_pytest.cmds() == [[_python(submodule), "-m", "pytest", *PROJECT_CHECKS]]
+    assert fake_pytest.calls[0][1]["cwd"] == str(submodule.root)
+    assert f"[harness] running the project checks only ({WHY})" in capfd.readouterr().out.splitlines()
+
+
+def test_with_a_submodule_the_full_run_ends_on_the_project_checks(
+    vf: Any, submodule: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str]
+) -> None:
+    assert vf.main(["--full"]) == 0
+    assert submodule.order() == ["check", "test-all", "project checks"]
+    assert WHY in capfd.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("changed", "runs"),
+    [
+        (["SPHarness"], True),
+        (["docs/product/a.md"], True),  # with a directory, the modules that read the code docs
+        ([f"{SAMPLE_TESTS}/test_x.py"], False),
+    ],
+)
+def test_with_a_submodule_the_pre_commit_run_starts_the_project_checks_the_change_set_calls_for(
+    vf: Any,
+    submodule: Tree,
+    fake_pytest: _Pytest,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+    changed: list[str],
+    runs: bool,
+) -> None:
+    _changes(vf, monkeypatch, *changed)
+    for module in vf.harness_select.CODE_DOC_TESTS:
+        write_step(submodule.root, module, "")
+    assert vf.main(["--commit"]) == 0
+    assert submodule.order() == ["check", "test-impacted", *(["project checks"] if runs else [])]
+    assert fake_pytest.cmds() == ([[_python(submodule), "-m", "pytest", *PROJECT_CHECKS]] if runs else [])
+    assert (WHY in capfd.readouterr().out) is runs
+
+
+def test_with_a_submodule_the_quick_run_takes_the_tests_it_is_given(
+    vf: Any, submodule: Tree, fake_pytest: _Pytest
+) -> None:
+    assert vf.main(["--quick", "SPHarness/tests/test_h.py"]) == 0
+    assert fake_pytest.cmds()[0][3:4] == ["SPHarness/tests/test_h.py"]
+    assert "project_check" not in fake_pytest.cmds()[0]

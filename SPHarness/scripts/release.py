@@ -13,7 +13,10 @@ give the base stop the release (``bad project settings``, exit 2), and so
 does a project with no such brick (``no release step``, exit 1), before
 anything else.
 Then both refuse unless the checkout is on the base. They pull, re-render
-the main checkout's agents (the pull may have brought newer templates),
+the main checkout's agents (the pull may have brought newer templates; when
+``SPHarness/`` is a submodule, its files are first brought to the commit that
+the project records, or left as they are, with a warning on stderr, when they
+hold work: the tree is then unclean),
 and refuse a dirty tree or commits on the base that ``origin`` does not
 have (the release would publish them).
 
@@ -50,6 +53,7 @@ from pathlib import Path
 
 import bricks  # type: ignore[import-not-found]
 import harness_env  # type: ignore[import-not-found]
+import harness_submodule  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
@@ -148,7 +152,13 @@ def prepare(base: str) -> tuple[str, str]:
     branch = get_current_branch()
     if branch != base:
         raise ReleaseError(f"Must be on {base} branch, currently on {branch}")
+    main_dir = get_main_worktree()
+    recorded = harness_submodule.recorded(main_dir) if harness_submodule.is_submodule(main_dir) else None
     _git(["pull"])
+    if harness_submodule.is_submodule(main_dir):
+        harness = harness_submodule.update(main_dir, recorded)
+        if harness is not None and not harness.done:
+            print(f"warning: {harness.text}", file=sys.stderr)
     render_agents_after_pull()
     status = _git(["status", "--porcelain"])
     if status:

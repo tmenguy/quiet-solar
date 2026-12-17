@@ -14,13 +14,14 @@ Usage::
   it. Any verdict other than ``pending`` is returned at once.
 
 **A reading** — ``gh pr view <N> --json
-state,isDraft,mergeable,mergeStateStatus,headRefOid,headRefName``, then the
-local check, then (only when rules 1–3 below did not decide) ``gh pr checks
+state,isDraft,mergeable,mergeStateStatus,headRefOid,headRefName,baseRefName,mergeCommit``,
+then the local check, then (only when rules 1–3 below did not decide) ``gh pr checks
 <N> --json name,state,bucket,link``. Verdict order:
 
 1. ``state`` ``MERGED`` → ``blocked`` (``merged``); ``CLOSED`` → ``blocked``
    (``closed``);
-2. local work (``uncommitted``, ``unpushed``) → ``blocked``;
+2. local work (``uncommitted``, ``unpushed``, ``harness-unpushed``) →
+   ``blocked``;
 3. ``isDraft`` → ``blocked`` (``draft``);
 4. any check whose ``bucket`` is not ``pass``, ``skipping`` or ``pending``
    → ``failed``, even while other checks are pending;
@@ -42,6 +43,14 @@ worktree with the PR head, not with ``@{u}``: every ``git status
 ``unpushed``, counted by ``git rev-list --count <head>..HEAD``. A ``HEAD``
 behind the PR head is fine.
 
+When ``SPHarness/`` is a submodule, ``harness_unpushed`` is the number of its
+commits that are on no branch of its origin: the ones made inside, stashes
+included, and the one that the PR head records
+(``harness_submodule.unpublished``). The commit that the PR's base already
+recorded, where the branch left it, never counts. The project's status shows
+none of them; the files changed inside are the line ``M SPHarness`` of
+``uncommitted``. It is 0 when ``SPHarness/`` is a directory.
+
 **Failed reads** — a ``gh`` or ``git`` call that exits non-zero (other than
 the documented exits above), or a ``gh pr view`` that prints no JSON
 object. ``gh pr checks`` stdout is parsed whatever the exit code (it exits
@@ -54,7 +63,8 @@ returns that verdict.
 stdout is one JSON object, every key always present: ``status``, ``pr``,
 ``head_sha``, ``checks`` (``total``, ``passed``, ``skipped``, ``pending``,
 ``failed``), ``failed`` (``[{"name", "link"}]``), ``pending`` (names),
-``blockers``, ``local`` (``uncommitted`` lines, ``unpushed`` count),
+``blockers``, ``local`` (``uncommitted`` lines, ``unpushed`` and
+``harness_unpushed`` counts),
 ``detail`` (one line). Exit codes: 0 ready · 1 failed · 2 blocked · 3
 error (bad arguments, GitHub or git unreadable, an unexpected exception) ·
 4 pending.
@@ -70,12 +80,14 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+import harness_submodule  # type: ignore[import-not-found]
+
 from utils import output_json, run_gh, run_git  # type: ignore[import-not-found]
 
 POLL_S = 15
 EXIT_CODES = {"ready": 0, "failed": 1, "blocked": 2, "error": 3, "pending": 4}
 
-_VIEW_FIELDS = "state,isDraft,mergeable,mergeStateStatus,headRefOid,headRefName"
+_VIEW_FIELDS = "state,isDraft,mergeable,mergeStateStatus,headRefOid,headRefName,baseRefName,mergeCommit"
 _CHECK_FIELDS = "name,state,bucket,link"
 _GREEN_BUCKETS = ("pass", "skipping")
 _CLEAN_STATES = ("CLEAN", "HAS_HOOKS")
@@ -150,7 +162,7 @@ def _result(
         "failed": [{"name": c.get("name"), "link": c.get("link")} for c in failed],
         "pending": pending,
         "blockers": blockers or [],
-        "local": local or {"uncommitted": [], "unpushed": 0},
+        "local": local or {"uncommitted": [], "unpushed": 0, "harness_unpushed": 0},
         "detail": detail,
     }
 
@@ -197,7 +209,28 @@ def _git(work_dir: str, *args: str) -> Any:
     return run_git(["-C", work_dir, *args], check=False)
 
 
-def _read_local(work_dir: str, head: str) -> dict[str, Any]:
+def harness_unpushed(work_dir: str, head: str, base: str) -> int:
+    """The commits of the submodule ``SPHarness/`` of ``work_dir`` that are on no branch of its origin, less what the
+    commit where ``head`` left ``base`` records; 0 for a directory. Raises ``harness_submodule.GitError``."""
+    if harness_submodule.recorded(Path(work_dir)) is None:
+        return 0
+    fork = _git(work_dir, "merge-base", head, base)
+    # With no such commit, every one counts: a doubt blocks.
+    left = fork.stdout.strip() if fork.returncode == 0 else None
+    return harness_submodule.unpublished(Path(work_dir), head=head, base=left)
+
+
+def _base(view: dict[str, Any], work_dir: str) -> str:
+    """The PR's base as it was before its merge: once merged, it holds what the PR brought."""
+    commit = view.get("mergeCommit")
+    merge = commit.get("oid") if isinstance(commit, dict) else None
+    if view.get("state") == "MERGED" and merge and _git(work_dir, "cat-file", "-e", f"{merge}^1").returncode == 0:
+        return f"{merge}^1"
+    return f"origin/{view.get('baseRefName')}"
+
+
+def _read_local(work_dir: str, view: dict[str, Any]) -> dict[str, Any]:
+    head = view["headRefOid"]
     status = _git(work_dir, "status", "--porcelain")
     if status.returncode != 0:
         raise ReadError(f"git status failed: {_first_line(status.stderr)}")
@@ -221,7 +254,11 @@ def _read_local(work_dir: str, head: str) -> dict[str, Any]:
             raise ReadError(f"git rev-list printed no count: {_first_line(count.stdout)}") from exc
     else:
         raise ReadError(f"git merge-base failed: {_first_line(ancestry.stderr)}")
-    return {"uncommitted": uncommitted, "unpushed": unpushed}
+    try:
+        inside = harness_unpushed(work_dir, head, _base(view, work_dir))
+    except harness_submodule.GitError as exc:
+        raise ReadError(str(exc)) from exc
+    return {"uncommitted": uncommitted, "unpushed": unpushed, "harness_unpushed": inside}
 
 
 # --------------------------------------------------------------------------- #
@@ -243,6 +280,8 @@ def _blockers(view: dict[str, Any], local: dict[str, Any]) -> list[str]:
         codes.append("uncommitted")
     if local["unpushed"]:
         codes.append("unpushed")
+    if local["harness_unpushed"]:
+        codes.append("harness-unpushed")
     return codes
 
 
@@ -252,6 +291,8 @@ def _local_detail(local: dict[str, Any]) -> str:
         parts.append(f"{len(local['uncommitted'])} uncommitted or untracked file(s)")
     if local["unpushed"]:
         parts.append(f"{local['unpushed']} commit(s) not in the PR head")
+    if local["harness_unpushed"]:
+        parts.append(harness_submodule.describe(local["harness_unpushed"]))
     return "the worktree holds local work not in the PR: " + ", ".join(parts)
 
 
@@ -276,7 +317,7 @@ def _reading(pr: int, work_dir: str) -> dict[str, Any]:
     """One reading: the verdict of the PR and the worktree right now."""
     view = _read_pr(pr, work_dir)
     head = view["headRefOid"]
-    local = _read_local(work_dir, head)
+    local = _read_local(work_dir, view)
     blockers = _blockers(view, local)
 
     def verdict(status: str, detail: str, checks: list[dict[str, Any]] | None = None) -> dict[str, Any]:
@@ -284,7 +325,7 @@ def _reading(pr: int, work_dir: str) -> dict[str, Any]:
 
     if view.get("state") in ("MERGED", "CLOSED"):
         return verdict("blocked", f"the PR is {str(view['state']).lower()}")
-    if local["uncommitted"] or local["unpushed"]:
+    if any(local.values()):
         return verdict("blocked", _local_detail(local))
     if view.get("isDraft"):
         return verdict("blocked", "the PR is a draft")

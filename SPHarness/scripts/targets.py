@@ -63,8 +63,9 @@ OPTIONAL_PAGES = (
 # --- Classes: the closest entry decides -------------------------------------
 
 # The places the harness has in every project, and their class; no setting lists them. The agents' entry files are
-# among them: each tool looks for its own at the root.
-FACTORY_PLACES = ("SPHarness/", ".sph/", ".claude/", PROJECT_DOCS_ROOT, "AGENTS.md", "CLAUDE.md")
+# among them: each tool looks for its own at the root. So is the file where git declares the submodules: the harness may
+# be one.
+FACTORY_PLACES = ("SPHarness/", ".sph/", ".claude/", PROJECT_DOCS_ROOT, "AGENTS.md", "CLAUDE.md", ".gitmodules")
 _PLACES = {
     **dict.fromkeys(FACTORY_PLACES, "factory"),
     CODE_DOCS_ROOT: "product",

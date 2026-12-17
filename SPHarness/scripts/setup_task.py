@@ -632,7 +632,7 @@ def main() -> None:
     if base is None:
         # An existing issue's base, checked and labelled before git fetch.
         base, labels = resolve_base(main_dir, issue, branch, labels, args.base, setting, names)
-    run_git(["fetch", "origin"], cwd=str(main_dir))
+    run_git(["fetch", "--no-recurse-submodules", "origin"], cwd=str(main_dir))
     # Before the worktree: a session left by an earlier setup of this issue
     # is removed and leaves the record, so it is not taken for this task's.
     swept = claude_launcher.sweep_and_warn(main_dir)

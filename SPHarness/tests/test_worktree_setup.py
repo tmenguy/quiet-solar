@@ -30,6 +30,8 @@ from SPHarness.tests._sample import (
     SAMPLE_PATHS,
     SAMPLE_PREFIX,
     SAMPLE_PRODUCT,
+    HarnessOrigin,
+    make_submodule,
 )
 from SPHarness.tests.conftest import write_brick
 
@@ -676,3 +678,117 @@ def test_without_the_harness_environment_the_setup_says_so_and_succeeds(repo: Re
     python = repo.clone / ".sph" / "venv" / "bin" / "python"
     message = f"the harness's environment is missing: {python} — run: python3 SPHarness/scripts/harness_env.py --setup"
     assert message in res.stderr.splitlines()
+
+
+# --------------------------------------------------------------------------- #
+# The harness as a submodule
+# --------------------------------------------------------------------------- #
+
+SUBMODULE_COMMAND = "git submodule update --init SPHarness"
+
+
+@pytest.fixture
+def harness(repo: Repo) -> HarnessOrigin:
+    """``repo``, its ``SPHarness/`` made a submodule that holds a file ``version``."""
+    (repo.clone / "SPHarness" / "version").write_text("1\n", encoding="utf-8")
+    return make_submodule(repo.root, repo.main)
+
+
+def _version(tree: Path) -> str:
+    return (tree / "SPHarness" / "version").read_text(encoding="utf-8")
+
+
+def _record_version(repo: Repo, harness: HarnessOrigin, branch: str, version: str) -> None:
+    """``branch`` of origin records a new version of the harness, pushed from another checkout."""
+    commit = harness.version({"version": f"{version}\n"})
+    other = repo.root / "elsewhere"
+    if not other.exists():
+        repo.git("clone", "-q", str(repo.origin), str(other), cwd=repo.root)
+    repo.git("fetch", "-q", "origin", cwd=other)
+    repo.git("checkout", "-q", "-B", branch, f"origin/{branch}", cwd=other)
+    repo.git("update-index", "--cacheinfo", f"160000,{commit},SPHarness", cwd=other)
+    repo.git("commit", "-q", "-m", f"harness {version}", cwd=other)
+    repo.git("push", "-q", "origin", branch, cwd=other)
+
+
+def _seen_by_the_brick(repo: Repo) -> Path:
+    """The brick logs the version of the harness that its worktree holds when it runs."""
+    log = repo.root / "seen"
+    write_brick(repo.clone, "worktree.sh", f'cat "$2/SPHarness/version" >>"{log}"')
+    return log
+
+
+def test_a_submodule_is_filled_before_the_step(repo: Repo, harness: HarnessOrigin) -> None:
+    """At the commit that the branch records, not the one of the main checkout, which is behind."""
+    _record_version(repo, harness, SAMPLE_BASE, "2")
+    seen = _seen_by_the_brick(repo)
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    wt = repo.worktrees / BRANCH
+    assert (_version(wt), seen.read_text(encoding="utf-8"), _version(repo.clone)) == ("2\n", "2\n", "1\n")
+    assert repo.git("status", "--porcelain", cwd=wt).stdout == ""
+    assert "already set up" in repo.setup(BRANCH).stdout
+
+
+def test_a_rebuilt_worktree_reset_to_its_origin_branch_has_its_version(repo: Repo, harness: HarnessOrigin) -> None:
+    """The local branch is behind origin's: the reset records another commit than the one filled first."""
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    _record_version(repo, harness, BRANCH, "2")
+    repo.git("branch", "--unset-upstream", cwd=wt)  # a partial state: the next setup rebuilds it
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "Worktree was rebuilt; resetting local" in res.stdout
+    assert _version(wt) == "2\n"
+    assert repo.git("status", "--porcelain", cwd=wt).stdout == ""
+
+
+@pytest.mark.parametrize("again", [False, True], ids=["new", "reset"])
+def test_a_submodule_that_cannot_be_filled_leaves_no_worktree(repo: Repo, harness: HarnessOrigin, again: bool) -> None:
+    """Git's error and what to run, the worktree removed, the branch kept; the next setup succeeds. At the first fill,
+    its origin cannot be reached; at the one that follows the reset, the step broke it."""
+    wt = repo.worktrees / BRANCH
+    if again:
+        assert repo.setup(BRANCH).returncode == 0
+        _record_version(repo, harness, BRANCH, "2")
+        repo.git("branch", "--unset-upstream", cwd=wt)
+        write_brick(repo.clone, "worktree.sh", 'echo "gitdir: nowhere" >"$2/SPHarness/.git"')
+    else:
+        _record_version(repo, harness, SAMPLE_BASE, "2")
+        harness.gone()
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert "fatal: " in res.stderr  # git's own words
+    last = res.stderr.splitlines()[-1]
+    assert last.startswith("Error: SPHarness/ could not be filled"), res.stderr
+    assert "run the setup again" in last and SUBMODULE_COMMAND in last
+    assert not wt.exists()
+    assert _listed(repo, BRANCH) == []
+    assert repo.git("show-ref", "--verify", f"refs/heads/{BRANCH}").returncode == 0
+    if again:
+        (repo.clone / "scripts" / "project" / "worktree.sh").unlink()
+    else:
+        harness.back()
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _version(wt) == "2\n"
+
+
+def test_a_moved_worktree_that_holds_the_submodule_stops_the_setup(repo: Repo, harness: HarnessOrigin) -> None:
+    """Git no longer manages such a folder: nothing is changed, and the place to move it back to is named."""
+    a, b = repo.root / "A", repo.root / "B"
+    assert repo.setup(BRANCH, a).returncode == 0
+    (listed,) = _listed(repo, BRANCH)
+    b.mkdir()
+    (a / BRANCH).rename(b / BRANCH)
+    gitfile = (b / BRANCH / ".git").read_text(encoding="utf-8")
+    res = repo.setup(BRANCH, b)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert f"  mv {b / BRANCH} {listed}" in res.stderr.splitlines()
+    assert _listed(repo, BRANCH) == [listed]
+    assert (b / BRANCH / ".git").read_text(encoding="utf-8") == gitfile
+    (b / BRANCH).rename(listed)
+    res = repo.setup(BRANCH, a)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "already set up" in res.stdout
+    assert repo.git("status", "--porcelain", cwd=Path(listed)).stdout == ""

@@ -4,7 +4,9 @@ Read this to put the harness in a project, to set up a new machine, or to
 move a project to another version of the harness.
 
 The harness is the directory `SPHarness/`, at the root of the
-repository. Claude Code and GitHub read some of its files in their own
+repository: plain files of the project, or a git submodule, the harness's
+own repository at the same place ("The harness as a submodule", below).
+Claude Code and GitHub read some of its files in their own
 places, `.claude/` and `.github/`; the project writes the rest. Two
 commands do the link:
 
@@ -119,11 +121,13 @@ by itself. Commit the rest, then start a task with `/sph-setup-task`.
 
 On a clone of a project that has the harness: the environment (step 1),
 then the agents (step 4). `check_project.py` says whether anything is
-missing.
+missing. When the harness is a submodule, clone with its files
+("The harness as a submodule", below).
 
 ## Update
 
-After `SPHarness/` has moved to another version:
+After `SPHarness/` has moved to another version (for a submodule, stage
+it first: "The harness as a submodule", below):
 
 ```bash
 python3 SPHarness/scripts/harness_env.py --setup
@@ -137,6 +141,70 @@ commands changed. Nothing does it for you, so that nothing changes in a
 project without a person seeing it; a forgotten `sync_project.py` fails
 the project's CI, which runs `check_project.py` on every pull request
 ([quality-gate.md](quality-gate.md), "CI").
+
+## The harness as a submodule
+
+A project can hold the harness as a git submodule: it then records one
+commit of the harness's repository, and no file of it. Everything above
+holds, and the pipeline does the rest: the setup of a task fills
+`SPHarness/` in its worktree, the finish and the release bring the main
+checkout's to the commit that the project records
+([phase-protocols.md](phase-protocols.md)).
+
+**Add it**, before step 1 of the install:
+
+```bash
+git submodule add <the harness's URL> SPHarness
+git commit -m "Add the harness"
+```
+
+**Clone** a project that has it:
+
+```bash
+git clone --recurse-submodules <the project's URL>
+```
+
+On a clone made without that option, `SPHarness/` is empty, and each
+hook of Claude Code says so: run `git submodule update --init SPHarness`.
+
+**Pull.** `git pull --recurse-submodules` brings the project and the
+harness's files up to date together. After a plain `git pull`, the files
+are still the old ones: run `git submodule update --init SPHarness`.
+Nothing does it for you, so that nothing changes under a session that is
+working.
+
+**Move to another version**, in a task of the project:
+
+```bash
+git -C SPHarness fetch origin
+git -C SPHarness checkout <commit, tag or origin/branch>
+git add SPHarness
+```
+
+Then the three commands of "Update", above. `git add SPHarness` comes
+before the checks: `check_project.py` compares the files with the commit
+that is staged, and calls anything else an accident. Such an accident
+exists: a merge of the base moves the recorded commit, not the files, and
+the next `git add SPHarness` would put the old version back. Run
+`git submodule update --init SPHarness` after such a merge.
+
+**What is made inside.** A commit or a stash made in `SPHarness/` does
+not show in the project's `git status`, and goes away with the worktree.
+The finish looks for them: it merges nothing and removes nothing while
+one is on no branch of the harness's origin.
+
+**The project's own workflows.** A workflow of the project that runs a
+file of `SPHarness/` asks its checkout for the submodules, as
+`sph-harness.yml` does:
+
+```yaml
+- uses: actions/checkout@v5
+  with:
+    submodules: true
+```
+
+A private harness repository is not supported: GitHub's default token of
+a workflow cannot read it.
 
 ## What `sync_project.py` owns
 

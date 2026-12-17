@@ -65,6 +65,11 @@ Modes, exactly one per call:
   A floor that cannot be read, or no harness environment: exit 2, before
   any run. Else its exit code is pytest's.
 
+When ``SPHarness/`` is a submodule (``harness_submodule.py``), its own tests run
+in its repository: ``--commit``, ``--full`` and ``--harness-tests`` start the
+project checks alone, with no copy and no floor, and say so. ``--quick`` runs
+the tests it is given.
+
 The harness's tests run in their own pytest run
 (``--confcutdir=SPHarness/tests``: the project's conftest never loads; ``-c
 SPHarness/pytest.ini``: the harness's own settings, not the project's), with
@@ -110,6 +115,7 @@ import change_set  # type: ignore[import-not-found]
 import gate_helpers  # type: ignore[import-not-found]
 import harness_env  # type: ignore[import-not-found]
 import harness_select  # type: ignore[import-not-found]
+import harness_submodule  # type: ignore[import-not-found]
 import lane_check  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
 
@@ -123,6 +129,11 @@ HARNESS_TESTS = gate_helpers.HARNESS_TESTS
 HARNESS_CONFCUTDIR = gate_helpers.HARNESS_CONFCUTDIR
 HARNESS_SETTINGS = gate_helpers.HARNESS_SETTINGS
 HARNESS_RERUN = f"[harness] {gate_helpers.HARNESS_RERUN_HINT}"
+# The flags of a run of the project checks alone, and what is said when nothing else of the harness is run.
+PROJECT_CHECKS = ("-m", "project_check")
+CHECKS_ONLY = (
+    f"running the project checks only ({harness_submodule.NAME}/ is a submodule: its own tests run in its repository)"
+)
 # What the measured run measures, its settings and its floor, relative to the checked tree.
 HARNESS_CODE = gate_helpers.HARNESS_CODE
 COVERAGE_SETTINGS = f"{HARNESS_CODE}/coverage.ini"
@@ -249,7 +260,7 @@ def commit() -> int:
         run.part("test-impacted", _project("test-impacted", variables=variables))
     selected = _selected(None if changes is None else changes.paths)
     if selected:
-        run.part("harness tests", _harness(lambda python: _harness_run(python, selected)))
+        run.part("harness tests", _harness(lambda python: _harness_run(python, selected, *_project_only())))
     return run.verdict()
 
 
@@ -406,12 +417,21 @@ def _figure(python: str, directory: Path) -> Decimal | str:
         return f"{shlex.join(cmd)} printed {text!r}"
 
 
+def _project_only() -> tuple[str, ...]:
+    """The flags that keep the project checks alone when ``SPHarness/`` is a submodule, whose own tests are its
+    repository's business; none for a directory."""
+    return PROJECT_CHECKS if harness_submodule.is_submodule(REPO_ROOT) else ()
+
+
 def _all_harness_tests(python: str) -> int:
     """The two runs of all of ``SPHarness/tests``: the harness alone, then the project checks in the tree, whatever the
-    first gave. The first exit code that is not 0."""
+    first gave. The first exit code that is not 0. Only the second when ``SPHarness/`` is a submodule."""
+    if _project_only():
+        print(f"[harness] {CHECKS_ONLY}", flush=True)
+        return _harness_run(python, [HARNESS_TESTS], *PROJECT_CHECKS)
     floor = _floor()
     alone = _alone(python, floor)
-    checks = _harness_run(python, [HARNESS_TESTS], "-m", "project_check")
+    checks = _harness_run(python, [HARNESS_TESTS], *PROJECT_CHECKS)
     return alone or checks
 
 
@@ -460,6 +480,10 @@ def _selected(paths: list[str] | None) -> list[str]:
     if selection.kind == harness_select.NONE:
         print(f"[harness] SKIP ({selection.reason})", flush=True)
         return []
+    if _project_only():
+        # All of them: the selected modules may hold none, and a run with no test fails.
+        print(f"[harness] {CHECKS_ONLY}", flush=True)
+        return [HARNESS_TESTS]
     if selection.kind == harness_select.ALL:
         print(f"[harness] running all of {HARNESS_TESTS} ({selection.reason})", flush=True)
         return [HARNESS_TESTS]

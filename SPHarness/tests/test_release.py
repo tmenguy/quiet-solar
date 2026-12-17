@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from SPHarness.tests._sample import SAMPLE_BASE
+from SPHarness.tests._sample import SAMPLE_BASE, HarnessOrigin, Sample, make_submodule
 from SPHarness.tests.conftest import harness_missing, write_brick, write_harness_python, write_settings
 
 _SHA = "a" * 40
@@ -282,6 +282,89 @@ def test_without_the_harness_environment_the_render_warns(
     assert capsys.readouterr().err == (
         f"warning: agent render failed ({harness_missing(tmp_path)}); run python SPHarness/scripts/render_agents.py\n"
     )
+
+
+# --------------------------------------------------------------------------- #
+# The harness as a submodule
+# --------------------------------------------------------------------------- #
+
+UPDATE = "git submodule update --init SPHarness"
+
+
+@pytest.fixture
+def harness(sample: Sample, monkeypatch: pytest.MonkeyPatch) -> HarnessOrigin:
+    """The sample with its harness as a submodule, whose render records its version; its main checkout is the current
+    directory, and git is real."""
+    import release
+
+    import utils  # type: ignore[import-not-found]
+
+    script = sample.main / "SPHarness" / "scripts" / "render_agents.py"
+    script.parent.mkdir(parents=True)
+    script.write_text(_render("1"), encoding="utf-8")
+    sample.git("add", "-A")
+    sample.git("commit", "-q", "-m", "the harness")
+    harness = make_submodule(sample.root, sample.main)
+    (sample.main / ".git" / "info" / "exclude").write_text("rendered\n.sph/venv\n", encoding="utf-8")
+    write_harness_python(sample.main)
+    monkeypatch.setattr(release, "run_git", utils.run_git)
+    monkeypatch.chdir(sample.main)
+    return harness
+
+
+def _render(version: str) -> str:
+    return f"import pathlib, sys\npathlib.Path(sys.argv[2], 'rendered').write_text({version!r})\n"
+
+
+def _pulled(sample: Sample, harness: HarnessOrigin) -> str:
+    """Origin's base records a new version of the harness, which the pull will bring."""
+    commit = harness.version({"scripts/render_agents.py": _render("2")})
+    other = sample.root / "other"
+    sample.git("clone", "-q", str(sample.origin), str(other), cwd=sample.root)
+    sample.git("update-index", "--cacheinfo", f"160000,{commit},SPHarness", cwd=other)
+    sample.git("commit", "-q", "-m", "move the harness", cwd=other)
+    sample.git("push", "-q", cwd=other)
+    return commit
+
+
+def test_the_pulled_version_of_the_submodule_renders_the_agents(
+    sample: Sample, harness: HarnessOrigin, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import release
+
+    commit = _pulled(sample, harness)
+    release.prepare(SAMPLE_BASE)
+    assert harness.git("rev-parse", "HEAD", cwd=sample.main / "SPHarness") == commit
+    assert (sample.main / "rendered").read_text(encoding="utf-8") == "2"
+    assert capsys.readouterr() == ("", "")
+
+
+@pytest.mark.parametrize("work", ["edited", "commit", "another version"])
+def test_the_work_in_the_submodule_is_left_and_refuses_the_release(
+    sample: Sample, harness: HarnessOrigin, capsys: pytest.CaptureFixture[str], work: str
+) -> None:
+    """The warning says to save it first; another published version is moved, and the release goes on."""
+    import release
+
+    inside = sample.main / "SPHarness"
+    if work == "another version":
+        other = harness.version({"other.py": "other\n"}, branch="side")
+        harness.git("fetch", "-q", "origin", "side", cwd=inside)
+        harness.git("checkout", "-q", other, cwd=inside)
+    else:
+        (inside / "scripts" / "render_agents.py").write_text(_render("mine"), encoding="utf-8")
+    if work == "commit":
+        harness.git("commit", "-q", "-a", "-m", "mine", cwd=inside)
+    commit = _pulled(sample, harness)
+    if work == "another version":
+        release.prepare(SAMPLE_BASE)
+        assert harness.git("rev-parse", "HEAD", cwd=inside) == commit
+        return
+    with pytest.raises(release.ReleaseError, match="the working tree is not clean"):
+        release.prepare(SAMPLE_BASE)
+    [warning] = capsys.readouterr().err.splitlines()
+    assert warning.startswith("warning: ") and " first, then run: " in warning and warning.endswith(UPDATE)
+    assert (inside / "scripts" / "render_agents.py").read_text(encoding="utf-8") == _render("mine")
 
 
 # --------------------------------------------------------------------------- #

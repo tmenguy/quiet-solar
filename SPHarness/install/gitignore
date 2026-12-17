@@ -15,5 +15,3 @@
 .sph/explain/
 .sph/venv
 .sph/coverage/
-# What Python writes beside the harness's scripts.
-SPHarness/**/__pycache__/

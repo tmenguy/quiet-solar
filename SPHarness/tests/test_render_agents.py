@@ -222,7 +222,7 @@ def test_every_context_carries_the_paths_of_the_work_dir(tmp_path: Path, monkeyp
         assert ctx["product_paths"] == ["lib", "gone.txt", "docs/product/", "t/"]
         assert ctx["product_staged"] == ["lib", "docs/product"]
         assert ctx["factory_paths"] == [
-            *("SPHarness/", ".sph/", ".claude/", "docs/project/", "AGENTS.md", "CLAUDE.md"),
+            *("SPHarness/", ".sph/", ".claude/", "docs/project/", "AGENTS.md", "CLAUDE.md", ".gitmodules"),
             *("ci/", "x.cfg"),
         ]
         assert ctx["factory_staged"] == [".sph", "docs/project", "CLAUDE.md", "ci", "x.cfg"]
@@ -1030,6 +1030,15 @@ def test_the_factory_implement_agent_may_edit_every_factory_path(tmp_path: Path)
     factory = [*targets.FACTORY_PLACES, *SAMPLE_PATHS["factory"], "docs/"]
     assert [path for path in factory if f"`{path}`" not in scope] == []
     assert _STAGING_RE.findall(text) == ["docs/project docs/"]
+
+
+def test_the_factory_implement_agent_stages_the_file_of_the_submodules(tmp_path: Path) -> None:
+    """When it exists: a project whose harness is a submodule declares it there."""
+    (tmp_path / ".gitmodules").write_text("", encoding="utf-8")
+    agents = _render_real(tmp_path, bound=False) / ".claude" / "agents"
+    assert _STAGING_RE.findall((agents / "sph-implement-setup-task.md").read_text()) == [
+        "docs/project .gitmodules docs/"
+    ]
 
 
 @pytest.mark.parametrize("labels", [None, *_EVERY_LANE_LABELS], ids=str)

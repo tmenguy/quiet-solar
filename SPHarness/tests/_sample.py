@@ -16,6 +16,8 @@ the ``sample`` fixture. Import it only as
   configuration of the developer.
 - :data:`SAMPLE_BRICKS` are its bricks, for ``files``: in ``sh``, with
   no Python behind them; :data:`SAMPLE_ENTRY_FILES` its entry files.
+- :func:`make_submodule` turns the ``SPHarness/`` of a built project into a
+  submodule, from a local origin: no network.
 """
 
 from __future__ import annotations
@@ -186,7 +188,9 @@ def make_sample(
     gitconfig = root / "gitconfig"
     gitconfig.write_text(
         f"[user]\n\tname = {SAMPLE_IDENTITY[0]}\n\temail = {SAMPLE_IDENTITY[1]}\n"
-        f"[init]\n\tdefaultBranch = {SAMPLE_BASE}\n[advice]\n\tdetachedHead = false\n",
+        f"[init]\n\tdefaultBranch = {SAMPLE_BASE}\n[advice]\n\tdetachedHead = false\n"
+        # A submodule from a local origin, which git refuses by default.
+        '[protocol "file"]\n\tallow = always\n',
         encoding="utf-8",
     )
     isolation = {
@@ -223,3 +227,59 @@ def make_sample(
     sample.git("commit", "-q", "--allow-empty", "-m", "sample")
     sample.git("push", "-q", "-u", "origin", base)
     return sample
+
+
+@dataclass
+class HarnessOrigin:
+    """The harness's own repository: its bare ``origin``, and ``clone``, where its versions are made, apart from every
+    checkout of the project. It is on the base of the sample, which is a name like another there."""
+
+    origin: Path
+    clone: Path
+
+    def git(self, *args: str, cwd: Path | None = None) -> str:
+        """``git <args>`` in ``cwd`` (:attr:`clone` when ``None``), in the isolated environment of the process."""
+        result = subprocess.run(["git", *args], cwd=str(cwd or self.clone), capture_output=True, text=True, check=True)
+        return result.stdout.strip()
+
+    def version(self, files: dict[str, str], *, branch: str = SAMPLE_BASE) -> str:
+        """Publish a new version, ``files`` written over the last one, on ``branch``; its commit."""
+        if branch != SAMPLE_BASE:
+            known = self.git("branch", "--list", branch)
+            self.git("checkout", "-q", *([] if known else ["-b"]), branch)
+        write_files(self.clone, files)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "a version")
+        self.git("push", "-q", "origin", branch)
+        commit = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-q", SAMPLE_BASE)
+        return commit
+
+    def drop(self, branch: str) -> None:
+        """Delete ``branch`` on the origin: its commits stay there, on no branch."""
+        self.git("push", "-q", "origin", "--delete", branch)
+
+    def gone(self) -> None:
+        """The origin cannot be reached any more; :meth:`back` undoes it."""
+        self.origin.rename(self.origin.with_suffix(".away"))
+
+    def back(self) -> None:
+        self.origin.with_suffix(".away").rename(self.origin)
+
+
+def make_submodule(root: Path, main: Path) -> HarnessOrigin:
+    """Turn the directory ``SPHarness/`` of the checkout ``main`` into a submodule, whose origin is under ``root``: one
+    commit, pushed."""
+    harness = HarnessOrigin(origin=root / "harness.git", clone=root / "harness")
+    harness.git("init", "-q", "--bare", str(harness.origin), cwd=root)
+    (main / "SPHarness").rename(harness.clone)
+    harness.git("init", "-q")
+    harness.git("remote", "add", "origin", str(harness.origin))
+    harness.git("add", "-A")
+    harness.git("commit", "-q", "-m", "the harness")
+    harness.git("push", "-q", "-u", "origin", SAMPLE_BASE)
+    harness.git("rm", "-r", "-q", "--cached", "SPHarness", cwd=main)
+    harness.git("submodule", "--quiet", "add", str(harness.origin), "SPHarness", cwd=main)
+    harness.git("commit", "-q", "-m", "the harness is a submodule", cwd=main)
+    harness.git("push", "-q", cwd=main)
+    return harness

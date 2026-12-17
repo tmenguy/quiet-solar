@@ -45,7 +45,7 @@ import fnmatch
 
 import pytest
 
-from SPHarness.tests._paths import HARNESS_INSTALL
+from SPHarness.tests._paths import HARNESS_DIR, HARNESS_INSTALL
 
 GITIGNORE = HARNESS_INSTALL / "gitignore"
 
@@ -114,11 +114,17 @@ def test_gitignore_ignores_the_harness_coverage_data() -> None:
     assert ".sph/coverage/" in _patterns()
 
 
-@pytest.mark.parametrize("path", [".sph/venv", ".sph/review/", ".sph/explain/", "SPHarness/**/__pycache__/"])
+@pytest.mark.parametrize("path", [".sph/venv", ".sph/review/", ".sph/explain/"])
 def test_what_the_harness_writes_is_ignored(path: str) -> None:
-    """One machine's environment, review rounds and explanation pages; what Python leaves beside the scripts, in a
-    project that is not in Python."""
+    """One machine's environment, review rounds and explanation pages."""
     assert path in _patterns()
+
+
+def test_the_harness_ignores_what_python_leaves_beside_its_scripts() -> None:
+    """In its own file: the project's does not reach inside a submodule, and a project that is not in Python may ignore
+    none. The one rule about it: the project's block has no second one."""
+    assert (HARNESS_DIR / ".gitignore").read_text(encoding="utf-8").split() == ["__pycache__/"]
+    assert [pattern for pattern in _patterns() if "__pycache__" in pattern] == []
 
 
 def test_sph_local_settings_are_ignored() -> None:
