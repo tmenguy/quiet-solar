@@ -31,7 +31,7 @@ What a run does, by the state it finds:
   ``origin/<base>`` when it is on the PR's base, its ``SPHarness/`` brought
   to the recorded commit when it is a submodule (``harness_submodule.py``;
   a warning when it holds work or git fails, which also says what did not
-  run when it is still empty), its agents rendered, the project's
+  run when it holds no script), its agents rendered, the project's
   after-merge step run there; the remote branch deleted, the worktree
   removed. A failed label or close is a warning that names the command to
   run by hand.
@@ -417,12 +417,11 @@ def _update_main(task: Task, base: str, done: list[str]) -> bool:
     if harness is not None and harness.done:
         done.append(harness.text)
     elif harness is not None:
-        # Empty, it has no script to start, and the two next steps find nothing to run.
         skipped = (
             " — the agents were not rendered and the project's after-merge step did not run: once "
             f"{harness_submodule.NAME}/ is filled, run python SPHarness/scripts/render_agents.py there."
         )
-        done.append(f"Warning: {harness.text}{skipped if harness_submodule.is_empty(task.main_dir) else ''}")
+        done.append(f"Warning: {harness.text}{'' if _main_script(task, 'render_agents.py') else skipped}")
     return True
 
 
@@ -479,6 +478,12 @@ def _record_base(task: Task, pr: dict[str, Any], done: list[str]) -> None:
     done.append(f"Issue #{issue} closed: merged into {base}.")
 
 
+def _main_script(task: Task, name: str) -> Path | None:
+    """The script ``name`` of the main checkout's harness; ``None`` when it is not there, and its step does not run."""
+    script = task.main_dir / "SPHarness" / "scripts" / name
+    return script if script.is_file() else None
+
+
 def _main_python(task: Task, step: str, done: list[str]) -> str | None:
     """The main checkout's harness interpreter; ``None`` and a ``Warning:`` line that skips ``step``
     when it is missing."""
@@ -491,8 +496,8 @@ def _main_python(task: Task, step: str, done: list[str]) -> str | None:
 
 def _render_main(task: Task, done: list[str]) -> None:
     """Render main's agents with main's own renderer: the merge may have brought newer templates."""
-    script = task.main_dir / "SPHarness" / "scripts" / "render_agents.py"
-    if not script.is_file():
+    script = _main_script(task, "render_agents.py")
+    if script is None:
         return
     python = _main_python(task, "the render of main's agents", done)
     if python is None:
@@ -509,8 +514,8 @@ def _render_main(task: Task, done: list[str]) -> None:
 
 def _after_merge(task: Task, done: list[str]) -> None:
     """Run the project's after-merge step in the main checkout, with the worktree's path."""
-    script = task.main_dir / "SPHarness" / "scripts" / "verify.py"
-    if not script.is_file():
+    script = _main_script(task, "verify.py")
+    if script is None:
         return
     python = _main_python(task, "the after-merge step", done)
     if python is None:

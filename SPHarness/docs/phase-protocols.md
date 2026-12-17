@@ -245,10 +245,12 @@ it merges past a check only on the user's explicit words.
   Python alone wrote in the main checkout's `SPHarness/` is removed, then it
   is filled. With any other file there, nothing is removed, and the
   `Warning:` line names the first files and what to do.
-- A submodule that is still empty after the merge, for that reason or
-  because its origin does not answer, has no script to start: the same
+- A submodule that holds no script after the merge, for that reason or
+  because git could not finish the download, has nothing to start: the same
   `Warning:` line says that the agents were not rendered and that the
-  project's after-merge step did not run, with the command of the render.
+  project's after-merge step did not run, with the command of the render. A
+  download that stopped before any file was written is finished by the next
+  finish or release.
 - A merge of the base moves the recorded commit, not the files: the
   advice on a conflict, and on a worktree left so, names that command.
 

@@ -851,6 +851,17 @@ def test_another_file_there_stops_the_setup(repo: Repo, name: str) -> None:
     assert _version(wt) == "1\n"
 
 
+@pytest.mark.parametrize("count", [5, 6, 3000])
+def test_the_setup_says_when_it_does_not_name_every_file(repo: Repo, count: int) -> None:
+    """The command it gives deletes them all."""
+    _merged_the_move(repo, {f"n{number}.md": "mine\n" for number in range(count)})
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    said = res.stderr.splitlines()
+    assert len([line for line in said if line.startswith("  n")]) == 5
+    assert ("  and more" in said) is (count > 5)
+
+
 def test_a_directory_there_that_cannot_be_read_stops_the_setup(repo: Repo) -> None:
     if os.geteuid() == 0:
         pytest.skip("root reads any directory")

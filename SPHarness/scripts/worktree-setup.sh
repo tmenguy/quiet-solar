@@ -130,14 +130,15 @@ _sph_refill_harness() {
     fi
     if [ -d "$harness" ]; then
         # 141: `head` closed the pipe early, as in _sph_visible_content.
-        if ! others="$({ (cd "$harness" && find . ! -type d ! -regex "$caches" -print) || [ $? -eq 141 ]; } | head -5)"; then
+        if ! others="$({ (cd "$harness" && find . ! -type d ! -regex "$caches" -print) || [ $? -eq 141 ]; } | head -6)"; then
             echo "Error: could not list the content of ${harness}: nothing was removed." >&2
             exit 1
         fi
         if [ -n "$others" ]; then
             {
                 echo "Error: SPHarness/ is now a submodule, and git cannot fill it in ${WORKTREE_DIR}, where it holds:"
-                echo "$others" | sed 's|^\./|  |'
+                # Five are named; the sixth says that they are not all.
+                echo "$others" | sed -e '6s|.*|  and more|' -e 's|^\./|  |'
                 echo "Nothing was removed: move out what you want to keep, then run in ${WORKTREE_DIR}:"
                 echo "  rm -rf SPHarness && git submodule update --init SPHarness"
             } >&2

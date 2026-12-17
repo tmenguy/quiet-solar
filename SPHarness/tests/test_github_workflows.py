@@ -204,7 +204,9 @@ def test_the_harness_checks_itself_alone(own: dict) -> None:
     assert checkout["uses"].startswith("actions/checkout@")
     assert checkout["with"] == {"path": "SPHarness", "persist-credentials": False}
     assert python["uses"].startswith("actions/setup-python@")
-    assert python["with"] == {"python-version-file": _VERSION_FILE}
+    files = python["with"].pop("cache-dependency-path").split()
+    assert files == ["SPHarness/scripts/requirements.txt", "SPHarness/scripts/requirements-lint.txt"]
+    assert python["with"] == {"python-version-file": _VERSION_FILE, "cache": "pip"}
     assert [step["run"].strip() for step in runs] == [f"{_SETUP} --lint", f"{_VERIFY} --harness-checks"]
     assert "${{" not in str(own)
 

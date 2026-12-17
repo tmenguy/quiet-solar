@@ -1953,10 +1953,11 @@ def test_the_main_checkouts_submodule_keeps_its_work(sub_env: Env, capsys, work:
         assert line.index(save[work]) < line.index(UPDATE)
 
 
-@pytest.mark.parametrize("left", ["caches", "another file", "unreachable"])
+@pytest.mark.parametrize("left", ["caches", "another file", "unreachable", "half filled"])
 def test_the_main_checkout_whose_directory_became_a_submodule(env: Env, capsys, left: str) -> None:
     """The task replaces the directory by the submodule, and the main checkout holds what git does not track: its
-    caches go; with another file there, or an origin out of reach, one warning says what to do and what did not run."""
+    caches go; with another file there, an origin out of reach, or one that no longer has the commit, which leaves a
+    clone with no file, one warning says what to do and what did not run."""
     main = env.world.main
     harness = make_submodule(env.world.root, env.world.work)
     write_files(main / "SPHarness" / "scripts", {"__pycache__/verify.cpython-314.pyc": "x"})
@@ -1964,9 +1965,19 @@ def test_the_main_checkout_whose_directory_became_a_submodule(env: Env, capsys, 
         write_files(main / "SPHarness" / "scripts", {"mine.log": "mine\n"})
     elif left == "unreachable":
         harness.gone()
+    elif left == "half filled":
+        work = env.world.work
+        pinned = harness.version({"new.py": "new\n"}, branch="side")
+        env.world.git("fetch", "-q", "origin", "side:refs/remotes/origin/side", cwd=work / "SPHarness")
+        env.world.git("checkout", "-q", pinned, cwd=work / "SPHarness")
+        env.world.git("commit", "-q", "-m", "take it", "SPHarness", cwd=work)
+        env.world.git("push", "-q", "origin", "HEAD", cwd=work)
+        harness.forget("side")
     out = finish(env, capsys)
     assert out["status"] == "done", out
     assert_cleaned(env)
+    if left == "half filled":
+        assert [path.name for path in (main / "SPHarness").iterdir()] == [".git"]
     warnings = [line for line in out["done"] if line.startswith("Warning")]
     if left == "caches":
         assert warnings == []

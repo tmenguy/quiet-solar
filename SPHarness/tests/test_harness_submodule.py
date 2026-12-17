@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -258,6 +259,54 @@ def test_another_published_commit_is_moved(hs: Any, plain: Sample, harness: Harn
     harness.git("checkout", "-q", other, cwd=plain.main / NAME)
     assert hs.update(plain.main).done
     assert hs.checked_out(plain.main) == new
+
+
+def _unfilled(harness: HarnessOrigin, inside: Path) -> None:
+    """``inside`` as git leaves it when it stops between the clone and the checkout: its ``.git``, and nothing else."""
+    (Path(harness.git("rev-parse", "--absolute-git-dir", cwd=inside)) / "index").unlink()
+    for path in inside.iterdir():
+        if path.name != ".git":
+            shutil.rmtree(path) if path.is_dir() else path.unlink()
+
+
+def test_a_fill_that_failed_after_the_clone_is_finished_by_the_next_one(
+    hs: Any, plain: Sample, harness: HarnessOrigin
+) -> None:
+    """Git lists every file of the clone as deleted: they are no work of the user's."""
+    inside = plain.main / NAME
+    pinned = harness.version({"tool.py": "VERSION = 2\n"}, branch="side")
+    plain.git("update-index", "--cacheinfo", f"160000,{pinned},{NAME}")
+    plain.git("commit", "-q", "-m", "move the harness")
+    harness.forget("side")
+    plain.git("submodule", "--quiet", "deinit", "-f", NAME)
+    shutil.rmtree(plain.main / ".git" / "modules" / NAME)
+    assert not hs.update(plain.main).done
+    assert [path.name for path in inside.iterdir()] == [".git"]
+    harness.git("push", "-q", "origin", "side")
+    brought = hs.update(plain.main)
+    assert brought.done, brought.text
+    assert (inside / "tool.py").read_text(encoding="utf-8") == "VERSION = 2\n"
+    assert plain.git("status", "--porcelain").stdout == ""
+
+
+def test_a_clone_already_at_the_recorded_commit_gets_its_files(hs: Any, plain: Sample, harness: HarnessOrigin) -> None:
+    """Git alone finds nothing to do there."""
+    inside = plain.main / NAME
+    _unfilled(harness, inside)
+    plain.git("submodule", "update", "--init", NAME)
+    assert not (inside / "tool.py").exists()
+    assert hs.update(plain.main).done
+    assert (inside / "tool.py").is_file()
+    assert hs.update(plain.main) is None
+
+
+def test_a_commit_made_inside_still_stops_an_unfilled_submodule(hs: Any, plain: Sample, harness: HarnessOrigin) -> None:
+    commit = harness.commit_inside(plain.main)
+    _unfilled(harness, plain.main / NAME)
+    left = hs.update(plain.main)
+    assert not left.done
+    assert "it holds 1 commit(s) that are on no branch of its origin: push" in left.text
+    assert hs.checked_out(plain.main) == commit
 
 
 @pytest.mark.parametrize("work", ["edited", "new file", "commit"])

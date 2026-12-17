@@ -92,6 +92,12 @@ def is_empty(tree: Path) -> bool:
     return not (tree / NAME / ".git").exists()
 
 
+def _unfilled(tree: Path) -> bool:
+    """Whether the submodule of ``tree`` holds its ``.git`` and nothing else: git stopped between its clone and its
+    checkout."""
+    return os.listdir(tree / NAME) == [".git"]
+
+
 def checked_out(tree: Path) -> str | None:
     """The commit that is checked out in the submodule of ``tree``; ``None`` when it is empty. Raises
     :class:`GitError`."""
@@ -165,16 +171,20 @@ def update(tree: Path) -> Update | None:
     work, nor is what precedes it: an earlier update that failed may have left it there.
 
     A merge that replaces a plain directory by the submodule leaves the files that git does not track, and git then
-    fills nothing: the caches of Python are removed first, and anything else is left, with all there is. Never raises.
+    fills nothing: the caches of Python are removed first, and anything else is left, with all there is.
+
+    A fill that stopped before its checkout is finished: the files that are not there are no work, and git is forced,
+    since it writes none when its ``HEAD`` is already at the recorded commit. Never raises.
     """
     where = tree / NAME
     try:
         wanted = recorded(tree)
         there = checked_out(tree) if wanted is not None else None
-        if wanted == there:
+        unfilled = there is not None and _unfilled(tree)
+        if wanted == there and not unfilled:
             return None
-        held = _held(tree) if there is not None else None
-    except GitError as exc:
+        held = _held(tree, unfilled=unfilled) if there is not None else None
+    except (GitError, OSError) as exc:
         return Update(False, f"{where} could not be read ({exc}); run: {COMMAND}")
     if held is not None:
         return Update(False, f"{where} was left as it is: it holds {held}, then run: {COMMAND}")
@@ -182,7 +192,7 @@ def update(tree: Path) -> Update | None:
         stopped = _empty(where)
         if stopped is not None:
             return Update(False, f"{where} {stopped}: move out what you want to keep, then run in {tree}: {REPLACE}")
-    result = _git(tree, "submodule", "update", "--init", NAME)
+    result = _git(tree, "submodule", "update", "--init", *(["--force"] if unfilled else []), NAME)
     if result.returncode != 0:
         why = last_line(result)
         return Update(
@@ -226,10 +236,11 @@ def _empty(where: Path) -> str | None:
     return None
 
 
-def _held(tree: Path) -> str | None:
-    """The work that the submodule of ``tree`` holds, with how to save it; ``None`` when it holds none."""
+def _held(tree: Path, *, unfilled: bool) -> str | None:
+    """The work that the submodule of ``tree`` holds, with how to save it; ``None`` when it holds none. ``unfilled``: it
+    has no file yet, and git would call them all deleted."""
     inside = tree / NAME
-    files = len(_answer(inside, "status", "--porcelain").splitlines())
+    files = 0 if unfilled else len(_answer(inside, "status", "--porcelain").splitlines())
     commits = _checked_count(inside, None, _ever_recorded(tree))
     parts = [
         *([f"{files} file(s) not committed"] if files else []),

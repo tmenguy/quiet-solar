@@ -280,6 +280,11 @@ class HarnessOrigin:
         """Delete ``branch`` on the origin: its commits stay there, on no branch."""
         self.git("push", "-q", "origin", "--delete", branch)
 
+    def forget(self, branch: str) -> None:
+        """:meth:`drop` ``branch``, and its commits with it: the origin answers, and has them no more."""
+        self.drop(branch)
+        self.git("gc", "-q", "--prune=now", cwd=self.origin)
+
     def gone(self) -> None:
         """The origin cannot be reached any more; :meth:`back` undoes it."""
         self.origin.rename(self.origin.with_suffix(".away"))
