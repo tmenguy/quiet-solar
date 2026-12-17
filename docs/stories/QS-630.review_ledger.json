@@ -1,0 +1,630 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "4589d8beae19d2a3480140a2a3a826782cc4addc",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/release.py:157",
+      "title": "With the harness's origin out of reach, the release gives neither the warning nor the command",
+      "note": "The Contracts entry of release.py (a warning on stderr with the command when git fails) is not met: the plain `git pull` stops first. finish_task.py:403 has the flag that release.py lacks, and only test_finish_task.py has an 'unreachable' case. The same default is confirmed at review_ledger.py:275 and :460 (the round does not open), change_set.py:358 (a false 'stale base' warning) and worktree-setup.sh:624. How those are fixed, by flags or by one setting, is the question of C-2; release.py is to be fixed in either case, with a test.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:157",
+      "reproduces_when": "the base of the project moved SPHarness to a commit the main checkout's submodule lacks, the harness's origin does not answer, then /sph-release: `git pull` fetches the submodule on demand, exits 1, and _git raises before harness_submodule.update (line 159)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:403",
+      "title": "[discuss] Altitude: the PR works around git's default fetch behaviour call by call, and misses several calls",
+      "note": "Deeper fix: git's default (a fetch of the project also fetches the submodule, and fails with it) is worked around at four calls and left at release.py:157, review_ledger.py:275 and :460, change_set.py:358 and worktree-setup.sh:624. Decision: (a) declare it once, `fetchRecurseSubmodules = false` in the .gitmodules entry that the 'Add it' step of install.md:157 writes: it covers every fetch, the agents' own included, and an explicit `git pull --recurse-submodules` still works, but a project that omits the line is not protected; (b) one shared fetch helper beside run_git (utils.py:75) that carries the flag; (c) keep the flag call by call and add it to the missing calls.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:275",
+      "reproduces_when": "a fetched branch or base moved SPHarness to a commit the local submodule lacks, and the harness's origin does not answer: review_ledger.py next-round fails with 'git fetch failed' though the project's origin answered",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Declare it once: fetchRecurseSubmodules = false in the .gitmodules entry of SPHarness, written by the 'Add it' step of install.md; check_project.py says missing when the line is absent; the per-call flags go."
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/pr_ready.py:240",
+      "title": "The local origin/<base> is stale when the PR head already contains a newer base: a commit that the base records counts as the task's",
+      "note": "Raised: AC-7 ('One that the base already records blocks nothing') and the Contracts entry of pr_ready.py are not met. The PR head is fetched by its sha alone, so origin/<base> stays old (_base, line 229), the merge base is the old fork, and the base's commit is counted. The merge is blocked, --merge-anyway does not pass it, and the advice asks to push a commit the task never made. Fix: when the count is not 0, fetch the base once without the submodules, then count again.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/pr_ready.py:240",
+      "reproduces_when": "the base records a harness commit whose branch was squashed and deleted, the PR is updated with GitHub's 'Update branch', and the finish runs with no fetch of the base in between",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:360",
+      "title": "The early return 'already set up' keeps a worktree whose SPHarness/ is empty",
+      "note": "Real, but only after an interrupted setup on a branch that already has its upstream: a first setup is seen as partial and rebuilt. Choice: before the early return, fill SPHarness/ in place when the index records a submodule and SPHarness/.git is missing; on a failure, exit 1 with the command and keep the worktree, which this run did not create; the Contracts entry of worktree-setup.sh gets that sentence. Set aside: treating it as a partial worktree and rebuilding it, which removes a worktree that may hold unpushed work or refuses a dirty one.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:358",
+      "reproduces_when": "the branch already tracks origin/<branch> (its worktree was removed and is created again), the setup is killed during `git submodule update --init`, then it is run again: 'already set up', exit 0, SPHarness/ empty",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/harness_submodule.py:143",
+      "title": "[discuss] A commit that the project recorded earlier than `before` is taken for local work",
+      "note": "The code follows the text of D4 (only the commit recorded just before is exempt), but not its reason, that a checkout an earlier run could not update repairs itself: each finish says to push a commit nobody made here, and the release is refused. Nothing is lost, and the command of the warning, run by hand, repairs it. Decision: (a) keep the exemption as written; (b) extend it to every commit that the project's history recorded for SPHarness, which changes D4 and the Contracts entries of finish_task.py and release.py.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/harness_submodule.py:173",
+      "reproduces_when": "the main checkout's SPHarness/ is at P1, recorded by the project and on no branch of its origin any more (and on no remote branch its local copy still keeps); the project moves to P2 by a plain `git pull` or a finish whose update failed; the next finish or release runs with before = P2",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Extend the exemption to every commit that the project's history recorded for SPHarness."
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/harness_submodule.py:170",
+      "title": "A submodule cloned but never checked out reads as files not committed",
+      "note": "Hypothetical: update() clones only when the main checkout's SPHarness/ is empty, but the setup and the release run from the scripts of that same directory, so it is filled when they reach it. The state also needs a clone that succeeds with a checkout that fails. Nothing is lost, and the command by hand works.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/harness_submodule.py:172",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:100",
+      "title": "A new URL of the submodule in .gitmodules is never taken",
+      "note": "Raised: `--init` keeps the URL already in the shared .git/config, so every setup fails the same way and its advice, run the setup again, cannot help. Choice: install.md and the error of the setup name `git submodule sync SPHarness` for a changed URL. Set aside: running the sync in the setup itself, which would overwrite a URL the user set on purpose in .git/config (SSH instead of HTTPS, a mirror).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:100",
+      "reproduces_when": "the harness's repository moves, the project commits the new URL in .gitmodules, the old address no longer answers, then any setup on a machine whose .git/config holds the old URL",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/.gitignore:1",
+      "title": "[discuss] A .DS_Store inside SPHarness/ now counts as local work",
+      "note": "The project's own .gitignore (line 178 here) does not reach inside a submodule: the finish is blocked as uncommitted, the main checkout's update is skipped and the release refused, where a directory gives none of this. Nothing is lost. Decision: (a) add .DS_Store to SPHarness/.gitignore, which changes the Contracts entry ('one pattern, __pycache__/'), D10 and the test that holds the file to one pattern; (b) keep one pattern and leave it to each machine's global ignore.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/.gitignore:1",
+      "reproduces_when": "SPHarness/ is a submodule, its folder is opened in the macOS Finder, and the machine has no global ignore for .DS_Store",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Add .DS_Store to SPHarness/.gitignore; update the contract, the decision on it and the test."
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/pr_ready.py:234",
+      "title": "Hypothetical: a project that sets ignore = dirty or all for the submodule hides the files edited inside",
+      "note": "Hypothetical: neither install.md nor `git submodule add` writes `ignore`; a project would have to set it itself.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:487",
+      "title": "A first fill that fails while a partial worktree is rebuilt makes the next setup forget the recovery",
+      "note": "Raised: AC-2 covers the rebuilt worktree that is reset to origin/<branch> and promises that after an unreachable origin 'the next one succeeds'; here the next one fails. The dropped worktree leaves nothing that tells the next run it was recovering, so WORKTREE_RECOVERED stays 'no' and the reset is skipped. The 'reset' case of the test breaks the second fill only, not the first, which is the one an unreachable origin stops. No work is lost, and a third run would recover. A failed project step takes the same path (line 521): one fix can cover both.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:588",
+      "reproduces_when": "a partial worktree (its upstream is not origin/<branch>), origin/<branch> has a commit the local branch lacks, and the harness's origin is down during the setup; once it is back, the next setup exits 1 on 'Refusing to push (would be non-fast-forward)'",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/install.md:191",
+      "title": "The page says that a commit made in SPHarness/ does not show in the project's git status: false until the project records it",
+      "note": "The story itself says it right: a commit made inside 'and recorded by the project' leaves the status clean. The same wrong statement is in harness_submodule.py:5 and pr_ready.py:50; finish_task.py:788 relies on the true behaviour. Say that a commit is invisible once the project records it, or when it is on another local branch, and that a stash is invisible.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/install.md:191",
+      "reproduces_when": "someone commits inside SPHarness/ without `git add SPHarness`, sees ' M SPHarness' in the project's status, rules out a commit because of the page, and runs `git submodule update --init SPHarness`, which takes the commit out of sight",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_release.py:322",
+      "title": "The same test mechanism, another checkout of the project records a harness commit, is written four times",
+      "note": "Duplicates: clone the project elsewhere, `update-index --cacheinfo 160000,<commit>,SPHarness`, commit, push, at test_release.py:324, test_finish_task.py:2058, test_chain.py:533 and test_worktree_setup.py:709, whose _record_version is already the general form (any branch, clone reused). _commit_inside is also written twice (test_finish_task.py:1877, test_harness_submodule.py:39). Move one helper of each beside HarnessOrigin in SPHarness/tests/_sample.py.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_worktree_setup.py:709",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/install/claude-settings.json:86",
+      "title": "The hook command tests the project directory twice",
+      "note": "Simpler: test the directory once, first: `[ -d \"$CLAUDE_PROJECT_DIR\" ] || exit 0; [ -f …/session_guard.py ] || { echo … >&2; exit 1; }; if [ -x …/python ]; then exec …; fi; echo … >&2; exit 1`. Traced: same output and exit code for a removed project, an empty SPHarness/, a missing environment and the normal case. The three hooks of the original, the generated .claude/settings.json and the test's GUARD string change together.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/install/claude-settings.json:86",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/verify.py:263",
+      "title": "In the pre-commit run, 'project checks only' is decided twice and must agree",
+      "note": "Simpler: _selected returns all that pytest needs, `[HARNESS_TESTS, *PROJECT_CHECKS]` for a submodule, commit goes back to `_harness_run(python, selected)`, and _project_only becomes a plain boolean, which is how lines 429 and 483 already use it. Same tests run; only the order of pytest's arguments changes, which the new test of --commit checks.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/verify.py:483",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:652",
+      "title": "The abandon question says that uncommitted files are lost when there are none",
+      "note": "Simpler: list only what is lost (the uncommitted files if any, the commits inside SPHarness/ if any), and add ': removing it loses …' only when that list is not empty. The `or not inside` branch keeps the false sentence that the story's hand trial reports as fixed; the comment above it says that the project's own commits stay on the local branch.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:652",
+      "reproduces_when": "a worktree with no PR that holds only project commits not pushed: the question says 'removing it loses the uncommitted files' and there is none",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_harness_submodule.py:39",
+      "title": "Two parameters of new test helpers are never given",
+      "note": "Leftover: no call gives `name` to _commit_inside (lines 133, 147, 186, 195, 208, 260) nor `message` to _record (line 47; calls at 181, 209, 279). Remove both parameters.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_harness_submodule.py:39",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/harness_submodule.py:132",
+      "title": "An empty SPHarness/ counts a published commit as unpublished, and the finish gives the wrong advice",
+      "note": "Raised: the Contracts entry 'What to run' gives the command when SPHarness/ is empty, and the finish does not: the status is clean, so blocked() never reaches _off_record (finish_task.py:799), and the advice is to push commits that are already published. Uncommon, since the setup fills the directory. Choice: an empty SPHarness/ whose PR moves the harness still blocks, since it cannot tell where the commit is, but the advice is `git submodule update --init SPHarness`, after which the count is right; the Contracts entry of harness_unpushed says so. Set aside: asking the origin from the empty directory, so that a published commit does not block.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/harness_submodule.py:134",
+      "reproduces_when": "the finish of a task whose PR moves the harness to a published commit, from a worktree whose SPHarness/ is empty (made by hand with `git worktree add`, or deinitialised)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}
