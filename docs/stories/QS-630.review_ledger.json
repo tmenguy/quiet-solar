@@ -741,5 +741,14 @@
       ]
     }
   ],
-  "lane": "feature-factory"
+  "lane": "feature-factory",
+  "followups": [
+    {
+      "keys": [
+        "D-1"
+      ],
+      "outcome": "dropped",
+      "reason": "Not yet: the user chose not to file it now. Real but rare (the network drops while a half-made worktree is rebuilt); no work is lost, and a third setup recovers."
+    }
+  ]
 }
