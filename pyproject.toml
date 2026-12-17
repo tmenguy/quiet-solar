@@ -6,6 +6,9 @@ line-length = 120
 # the lint targets. The first-party names are listed in isort's
 # known-first-party below instead (QS-483 review F-006/F-007).
 src = []
+# The harness is a submodule, which ruff does not know: its own repository
+# checks its code. The directory is still checked when it is named.
+extend-exclude = ["SPHarness"]
 
 [tool.ruff.lint]
 select = [
@@ -44,7 +47,7 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"]  # re-exports are common in __init__.py
-"{tests,SPHarness/tests}/**" = [
+"tests/**" = [
     "SIM117",   # multiple-with-statements (test readability)
     "ASYNC230", # blocking-open-call (test infrastructure uses sync patterns)
     "ASYNC240", # blocking-path-method (test infrastructure uses sync patterns)
@@ -54,10 +57,12 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["custom_components.quiet_solar", "SPHarness", "tests", "utils"]
+known-first-party = ["custom_components.quiet_solar", "tests", "utils"]
 
 [tool.mypy]
 python_version = "3.14"
+# The harness is a submodule: its own repository checks its code.
+exclude = ["^SPHarness/"]
 warn_return_any = false
 warn_unused_configs = true
 ignore_missing_imports = true

@@ -1,7 +1,14 @@
 name: Bug (factory / dev pipeline)
-description: Report a bug in the development pipeline, agents, scripts, or quality gate
+description: Report a bug in this project's quality gate, scripts, CI workflows or docs
 labels: ["kind:bug", "target:factory", "area:dev-pipeline"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        A problem in the harness itself (the phases, the agents, the scripts and the docs of `SPHarness/`)? Report it in
+        [its own repository](https://github.com/SquarePebble/SPHarness/issues): it is fixed there. This form is for what
+        this project adds around it.
+
   - type: textarea
     id: description
     attributes:
@@ -16,11 +23,10 @@ body:
       label: Pipeline Surface
       description: Which part of the factory is affected?
       options:
-        - Quality gate (verify.py, quality_gate.py)
-        - Agents / phase protocols
-        - Scripts (SPHarness/scripts/)
+        - Quality gate (scripts/quality_gate.py)
+        - Scripts (scripts/)
         - CI workflows (.github/)
-        - Docs (SPHarness/docs/, docs/project/, docs/product/)
+        - Docs (docs/project/, docs/product/)
         - Other
     validations:
       required: true

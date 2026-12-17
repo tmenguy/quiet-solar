@@ -34,13 +34,6 @@ jobs:
       - name: Quality gate - tests
         run: bash scripts/project/verify.sh test-all
 
-      # The harness's own tests, on its own environment, .sph/venv (QS-589).
-      - name: Set up the harness's environment
-        run: python SPHarness/scripts/harness_env.py --setup
-
-      - name: The harness's tests
-        run: python SPHarness/scripts/verify.py --harness-tests
-
   hacs-validate:
     name: HACS Validation
     needs: quality-gate

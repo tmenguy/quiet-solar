@@ -170,6 +170,10 @@ to grep the entire tree to figure out what an `ack` is.
 - **HA** — Home Assistant. The host platform.
 - **FakeHass** — the lightweight test double for the HA layer
   (`tests/conftest.py` + `tests/factories.py`).
+- **Harness** — SPHarness, the development pipeline: its scripts, its docs
+  and its agents. It has its own repository,
+  <https://github.com/SquarePebble/SPHarness>, and is the git submodule
+  `SPHarness/` here.
 - **Quality gate** — `scripts/quality_gate.py`, run through
   `SPHarness/scripts/verify.py`. Before every commit, `verify.py --commit`
   runs the lane check, doc drift and the checks the change set calls for
