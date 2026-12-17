@@ -19,6 +19,7 @@ Usage::
     python SPHarness/scripts/verify.py --lane-check [--branch B]
     python SPHarness/scripts/verify.py --doc-drift [--branch B]
     python SPHarness/scripts/verify.py --harness-tests
+    python SPHarness/scripts/verify.py --harness-checks
 
 Modes, exactly one per call:
 
@@ -64,6 +65,15 @@ Modes, exactly one per call:
 
   A floor that cannot be read, or no harness environment: exit 2, before
   any run. Else its exit code is pytest's.
+- ``--harness-checks`` — all that checks the harness's own code, what its
+  own CI runs: ruff (lint), ruff (format) and mypy on ``SPHarness/``, with the
+  harness's settings (``SPHarness/ruff.toml``, ``SPHarness/mypy.ini``), the
+  three whatever the first gives; then, when they all pass,
+  ``--harness-tests``. The two tools are in the harness's environment only
+  when it was built with ``harness_env.py --setup --lint``: without one of
+  them, nothing runs, and the message gives that command. When ``SPHarness/``
+  is a submodule, the last line says that the harness's own tests were not
+  run, and the command that runs them there.
 
 When ``SPHarness/`` is a submodule (``harness_submodule.py``), its own tests run
 in its repository: ``--commit``, ``--full`` and ``--harness-tests`` start the
@@ -77,10 +87,11 @@ SPHarness/pytest.ini``: the harness's own settings, not the project's), with
 the line that says how to rerun the failing tests. ``--quick`` and
 ``--commit`` run them in the tree.
 
-**The verdict** of ``--quick``, ``--commit`` and ``--full``. A lane check, doc
-drift or ``check`` that fails, or could not run, stops the run before any
-test; from the tests on, nothing stops the rest. The last line, on stderr,
-is ``[verify] PASS`` or ``[verify] FAIL (<what failed>)``; after a failed
+**The verdict** of ``--quick``, ``--commit``, ``--full`` and
+``--harness-checks``. A lane check, doc drift, ``check`` or check of the
+harness's code that fails, or could not run, stops the run before any test;
+from the tests on, nothing stops the rest. The last line, on stderr, is
+``[verify] PASS`` or ``[verify] FAIL (<what failed>)``; after a failed
 project's test run, the line before says how to rerun. Exit code: 0 all
 passed, 1 something failed, 2 something could not run and nothing failed. A
 project with no ``verify.sh`` could not run: the message names the file.
@@ -137,6 +148,17 @@ CHECKS_ONLY = (
 # What the measured run measures, its settings and its floor, relative to the checked tree.
 HARNESS_CODE = gate_helpers.HARNESS_CODE
 COVERAGE_SETTINGS = f"{HARNESS_CODE}/coverage.ini"
+# The checks of the harness's code, by name: the arguments of the interpreter, from the directory that holds it.
+HARNESS_LINT = {
+    "lint": ("-m", "ruff", "check", harness_submodule.NAME),
+    "format": ("-m", "ruff", "format", "--check", harness_submodule.NAME),
+    "types": ("-m", "mypy", "--config-file", f"{harness_submodule.NAME}/mypy.ini", harness_submodule.NAME),
+}
+HARNESS_TOOLS = ("ruff", "mypy")
+TESTS_NOT_RUN = (
+    f"the harness's own tests were not run ({harness_submodule.NAME}/ is a submodule); run them here: "
+    f"python SPHarness/scripts/verify.py --quick {HARNESS_TESTS}"
+)
 # How far above the floor the figure may go before the floor must be raised.
 FLOOR_BAND = Decimal("0.5")
 _CENTS = Decimal("0.01")
@@ -495,6 +517,43 @@ def harness_tests() -> int:
         return NOT_RUN
 
 
+def _missing_tools(python: str) -> list[str]:
+    """The tools of the harness's checks that ``python``, its interpreter, cannot run."""
+    return [
+        tool
+        for tool in HARNESS_TOOLS
+        if subprocess.run([python, "-m", tool, "--version"], capture_output=True, check=False).returncode
+    ]
+
+
+def harness_checks() -> int:
+    """``--harness-checks``: lint, format and types of the harness's code, then its tests when they all pass."""
+    try:
+        python = harness_env.python(REPO_ROOT)
+    except harness_env.Missing as exc:
+        print(exc, file=sys.stderr)
+        return NOT_RUN
+    missing = _missing_tools(python)
+    if missing:
+        print(
+            f"error: {' and '.join(missing)} missing from the harness's environment — run: {harness_env.SETUP_LINT}",
+            file=sys.stderr,
+        )
+        return NOT_RUN
+    run = _Run()
+    for name, args in HARNESS_LINT.items():
+        print(f"[harness] $ {shlex.join([python, *args])}", flush=True)
+        result = subprocess.run([python, *args], cwd=str(REPO_ROOT), check=False)
+        run.part(name, FAILED if result.returncode else PASSED)
+    checked = all(outcome == PASSED for _, outcome in run.ended)
+    if checked:
+        run.part("harness tests", _harness(_all_harness_tests))
+    code = run.verdict(stopped=not checked)
+    if code != NOT_RUN and harness_submodule.is_submodule(REPO_ROOT):
+        change_set.emit("verify", TESTS_NOT_RUN)
+    return code
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="verify.py",
@@ -520,6 +579,11 @@ def _parser() -> argparse.ArgumentParser:
         help="All of SPHarness/tests (CI): in a copy of SPHarness/ alone, measured and held to their floor, then "
         "the project checks in the tree.",
     )
+    modes.add_argument(
+        "--harness-checks",
+        action="store_true",
+        help="Ruff and mypy on SPHarness/ with the harness's settings, then --harness-tests when they pass.",
+    )
     parser.add_argument(
         "--branch",
         metavar="BRANCH",
@@ -543,6 +607,8 @@ def main(argv: list[str] | None = None) -> int:
         return doc_drift(args.branch)
     if args.harness_tests:
         return harness_tests()
+    if args.harness_checks:
+        return harness_checks()
     if args.commit:
         return commit()
     if args.after_merge is not None:

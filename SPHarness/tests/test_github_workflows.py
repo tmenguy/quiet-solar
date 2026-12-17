@@ -1,11 +1,16 @@
-"""The harness's workflow, from its original ``SPHarness/install/workflows/sph-harness.yml``; a project tests its own."""
+"""The harness's two workflows; a project tests its own.
+
+- ``SPHarness/install/workflows/sph-harness.yml`` is the original of the one that a project gets;
+- ``SPHarness/.github/workflows/checks.yml`` is the one of the harness's own repository. GitHub reads no workflow below
+  a project's ``SPHarness/``: it is inert there.
+"""
 
 from __future__ import annotations
 
 import pytest
 import yaml
 
-from SPHarness.tests._paths import HARNESS_INSTALL
+from SPHarness.tests._paths import HARNESS_DIR, HARNESS_INSTALL
 
 WORKFLOWS = HARNESS_INSTALL / "workflows"
 # The harness's entry point: every check of a change.
@@ -172,3 +177,43 @@ def test_every_checkout_takes_the_submodules(harness: dict) -> None:
         for name, job in harness["jobs"].items()
     }
     assert checkouts == {"lane-check": [True], "harness": [True]}
+
+
+# ---------------------------------------------------------------------------
+# checks.yml — the harness's own repository
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(name="own")
+def own_fixture() -> dict:
+    return yaml.safe_load((HARNESS_DIR / ".github" / "workflows" / "checks.yml").read_text(encoding="utf-8"))
+
+
+def test_the_harness_checks_itself_on_its_two_events(own: dict) -> None:
+    """Every pull request, with no filter, and a push to its branch ``main``."""
+    assert own[True] == {"pull_request": None, "push": {"branches": ["main"]}}  # YAML 1.1: `on` is true
+
+
+def test_the_harness_checks_itself_alone(own: dict) -> None:
+    """One job: the harness in ``SPHarness/``, as its scripts name it, its Python, its environment with the tools of its
+    checks, and the one command; a read-only token, which the checkout does not keep."""
+    [job] = own["jobs"].values()
+    assert (own.get("permissions"), job["permissions"]) == (None, {"contents": "read"})
+    assert "if" not in job and job["timeout-minutes"] == 20
+    checkout, python, *runs = job["steps"]
+    assert checkout["uses"].startswith("actions/checkout@")
+    assert checkout["with"] == {"path": "SPHarness", "persist-credentials": False}
+    assert python["uses"].startswith("actions/setup-python@")
+    files = python["with"].pop("cache-dependency-path").split()
+    assert files == ["SPHarness/scripts/requirements.txt", "SPHarness/scripts/requirements-lint.txt"]
+    assert python["with"] == {"python-version-file": _VERSION_FILE, "cache": "pip"}
+    assert [step["run"].strip() for step in runs] == [f"{_SETUP} --lint", f"{_VERIFY} --harness-checks"]
+    assert "${{" not in str(own)
+
+
+def test_the_two_workflows_use_the_same_actions(own: dict, harness: dict) -> None:
+    used = [
+        {step["uses"] for job in workflow["jobs"].values() for step in job["steps"] if "uses" in step}
+        for workflow in (own, harness)
+    ]
+    assert used[0] == used[1]

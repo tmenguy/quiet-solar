@@ -219,6 +219,40 @@ file of `SPHarness/` asks its checkout for the submodules, as
 A private harness repository is not supported: GitHub's default token of
 a workflow cannot read it.
 
+### Replace the directory by the submodule
+
+For a project that holds the harness as plain files, in a task of the
+project, in its worktree:
+
+```bash
+git rm -r -q SPHarness
+rm -rf SPHarness
+```
+
+The second line matters: git leaves there what it does not track, the caches
+of Python first, and adds no submodule over a directory that holds something.
+Then "Add it", above, whose commit records the two changes at once, and the
+three commands of "Update".
+
+Each other checkout meets the same leftovers when it takes the move in:
+
+- **The main checkout** is brought by the finish of the task. It removes
+  what Python alone wrote there, the `.pyc` files of the `__pycache__/`
+  directories and the directories then empty, and fills the submodule. With
+  any other file there, ignored by git or not, it removes nothing: a
+  `Warning:` line names the first files, what to do, and what did not run.
+- **The worktree of another task**, once it has merged the base, and
+  **another clone**, after its `git pull`: move out what you want to keep,
+  then run there:
+
+  ```bash
+  rm -rf SPHarness && git submodule update --init SPHarness
+  python SPHarness/scripts/render_agents.py
+  ```
+
+  Until then each hook of Claude Code says it. For the worktree of a task,
+  the setup of the task, run again, fills it too, as the finish does.
+
 ## What `sync_project.py` owns
 
 The originals are in `SPHarness/install/`. To change what the harness

@@ -38,7 +38,7 @@ def test_the_method_rules_have_their_headings_and_open_on_the_project_part() -> 
     rules = (HARNESS_DOCS / "rules.md").read_text(encoding="utf-8")
     assert [heading for heading, _ in check_project.sections(rules)] == METHOD_HEADINGS
     opening = rules.split("\n## ", 1)[0]
-    assert "[docs/project/rules.md](../../docs/project/rules.md)" in opening
+    assert f"`{PROJECT_RULES_PATH}`" in opening
     assert "| [overview.md](overview.md) |" in opening  # the on-demand table
 
 

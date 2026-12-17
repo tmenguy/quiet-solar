@@ -1,0 +1,6 @@
+# What checks the harness's own code, with its settings (SPHarness/ruff.toml,
+# SPHarness/mypy.ini): verify.py --harness-checks. A file of its own: a project that
+# only uses the harness runs neither of them.
+# Built into .sph/venv by: python3 SPHarness/scripts/harness_env.py --setup --lint
+ruff==0.15.6
+mypy==1.20.0

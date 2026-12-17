@@ -1,0 +1,39 @@
+# Ruff's settings for the harness's own code. Ruff takes the settings closest to a
+# file: in a project too, these hold for SPHarness/, whatever the project's say.
+target-version = "py314"
+line-length = 120
+# Outside SPHarness/: a cache there would stop a submodule from being filled.
+cache-dir = "../.ruff_cache"
+# No source roots: a directory created beside SPHarness/ would become a
+# first-party name, and sort the imports another way. The names are given below.
+src = []
+
+[lint]
+select = [
+    "E",      # pycodestyle errors
+    "W",      # pycodestyle warnings
+    "F",      # pyflakes
+    "I",      # isort
+    "UP",     # pyupgrade
+    "B",      # flake8-bugbear
+    "SIM",    # flake8-simplify
+    "LOG",    # flake8-logging
+    "G",      # flake8-logging-format
+    "ASYNC",  # flake8-async
+]
+# The exceptions that the code needs today, and no other.
+ignore = [
+    "E501",   # a long line: the formatter cuts what it can
+    "SIM108", # an if that could be a ternary
+    "SIM114", # two branches with the same body
+    "B007",   # a loop variable that is not used
+    "SIM105", # a try that could be contextlib.suppress
+]
+
+[lint.per-file-ignores]
+"tests/**" = [
+    "SIM117", # nested with statements, which a test reads better
+]
+
+[lint.isort]
+known-first-party = ["SPHarness", "utils"]

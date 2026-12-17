@@ -1,8 +1,8 @@
 # The method's rules
 
 The rules every phase of the pipeline follows. The project's part of
-each rule, under the same heading, is in
-[docs/project/rules.md](../../docs/project/rules.md). Everything else is read on demand:
+each rule, under the same heading, is in `docs/project/rules.md`.
+Everything else is read on demand:
 
 | Read | When |
 |---|---|
@@ -11,7 +11,7 @@ each rule, under the same heading, is in
 | [lanes/bug-product.md](lanes/bug-product.md) | the task's lane is `bug-product` |
 | [lane-model.md](lane-model.md) | you must decide or question a task's `kind` or `target` |
 | [adversarial-review.md](adversarial-review.md) | you spawn reviewers or run the code-review loop |
-| [quality-gate.md](quality-gate.md) | a gate run fails in a way its output does not explain, or you change the gate or CI; the project's gate has its own page, `docs/project/quality-gate.md`, when the project has one: [docs/project/rules.md](../../docs/project/rules.md) "The quality gate" links it |
+| [quality-gate.md](quality-gate.md) | a gate run fails in a way its output does not explain, or you change the gate or CI; the project's gate has its own page, `docs/project/quality-gate.md`, when the project has one: `docs/project/rules.md` "The quality gate" links it |
 | [issue-links.md](issue-links.md) | you file an issue from a task, record a discovery, or read what blocks an issue |
 | [explaining.md](explaining.md) | the user's free answer to a question is a doubt |
 | [split.md](split.md) | a task may hold several releases, or its story has a `Split` section |
@@ -142,6 +142,11 @@ each rule, under the same heading, is in
   a citation ([quality-gate.md](quality-gate.md), "No past task"). The rule
   holds for the harness's files: a project's own files follow the
   project's rules.
+- **A page of the harness links to pages of the harness only.** It names a
+  page of the project by its path, as code: `docs/project/rules.md`. The
+  harness is also a repository of its own, where a link out of `SPHarness/`
+  leads nowhere. `SPHarness/tests/docs/test_doc_links_resolve.py` reads every
+  page with the harness alone, and fails on such a link.
 - The task's fixed facts (issue, branch, worktree, story path, lane) are
   printed into your prompt. What changes during the task (PR number,
   story existence, issue links) comes from `python SPHarness/scripts/context.py`.

@@ -30,6 +30,7 @@ from SPHarness.tests._sample import (
     HarnessOrigin,
     make_sample,
     make_submodule,
+    write_files,
 )
 from SPHarness.tests.conftest import FakeClaude, harness_missing, write_harness_python, write_notice, write_settings
 
@@ -1950,6 +1951,49 @@ def test_the_main_checkouts_submodule_keeps_its_work(sub_env: Env, capsys, work:
     save = {"edited": "commit or drop the files first", "commit": "push the commits to a branch of its origin first"}
     if work in save:
         assert line.index(save[work]) < line.index(UPDATE)
+
+
+@pytest.mark.parametrize("left", ["caches", "another file", "unreachable", "half filled"])
+def test_the_main_checkout_whose_directory_became_a_submodule(env: Env, capsys, left: str) -> None:
+    """The task replaces the directory by the submodule, and the main checkout holds what git does not track: its
+    caches go; with another file there, an origin out of reach, or one that no longer has the commit, which leaves a
+    clone with no file, one warning says what to do and what did not run."""
+    main = env.world.main
+    harness = make_submodule(env.world.root, env.world.work)
+    write_files(main / "SPHarness" / "scripts", {"__pycache__/verify.cpython-314.pyc": "x"})
+    if left == "another file":
+        write_files(main / "SPHarness" / "scripts", {"mine.log": "mine\n"})
+    elif left == "unreachable":
+        harness.gone()
+    elif left == "half filled":
+        work = env.world.work
+        pinned = harness.version({"new.py": "new\n"}, branch="side")
+        env.world.git("fetch", "-q", "origin", "side:refs/remotes/origin/side", cwd=work / "SPHarness")
+        env.world.git("checkout", "-q", pinned, cwd=work / "SPHarness")
+        env.world.git("commit", "-q", "-m", "take it", "SPHarness", cwd=work)
+        env.world.git("push", "-q", "origin", "HEAD", cwd=work)
+        harness.forget("side")
+    out = finish(env, capsys)
+    assert out["status"] == "done", out
+    assert_cleaned(env)
+    if left == "half filled":
+        assert [path.name for path in (main / "SPHarness").iterdir()] == [".git"]
+    warnings = [line for line in out["done"] if line.startswith("Warning")]
+    if left == "caches":
+        assert warnings == []
+        assert "Agents rendered on main." in out["done"] and AFTER_MERGE_LINE in out["done"]
+        assert env.world.git("status", "--porcelain") == ""
+        return
+    [warning] = warnings
+    assert "the agents were not rendered and the project's after-merge step did not run" in warning
+    assert warning.endswith("run python SPHarness/scripts/render_agents.py there.")
+    assert "Agents rendered on main." not in out["done"] and AFTER_MERGE_LINE not in out["done"]
+    assert (f"rm -rf SPHarness && {UPDATE}" in warning) is (left == "another file")
+    if left == "another file":
+        assert "it holds scripts/mine.log: move out what you want to keep" in warning
+        assert (main / "SPHarness" / "scripts" / "mine.log").read_text() == "mine\n"
+    else:
+        assert f"run: {UPDATE}" in warning
 
 
 def _leave(env: Env, work: str) -> None:

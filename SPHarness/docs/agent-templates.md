@@ -69,9 +69,9 @@ Nor does a template write the project itself. No product
 path, nor a path of the project's factory: it uses the variables above. No domain knowledge of the project —
 its framework, its layers, its diagnostics, its hot paths, its
 examples: it names the page that states it,
-[docs/project/context.md](../../docs/project/context.md) (what the product is and how
-it runs) or [docs/project/rules.md](../../docs/project/rules.md) (the project's part
-of the rules), and the agent reads that page. A neutral example (a
+`docs/project/context.md` (what the product is and how it runs) or
+`docs/project/rules.md` (the project's part of the rules), and the agent
+reads that page. A neutral example (a
 `parser.py`, a `tests/test_parser.py`) stands in for one of the
 project's files. A word of the setting `project_terms` in a template
 fails the gate ([quality-gate.md](quality-gate.md), "The project's

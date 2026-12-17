@@ -53,9 +53,12 @@ never stops a branch-only setup.
 **Fails** (exit 1) when the project's worktree step exits non-zero, or
 when the submodule `SPHarness/` cannot be filled (its origin does not
 answer): nothing is pushed, the worktree is removed (its branch kept),
-and the next setup creates it again and runs the step again. A worktree already set up whose
-submodule is empty, since its setup was killed, is filled where it is, and
-kept if that fails.
+and the next setup creates it again and runs the step again. A worktree
+already set up whose submodule is not filled is filled where it is, and kept
+if that fails: its setup was killed, or its branch merged the change that
+replaces the directory by the submodule. The caches of Python that the
+directory left are removed first; with any other file there, the setup stops,
+removes nothing, and names the first files and what to do.
 **Stops** (exit 3, nothing created) on an open blocker or one closed as
 "not planned", unless `--despite-blockers`; or when `--auto` finds
 nothing to start. See [issue-links.md](issue-links.md).
@@ -237,6 +240,17 @@ it merges past a check only on the user's explicit words.
   no branch of its origin that the project never recorded. Save the work first, then run
   `git submodule update --init SPHarness`, which takes an unpublished
   commit out of sight. The finish goes on either way.
+- When the merge replaces the directory by the submodule
+  ([install.md](install.md), "Replace the directory by the submodule"), what
+  Python alone wrote in the main checkout's `SPHarness/` is removed, then it
+  is filled. With any other file there, nothing is removed, and the
+  `Warning:` line names the first files and what to do.
+- A submodule that holds no script after the merge, for that reason or
+  because git could not finish the download, has nothing to start: the same
+  `Warning:` line says that the agents were not rendered and that the
+  project's after-merge step did not run, with the command of the render. A
+  download that stopped before any file was written is finished by the next
+  finish or release.
 - A merge of the base moves the recorded commit, not the files: the
   advice on a conflict, and on a worktree left so, names that command.
 
@@ -254,7 +268,8 @@ pull moved `HEAD`. The script refuses a branch other than the project's
 base (`base_branch`), a dirty tree, and local commits `origin` does not
 have. When the harness is a submodule, its files are brought to the
 pulled commit, as after a merge; left as they are for their work, they
-make the tree dirty. Settings that cannot give the base (exit 2) and a project with no
+make the tree dirty. One that could not be filled does not: the release goes
+on, with a warning on stderr, and the agents are not rendered. Settings that cannot give the base (exit 2) and a project with no
 release step (exit 1) stop it before the pull. See
 [project-scripts.md](project-scripts.md).
 **Output**: the tag; what it starts (a release workflow, say) is the

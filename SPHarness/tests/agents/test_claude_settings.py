@@ -124,7 +124,8 @@ MISSING = (
 )
 EMPTY = (
     "SPHarness/ is empty or incomplete: $CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py is missing"
-    " — run: git submodule update --init SPHarness"
+    " — run: git submodule update --init SPHarness; when git says that the directory is not empty, move out what you want"
+    " to keep, then run: rm -rf SPHarness && git submodule update --init SPHarness"
 )
 GUARD = (
     '[ -d "$CLAUDE_PROJECT_DIR" ] || exit 0; '
@@ -197,7 +198,8 @@ def test_each_hook_runs_the_guard_on_the_harness_environment_or_says_it_is_missi
 @pytest.mark.parametrize("built", [True, False], ids=["built", "missing"])
 def test_a_hook_without_the_harness_says_it_and_blocks_nothing(tmp_path: Path, built: bool) -> None:
     """``SPHarness/`` is empty, as a clone or a worktree leaves a submodule. Python, given a file that is not there,
-    exits 2, which blocks the command, the one that fills the directory included."""
+    exits 2, which blocks the command, the one that fills the directory included. After a merge that made it a
+    submodule, what git does not track is still there: the message says that case too."""
     project = tmp_path / "project"
     (project / "SPHarness").mkdir(parents=True)
     if built:

@@ -17,7 +17,8 @@ the ``sample`` fixture. Import it only as
 - :data:`SAMPLE_BRICKS` are its bricks, for ``files``: in ``sh``, with
   no Python behind them; :data:`SAMPLE_ENTRY_FILES` its entry files.
 - :func:`make_submodule` turns the ``SPHarness/`` of a built project into a
-  submodule, from a local origin: no network.
+  submodule, from a local origin, which :func:`publish_harness` makes: no
+  network.
 """
 
 from __future__ import annotations
@@ -279,6 +280,11 @@ class HarnessOrigin:
         """Delete ``branch`` on the origin: its commits stay there, on no branch."""
         self.git("push", "-q", "origin", "--delete", branch)
 
+    def forget(self, branch: str) -> None:
+        """:meth:`drop` ``branch``, and its commits with it: the origin answers, and has them no more."""
+        self.drop(branch)
+        self.git("gc", "-q", "--prune=now", cwd=self.origin)
+
     def gone(self) -> None:
         """The origin cannot be reached any more; :meth:`back` undoes it."""
         self.origin.rename(self.origin.with_suffix(".away"))
@@ -287,17 +293,24 @@ class HarnessOrigin:
         self.origin.with_suffix(".away").rename(self.origin)
 
 
-def make_submodule(root: Path, main: Path) -> HarnessOrigin:
-    """Turn the directory ``SPHarness/`` of the checkout ``main`` into a submodule, whose origin is under ``root``: one
-    commit, pushed. It is added as ``SPHarness/docs/install.md`` says."""
+def publish_harness(root: Path, content: Path) -> HarnessOrigin:
+    """The harness's own repository, under ``root``: one commit, pushed, that holds the directory ``content``, which is
+    moved there."""
     harness = HarnessOrigin(origin=root / "harness.git", clone=root / "harness")
     harness.git("init", "-q", "--bare", str(harness.origin), cwd=root)
-    (main / "SPHarness").rename(harness.clone)
+    content.rename(harness.clone)
     harness.git("init", "-q")
     harness.git("remote", "add", "origin", str(harness.origin))
     harness.git("add", "-A")
     harness.git("commit", "-q", "-m", "the harness")
     harness.git("push", "-q", "-u", "origin", SAMPLE_BASE)
+    return harness
+
+
+def make_submodule(root: Path, main: Path) -> HarnessOrigin:
+    """Turn the directory ``SPHarness/`` of the checkout ``main`` into a submodule, whose origin is under ``root``: one
+    commit, pushed. It is added as ``SPHarness/docs/install.md`` says."""
+    harness = publish_harness(root, main / "SPHarness")
     harness.git("rm", "-r", "-q", "--cached", "SPHarness", cwd=main)
     harness.git("submodule", "--quiet", "add", str(harness.origin), "SPHarness", cwd=main)
     harness.git("config", "-f", ".gitmodules", "submodule.SPHarness.fetchRecurseSubmodules", "false", cwd=main)

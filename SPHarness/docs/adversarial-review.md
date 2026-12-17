@@ -273,7 +273,7 @@ the PR's base cannot be read or fetched.
   key, flag or state), removed behaviour (the guard a deleted line
   carried; a deleted code file is read in its old content, unless the
   story says its whole directory goes), API use and the pitfalls of the project's stack, as
-  [docs/project/context.md](../../docs/project/context.md) describes it, wrappers that
+  `docs/project/context.md` describes it, wrappers that
   forward less than their callers use, and the enclosing function of
   each hunk. A bug already there that the change — the
   whole PR, not the round's diff — neither adds nor re-exposes is

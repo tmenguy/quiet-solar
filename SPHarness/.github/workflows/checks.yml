@@ -1,0 +1,43 @@
+name: Checks
+
+# The checks of the harness's own repository: ruff, mypy, then all its tests,
+# by the one command that a developer runs too. In a project that holds the
+# harness in SPHarness/, GitHub does not read this file: it is inert there, and
+# the project gets its workflow from SPHarness/install/workflows/.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  checks:
+    name: Checks
+    runs-on: ubuntu-latest
+    # About 6 minutes.
+    timeout-minutes: 20
+    # Least privilege: this job installs third-party packages.
+    permissions:
+      contents: read
+    steps:
+      # The harness's scripts name SPHarness/ as a directory of the tree: the
+      # repository is checked out under that name, and the commands run from
+      # the directory that holds it, which is no repository.
+      - uses: actions/checkout@v5
+        with:
+          path: SPHarness
+          persist-credentials: false
+
+      - name: Set up the harness's Python
+        uses: actions/setup-python@v6
+        with:
+          python-version-file: SPHarness/scripts/.python-version
+          cache: 'pip'
+          cache-dependency-path: |
+            SPHarness/scripts/requirements.txt
+            SPHarness/scripts/requirements-lint.txt
+
+      - name: Set up the harness's environment
+        run: python SPHarness/scripts/harness_env.py --setup --lint
+
+      - name: Check the harness
+        run: python SPHarness/scripts/verify.py --harness-checks

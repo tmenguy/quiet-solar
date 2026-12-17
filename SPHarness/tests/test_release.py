@@ -378,6 +378,20 @@ def test_a_submodule_that_cannot_be_updated_is_said_after_the_pull(
     assert sample.git("rev-parse", "HEAD").stdout == sample.git("rev-parse", "HEAD", cwd=sample.origin).stdout
 
 
+def test_a_submodule_that_is_not_filled_lets_the_release_go_on(
+    sample: Sample, harness: HarnessOrigin, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Git calls the tree clean: the two warnings say that the harness is not there and that nothing was rendered."""
+    import release
+
+    sample.git("submodule", "--quiet", "deinit", "-f", "SPHarness")
+    (sample.main / "SPHarness" / "mine.log").write_text("mine\n", encoding="utf-8")
+    release.prepare(SAMPLE_BASE)
+    left, render = capsys.readouterr().err.splitlines()
+    assert left.startswith("warning: ") and "it holds mine.log" in left
+    assert render.startswith("warning: agent render failed (")
+
+
 # --------------------------------------------------------------------------- #
 # The project's base and release step, the brick release.sh
 # --------------------------------------------------------------------------- #
