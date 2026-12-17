@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "773a5a8593872169c9a6f09ad89b049d54ae84f3",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/quality_gate.py:1139",
+      "title": "_GATE_SOURCES does not list pyproject.toml, which holds the submodule's exclusion",
+      "note": "Traced: the two new tests copy the root's pyproject.toml (tests/test_quality_gate.py:241), but the list of what the gate's tests read leaves it out, and a change with no .py file exits early. Not must-fix: AC-5 holds today and CI's shards still catch the break. Fix: add pyproject.toml to _GATE_SOURCES, a row to TestImpactedExtraTests and the name to docs/project/quality-gate.md, '--impacted', step 1. The test at tests/test_quality_gate.py:4925 mocks the extra tests, so it is not affected.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/quality_gate.py:1138-1151",
+      "reproduces_when": "a task changes only pyproject.toml, e.g. drops or misspells extend-exclude or the mypy exclude, then runs verify.py --commit: _impacted_extra_test_paths(['pyproject.toml']) returns [], the two new tests do not run and the local gate passes",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "pyproject.toml:60",
+      "title": "known-first-party keeps 'utils', which only served the harness's scripts",
+      "note": "Leftover: 'utils' in known-first-party has no user left in this project. The only top-level utils module is SPHarness/scripts/utils.py, which has its own setting (SPHarness/ruff.toml:39); the project's tests import tests.utils.*, covered by 'tests'. Only the isort probe still names it (tests/test_quality_gate.py:2340-2342). Fix: remove the entry and the probe's 'import utils', and reword the stale `import utils` example in scripts/quality_gate.py:1001-1002 and 1042-1044 and in tests/test_quality_gate.py:2265-2266. Rule (e) itself stays. Not must-fix: the contract's 'its entries' names SPHarness, whose own entry is gone.",
+      "verdict": "CONFIRMED",
+      "evidence": "pyproject.toml:60",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "README.md:30-35",
+      "title": "The README does not cover a clone that existed before this change",
+      "note": "Harmless: git refuses and nothing is lost. The remedy is not only in install.md, as the finding says: every Claude Code hook prints it (.claude/settings.json:93), and the README links to the install page on GitHub, which can be read without the submodule.",
+      "verdict": "CONFIRMED",
+      "evidence": "README.md:30-35",
+      "reproduces_when": "another machine's clone that has run the harness does git pull: the ignored __pycache__/ files stay in SPHarness/, and git submodule update --init SPHarness refuses the non-empty directory",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}
