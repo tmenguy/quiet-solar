@@ -433,7 +433,7 @@ def test_a_real_rerun_lands_on_the_environment_and_stops_there(tmp_path: Path, l
 
 
 # --------------------------------------------------------------------------- #
-# The five scripts that need a package
+# The scripts that need a package
 # --------------------------------------------------------------------------- #
 
 
@@ -467,7 +467,27 @@ def test_run_without_the_package_or_the_environment_the_script_says_it(
     assert result.stderr == harness_missing(tree) + "\n"
 
 
-@pytest.mark.parametrize("script", ["render_agents.py", "check_doc_drift.py"])
+def test_run_without_the_packages_or_the_environment_the_check_of_the_project_goes_on(
+    bare_python: Path, harness_alone: Path
+) -> None:
+    """Its list is whole: the environment is missing, what needs it is skipped."""
+    result = subprocess.run(
+        [str(bare_python), "-B", str(harness_alone / "SPHarness" / "scripts" / "check_project.py")],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert (result.returncode, result.stderr) == (1, "")
+    lines = result.stdout.splitlines()
+    assert f"missing: the harness's environment (.sph/venv) — run: {SETUP}" in lines
+    assert [line.split(" — ")[0] for line in lines if line.startswith("skipped: ")][-3:-1] == [
+        "skipped: the labels of the issue forms",
+        "skipped: the agents",
+    ]
+    assert lines[-1].endswith(" missing")
+
+
+@pytest.mark.parametrize("script", ["render_agents.py", "check_doc_drift.py", "check_project.py"])
 def test_run_without_the_package_the_script_reruns_on_the_environment(
     bare_python: Path, tmp_path: Path, script: str
 ) -> None:

@@ -4,7 +4,9 @@ Read this when a gate run fails in a way its output does not explain, or
 before changing the gate or CI. This page describes the contract between
 the harness and the project's checks and tests, the harness's environment, and the
 harness's own checks: the lane check, doc drift, the harness tests, the
-harness's CI workflow and the check of the project's traces. The project's gate — its runs,
+harness's CI workflow and the check of the project's traces. What a
+project must hold for the harness is another check, `check_project.py`
+([install.md](install.md)). The project's gate — its runs,
 its own CI workflow — is described in the project's pages:
 [docs/project/rules.md](../../docs/project/rules.md) "The quality
 gate" and, when the project has one, `docs/project/quality-gate.md`. The rules every phase follows are in [rules.md](rules.md)
@@ -105,7 +107,8 @@ the project's environment is the project's.
   library only and runs on the `python` the agent calls.
 - **The re-run** — the scripts that import a package (`check_doc_drift.py`
   needs `yaml`; `render_agents.py`, and `next_step.py` and
-  `setup_task.py`, which render in-process, need `jinja2`), started on an
+  `setup_task.py`, which render in-process, need `jinja2`;
+  `check_project.py` needs both), started on an
   interpreter that cannot import it, re-run themselves on their tree's
   harness interpreter with the same arguments, before anything else.
 - **A missing environment is said**, never skipped in silence: one line,
@@ -117,7 +120,9 @@ the project's environment is the project's.
   the pre-commit run's doc drift fails with it; the finish skips its two
   steps, a `Warning:` line each; `render_agents.py` and
   `check_doc_drift.py` print it and exit 2, `next_step.py` and
-  `release.py` put it in their render warning and go on. `setup_task.py`
+  `release.py` put it in their render warning and go on;
+  `check_project.py` lists the environment among what is missing, skips
+  what needs it, and gives the rest of its list. `setup_task.py`
   builds the environment when its tree has none, after its argument
   checks and before it creates anything, and stops with its JSON error
   when the build fails.
@@ -287,7 +292,12 @@ installed in — a file around `SPHarness/`: `.claude/`, `docs/`,
 `.github/`, `AGENTS.md`, `CLAUDE.md`, the tracked `.sph/settings.json` —
 carries the marker `project_check`, as a module-level `pytestmark`. It
 holds in every project: what is true of one project only is tested by
-that project. With no project around the harness (no `.sph/settings.json`
+that project. There are few: what a project can lack is in
+`check_project.py`, which says what to do, and one project check,
+`test_installation_project.py`, calls it; what `sync_project.py` writes is
+tested on its originals, `SPHarness/install/`, which are the harness's own
+files. The others look for a word of the project in the harness, an import
+of one of its modules, or a broken link. With no project around the harness (no `.sph/settings.json`
 at the root of the tree), such a test is skipped, with the reason
 `no project here: <root>/.sph/settings.json does not exist`; its module
 still collects, so no module code reads the project. A test that reads
@@ -298,7 +308,7 @@ from its unmarked twin, never the reverse.
 
 `SPHarness/tests/_paths.py` is the one module under `SPHarness/tests` that computes
 the repository root: `HARNESS_DIR` (`SPHarness/` itself),
-`HARNESS_SCRIPTS`, `AGENT_TEMPLATES`, `WORKTREE_SETUP`, `HARNESS_TESTS`,
+`HARNESS_SCRIPTS`, `AGENT_TEMPLATES`, `WORKTREE_SETUP`, `HARNESS_INSTALL`, `HARNESS_TESTS`,
 `HARNESS_DOCS` and `HARNESS_PYTEST_INI` (its files),
 `harness_relative()`, `no_project()`, and `PROJECT_ROOT` (the project
 around it). A test that needs the directory which holds `SPHarness/`
@@ -375,10 +385,10 @@ project in a test module, marked or not, fails the check of the project's
 traces (below).
 
 **The chain.** `SPHarness/tests/test_chain.py` runs the scripts one after
-the other, from setup to finish, on a sample project that holds this
-harness, its own prefix, paths and required pages, and no file of the
-project's, with GitHub and `claude`
-replaced by fakes.
+the other, with GitHub and `claude` replaced by fakes. It starts from an
+empty repository that holds this harness and nothing else: the check says
+what is missing, the sync runs, the test writes what the check asks for,
+then a task goes from setup to finish.
 
 ## CI
 
@@ -386,16 +396,19 @@ replaced by fakes.
 every PR, whatever its base (a task may be based on another
 branch than `main`), with no `branches` or path filter and no `if:` on a
 job, since a skipped check would read as passing. Every line of its
-`run:` steps is the harness's setup (`harness_env.py --setup`) or a call
-of `verify.py`: it calls no script of the project's and
+`run:` steps is the harness's setup (`harness_env.py --setup`), a call
+of `verify.py` or `check_project.py`: it calls no script of the project's and
 installs none of the project's requirements. Both jobs set up the
 harness's Python from `SPHarness/scripts/.python-version` and build `.sph/venv`
 with the same command as a developer.
 
 - `SPH Lane Check`: `verify.py --lane-check`, on the bare interpreter, then
   the setup — after the step that holds the token, so no package has it
-  in reach — then `verify.py --doc-drift`, each check with `--branch`
-  (CI's checkout is detached); its own job, the one that fetches the
+  in reach — then `verify.py --doc-drift`, each of the two with `--branch`
+  (CI's checkout is detached), then `check_project.py`, whatever the steps
+  before gave: a forgotten `sync_project.py` fails there
+  ([install.md](install.md)). It has no token either, so it skips the
+  labels on GitHub; its own job, the one that fetches the
   full history and holds `issues: read`;
 - `SPH Harness tests`: the setup, then `verify.py --harness-tests`, the
   two runs: the harness's tests alone, held to their coverage floor, then
@@ -420,7 +433,8 @@ project's traces in the pipeline's files, the terms of the setting
 included. Any trace fails: nothing tolerates one. The pipeline's files
 are five parts, found on disk, untracked files included:
 `SPHarness/**/*.py`, `SPHarness/**/*.j2`, `SPHarness/**/*.sh`,
-`SPHarness/**/*.md` and `.claude/commands/sph-*.md`; below a part's
+`SPHarness/**/*.md` and `SPHarness/install/**`, every file of it: the
+originals of what the harness writes in a project. Below a part's
 directory, a name that starts with `.` is skipped. The
 project's pages, `docs/project/`, are outside them.
 
@@ -444,9 +458,8 @@ of `SPHarness/tests`).
 No file of the harness cites a task, or a finding, a decision or a
 criterion of one ([rules.md](rules.md), "Sources of truth").
 `SPHarness/tests/test_no_past_task.py` keeps it so. It knows an id by its
-shape, with no setting of a project, so it runs in the harness alone; it
-covers the harness's workflow, `sph-harness.yml`, from
-`SPHarness/tests/test_github_workflows.py`. A failure names each citation,
+shape, with no setting of a project, so it runs in the harness alone, on
+the originals of what it writes in a project too. A failure names each citation,
 `<path>:<line>: <what was found>`: say why, in words, instead.
 
 - **In prose** — comments, docstrings, pages, templates — any id is

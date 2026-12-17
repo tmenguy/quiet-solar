@@ -28,7 +28,7 @@ PARTS = [
     "SPHarness/**/*.j2",
     "SPHarness/**/*.sh",
     "SPHarness/**/*.md",
-    ".claude/commands/sph-*.md",
+    "SPHarness/install/**",
 ]
 
 
@@ -194,7 +194,9 @@ def test_the_pipeline_files_are_the_five_parts(tree: Path, capsys: pytest.Captur
         "SPHarness/__init__.py",
         "SPHarness/scripts/agent_templates/sub/t.j2",
         "SPHarness/scripts/other.sh",
-        ".claude/commands/sph-x.md",
+        "SPHarness/install/commands/sph-x.md",
+        "SPHarness/install/workflows/x.yml",
+        "SPHarness/install/gitignore",
     ]
     skipped = [
         "SPHarness/scripts/a.txt",
@@ -213,9 +215,9 @@ def test_the_pipeline_files_are_the_five_parts(tree: Path, capsys: pytest.Captur
         "docs/project/rules.md",
         "docs/other.md",
         ".sph/x.py",
-        ".claude/commands/x.md",
-        ".claude/commands/.sph-x.md",
-        ".claude/commands/sub/sph-x.md",
+        "SPHarness/install/.hidden",
+        # The copies of the originals.
+        ".claude/commands/sph-x.md",
         ".claude/agents/x.md",
     ]
     for path in read + skipped:
@@ -227,7 +229,7 @@ def test_the_pipeline_files_are_the_five_parts(tree: Path, capsys: pytest.Captur
         "SPHarness/**/*.j2": 2,
         "SPHarness/**/*.sh": 2,
         "SPHarness/**/*.md": 3,
-        ".claude/commands/sph-*.md": 1,
+        "SPHarness/install/**": 3,
     }
     assert code == 1
 
@@ -326,13 +328,13 @@ def test_an_unreadable_directory_stops(tree: Path, capsys: pytest.CaptureFixture
 
 def test_a_part_under_an_unsearchable_parent_stops(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """A part directory that cannot be looked at is not a missing one."""
-    put(tree, ".claude/commands/sph-a.md", "acme\n")
-    parent = tree / ".claude"
+    put(tree, "SPHarness/install/a.yml", "acme\n")
+    parent = tree / "SPHarness"
     parent.chmod(0)
     try:
         if os.access(parent, os.X_OK):
             pytest.skip("this user searches any directory")
-        _assert_stop(*run(tree, capsys, "--json"), "unreadable directory", ".claude/commands")
+        _assert_stop(*run(tree, capsys, "--json"), "unreadable directory", "SPHarness")
     finally:
         parent.chmod(0o755)
 
@@ -353,7 +355,7 @@ def test_a_listable_but_unsearchable_directory_stops(tree: Path, capsys: pytest.
 
 def test_a_part_path_that_is_a_file_has_no_file(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
     put(tree, "SPHarness/scripts/a.py", "clean\n")
-    put(tree, ".claude/commands", "not a directory\n")
+    put(tree, "SPHarness/install", "not a directory\n")
     assert run(tree, capsys)[0] == 0
 
 
@@ -367,7 +369,7 @@ def test_a_name_that_is_no_regular_file_is_not_read(tree: Path, capsys: pytest.C
 
 def test_a_missing_part_directory_is_no_error(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
     put(tree, "SPHarness/scripts/a.py", "clean\n")
-    assert not (tree / ".claude").exists()
+    assert not (tree / "SPHarness" / "install").exists()
     assert run(tree, capsys)[0] == 0
 
 
@@ -439,7 +441,7 @@ def test_the_text_summary(tree: Path, capsys: pytest.CaptureFixture[str]) -> Non
         "SPHarness/**/*.j2: 0 files, 0 traces in 0 files",
         "SPHarness/**/*.sh: 0 files, 0 traces in 0 files",
         "SPHarness/**/*.md: 0 files, 0 traces in 0 files",
-        ".claude/commands/sph-*.md: 0 files, 0 traces in 0 files",
+        "SPHarness/install/**: 0 files, 0 traces in 0 files",
         "prefix: 2 traces",
         "term acme: 2 traces",
         "term Big Corp: 1 traces",

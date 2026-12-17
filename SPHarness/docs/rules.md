@@ -18,6 +18,7 @@ each rule, under the same heading, is in
 | [agent-templates.md](agent-templates.md) | you change an agent, its model or the renderer |
 | [harness.md](harness.md) | you hand off to the next phase, or a session started as the wrong agent |
 | [settings.md](settings.md) | you change the project's paths, where the task worktrees go, the prefix of the task names or the base branch of the tasks, or add a project setting (`.sph/settings.json`) |
+| [install.md](install.md) | you put the harness in a project or move it to another version, set up a new machine, or change a file that the harness writes in a project |
 | [project-scripts.md](project-scripts.md) | you write or change what the project gives the harness, its bricks in `scripts/project/`: its checks and tests, its part of a worktree's setup, of a merge and of a release |
 
 ## Sources of truth
@@ -28,8 +29,10 @@ each rule, under the same heading, is in
   nobody reviews it.
 - `AGENTS.md`, at the root, is the one entry file, for every tool: what
   the project is in a few lines, and the way to
-  [method.md](method.md). `CLAUDE.md` is the one line `@AGENTS.md`:
-  Claude Code reads that file, not `AGENTS.md`.
+  [method.md](method.md). Claude Code reads `CLAUDE.md`, not
+  `AGENTS.md`: that file holds the line `@AGENTS.md`. One line is enough.
+  What else it holds is the project's: only what is specific to Claude
+  Code belongs there, and the instructions for every tool in `AGENTS.md`.
 - **What goes where.** What would also be true of another project is the
   harness's, and is said in `SPHarness/docs/`; what is true of this one
   only is the project's: its paths and its prefix in
@@ -148,6 +151,11 @@ each rule, under the same heading, is in
 - Agent files in `.claude/agents/` are rendered from
   `SPHarness/scripts/agent_templates/`. Edit the template, never the rendered
   file.
+- The slash commands, the harness's workflow and the harness's part of
+  `.claude/settings.json` and `.gitignore` are written by
+  `python SPHarness/scripts/sync_project.py` from `SPHarness/install/`.
+  Change the original, then run it; never the copy
+  ([install.md](install.md)).
 
 ## Lanes
 

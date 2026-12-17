@@ -8,7 +8,9 @@ launcher or the model policy.
 - Agents are in `.claude/agents/` (rendered, see
   [agent-templates.md](agent-templates.md)), slash commands in
   `.claude/commands/`. An agent's tools are the `tools:` line of its
-  frontmatter.
+  frontmatter. The commands, and the permissions and the hooks of
+  `.claude/settings.json`, come from `SPHarness/install/`, through
+  `sync_project.py` ([install.md](install.md)).
 - What is deterministic is a Python script with JSON output; what is
   specific to Claude Code is in `SPHarness/scripts/launchers/claude.py` and in
   the hook script `SPHarness/scripts/session_guard.py`; prompts keep only
@@ -85,7 +87,8 @@ but `claude agents` cannot be read, nothing starts either.
 
 **Permissions.** The launch passes no permission flag: the session takes
 the user's own default mode (`permissions.defaultMode`). If that mode blocks a phase, the remedy is first an
-allow rule in the project's `.claude/settings.json`;
+allow rule in the project's `.claude/settings.json` (a rule that every
+project needs goes in its original, `SPHarness/install/claude-settings.json`);
 `--dangerously-skip-permissions` only as a last resort, on the user's
 decision.
 

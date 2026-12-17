@@ -2,9 +2,10 @@
 name: SPH harness checks
 
 # The harness's checks, on every PR whatever its base: the lane check, doc
-# drift and the harness's tests. Every check is a command of the harness's
-# entry point, `SPHarness/scripts/verify.py`: this file calls no script of the
-# project's, and the project's checks are its own workflow's. No `branches`
+# drift, what the project lacks for the harness, and the harness's tests. Every
+# check of a change is a command of the harness's entry point,
+# `SPHarness/scripts/verify.py`: this file calls no script of the project's,
+# and the project's checks are its own workflow's. No `branches`
 # or path filter and no `if:` on a job: a skipped check would read as
 # passing. These checks are not required by branch protection: they block
 # through the finish, which merges a PR only once every check passed.
@@ -14,7 +15,8 @@ on:
 
 jobs:
   # The two checks that read the PR's change set, in the one job that
-  # fetches the full history. Its own job, not a step of the others,
+  # fetches the full history, then the check of the installation, which takes
+  # a second on the same environment. Its own job, not a step of the others,
   # whose tokens are `contents: read`-only: the lane check needs
   # `issues: read` to fetch the task issue's lane labels.
   # `--branch "$HEAD_REF"` is load-bearing: a pull_request checkout is a
@@ -78,6 +80,14 @@ jobs:
         run: >-
           python SPHarness/scripts/verify.py --doc-drift
           --branch "$HEAD_REF"
+
+      # A copy that nobody refreshed after the harness changed, or a page, a
+      # script or a setting that the harness needs and the project no longer
+      # has. With no token here, the labels of the lanes are skipped: the lane
+      # check fails on a missing one.
+      - name: What the project lacks
+        if: ${{ !cancelled() }}
+        run: python SPHarness/scripts/check_project.py
 
   # The harness's tests, `SPHarness/tests`, in their own pytest run, which never
   # loads the project's conftest, through the harness's own command, on the

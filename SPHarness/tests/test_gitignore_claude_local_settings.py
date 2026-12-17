@@ -1,4 +1,8 @@
-"""`.claude/settings.local.json` is gitignored — narrowly.
+"""What the harness writes for one machine is gitignored — narrowly.
+
+The patterns are read in the original of the harness's block of
+`.gitignore`, `SPHarness/install/gitignore`; `check_project.py` says when git
+ignores a file that a project must commit.
 
 The launcher writes the per-worktree GUI phase pin into
 `<worktree>/.claude/settings.local.json` (see
@@ -14,7 +18,7 @@ persists the user's own `permissions` decisions there, which is exactly why
 the writer refuses to rewrite a file it cannot parse. "Machine-written" was
 the premise that justified the deleted rebuild path.
 
-These assertions read `.gitignore` **as text** rather than calling
+These assertions read the patterns **as text** rather than calling
 `git check-ignore`: `check-ignore` also consults the user's global
 excludes (`~/.config/git/ignore`), where the pattern happens to be
 present on the author's machine, so a `check-ignore`
@@ -41,11 +45,9 @@ import fnmatch
 
 import pytest
 
-from SPHarness.tests._paths import PROJECT_ROOT
+from SPHarness.tests._paths import HARNESS_INSTALL
 
-pytestmark = pytest.mark.project_check
-
-GITIGNORE = PROJECT_ROOT / ".gitignore"
+GITIGNORE = HARNESS_INSTALL / "gitignore"
 
 # The exact pattern: the trailing ``*`` covers the writer's temp / backup
 # siblings too.
@@ -57,17 +59,6 @@ COVERED_FILENAMES = (
     ".claude/settings.local.json",
     ".claude/settings.local.json.12345.tmp",
     ".claude/settings.local.json.bak",
-)
-
-# Patterns that would ignore *more* of `.claude/` than intended. The
-# tracked agent/command files must never become invisible to git. This
-# blacklist is the checkable form of "narrow" — no gitignore-semantics
-# matcher is implemented here.
-FORBIDDEN_PATTERNS = (
-    ".claude",
-    ".claude/",
-    ".claude/*",
-    ".claude/*.json",
 )
 
 
@@ -106,18 +97,6 @@ def test_gitignore_pattern_covers_the_writer_siblings(filename: str) -> None:
     )
 
 
-def test_gitignore_does_not_ignore_the_whole_claude_directory() -> None:
-    """No broad `.claude` pattern hides the tracked command/settings files."""
-    patterns = _patterns()
-    for forbidden in FORBIDDEN_PATTERNS:
-        assert forbidden not in patterns, (
-            f".gitignore contains the over-broad pattern {forbidden!r}. "
-            f"`.claude/commands/` and `.claude/settings.json` are tracked; "
-            f"only `.claude/settings.local.json*` and the rendered "
-            f"`.claude/agents/*.md` may be ignored."
-        )
-
-
 def test_gitignore_ignores_rendered_agent_files() -> None:
     """The agent files are rendered per worktree and never offered for commit."""
     assert ".claude/agents/*.md" in _patterns()
@@ -134,9 +113,10 @@ def test_gitignore_ignores_the_harness_coverage_data() -> None:
     assert ".sph/coverage/" in _patterns()
 
 
-@pytest.mark.parametrize("path", [".sph/venv", ".sph/review/", ".sph/explain/"])
-def test_what_the_harness_writes_in_its_directory_is_ignored(path: str) -> None:
-    """One machine's environment, review rounds and explanation pages."""
+@pytest.mark.parametrize("path", [".sph/venv", ".sph/review/", ".sph/explain/", "SPHarness/**/__pycache__/"])
+def test_what_the_harness_writes_is_ignored(path: str) -> None:
+    """One machine's environment, review rounds and explanation pages; what Python leaves beside the scripts, in a
+    project that is not in Python."""
     assert path in _patterns()
 
 

@@ -1,10 +1,9 @@
 """Cross-checks between the prompts and the code they drive.
 
 A prompt may be reworded freely; what it names must exist. Each test here
-compares the rendered agents against the scripts, never against a
-sentence written in the test. The same rules on the project's slash
-commands, and the project's files that a prompt names, are in
-``test_prompts_match_code_project.py``.
+compares the prompts — the rendered agents, and the originals of the slash
+commands — against the scripts, never against a sentence written in the
+test.
 """
 
 from __future__ import annotations
@@ -17,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from SPHarness.tests._paths import HARNESS_SCRIPTS
+from SPHarness.tests._paths import HARNESS_INSTALL, HARNESS_SCRIPTS
 from SPHarness.tests.agents._rendered import agents_dir, collapsed, rendered_root, section
 
 import review_ledger  # type: ignore[import-not-found]  # isort: skip
@@ -85,16 +84,37 @@ def agent_prompts() -> dict[str, str]:
     return {path.name: path.read_text(encoding="utf-8") for path in sorted(agents_dir().glob("*.md"))}
 
 
-def test_the_harness_paths_named_in_the_agents_exist(harness_alone: Path) -> None:
-    named = {
-        (name, path)
-        for name, text in agent_prompts().items()
-        for path in _PATH_RE.findall(text)
-        if path.startswith("SPHarness/")
-    }
+def commands() -> dict[str, str]:
+    """The original of every slash command, by name."""
+    paths = sorted((HARNESS_INSTALL / "commands").glob("sph-*.md"))
+    assert paths, "no slash command found: the scan is broken"
+    return {f"commands/{path.name}": path.read_text(encoding="utf-8") for path in paths}
+
+
+def _named_paths() -> list[tuple[str, str]]:
+    """Every path that an agent or a command names, with the prompt that names it."""
+    prompts = {**agent_prompts(), **commands()}
+    return sorted({(name, path) for name, text in prompts.items() for path in _PATH_RE.findall(text)})
+
+
+def test_the_harness_paths_named_in_the_prompts_exist(harness_alone: Path) -> None:
+    named = [(name, path) for name, path in _named_paths() if path.startswith("SPHarness/")]
     assert named, "no path found: the scan is broken"
-    missing = sorted(f"{name}: {path}" for name, path in named if not (harness_alone / path).exists())
+    missing = [f"{name}: {path}" for name, path in named if not (harness_alone / path).exists()]
     assert not missing, "\n".join(missing)
+
+
+def test_the_project_paths_named_in_the_prompts_have_a_fixed_place() -> None:
+    """A page or a brick that ``check_project.py`` asks for, or that a project may go without."""
+    import bricks  # type: ignore[import-not-found]
+    import check_project  # type: ignore[import-not-found]
+
+    places = {*targets.REQUIRED_PAGES, *targets.OPTIONAL_PAGES}
+    places |= {f"{bricks.DIRECTORY}/{name}" for name in (bricks.VERIFY, *check_project.OPTIONAL_BRICKS)}
+    named = [(name, path) for name, path in _named_paths() if not path.startswith("SPHarness/")]
+    assert [path for _, path in named if path.startswith("docs/project/")], "no path found: the scan is broken"
+    unknown = [f"{name}: {path}" for name, path in named if path not in places]
+    assert not unknown, "\n".join(unknown)
 
 
 def test_flags_the_agents_pass_to_the_scripts_exist() -> None:
@@ -296,3 +316,37 @@ def test_fix_then_finish_never_opens_a_round(stem: str) -> None:
     finish = text[text.index("Action `fix-then-finish`") :]
     finish = finish[: finish.index("--decision fixed")]
     assert "no commit" in finish and "`--fixed-no-commit`" in finish
+
+
+# --- the slash commands -----------------------------------------------------
+
+
+def test_flags_the_commands_pass_to_the_scripts_exist() -> None:
+    assert unknown_flags(commands()) == []
+
+
+def test_no_command_hands_off_the_finish() -> None:
+    """The finish runs as a sub-agent."""
+    assert finish_handoffs(commands()) == []
+
+
+def test_no_command_asks_to_close_the_session() -> None:
+    """The question has one sensible answer; the session closes itself, or stays open."""
+    assert asks_to_close(commands()) == []
+
+
+def test_the_finish_command_resets_its_shell_then_closes_the_session() -> None:
+    """The command closes as the implement agents do."""
+    check_the_close(commands()["commands/sph-finish-task.md"])
+
+
+def test_the_finish_command_shows_no_raw_json() -> None:
+    """The command keeps its one shot: each other status is printed as text, then it stops."""
+    text = collapsed(commands()["commands/sph-finish-task.md"])
+    for fragment in (
+        "never print the JSON itself",
+        "`question`: print `question`, with the `run` command of each of the `answers`, and stop",
+        "`blocked`: print what the sub-agent said above the block, then `message`, and stop",
+        "`error`: print `message`, and stop",
+    ):
+        assert fragment in text, fragment

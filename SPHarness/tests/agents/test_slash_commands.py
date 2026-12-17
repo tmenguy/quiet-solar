@@ -1,4 +1,4 @@
-"""Shape of the harness's slash commands, ``.claude/commands/sph-*.md``.
+"""Shape of the harness's slash commands, whose originals are in ``SPHarness/install/commands/``.
 
 Only the shape: the file exists, has a description, takes the user's request
 once, and names the agent whose protocol it runs. What a command says is
@@ -9,16 +9,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
 import yaml
 
-from SPHarness.tests._paths import PROJECT_ROOT
+from SPHarness.tests._paths import HARNESS_INSTALL
 
 import render_agents  # type: ignore[import-not-found]  # isort: skip
 
-pytestmark = pytest.mark.project_check
-
-COMMANDS_DIR = PROJECT_ROOT / ".claude" / "commands"
+COMMANDS_DIR = HARNESS_INSTALL / "commands"
 
 
 def _commands() -> list[Path]:

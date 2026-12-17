@@ -36,6 +36,10 @@ a brick is the project's: another environment, another language.
   Any other code counts as failed. A test or a check that fails is
   always 1, whatever the tool's own code: 2 is for a missing tool or a
   wrong call.
+- **Refuse an unknown verb** (`verify.sh`): exit 2, with nothing done. A
+  later version of the harness may bring one, and `check_project.py`
+  ([install.md](install.md)) starts `verify.sh` with a verb that does not
+  exist: one that runs its tests then would run them all.
 - **Say how to rerun** what failed. Its output is shown as it is, with
   two exceptions below.
 - **Leave the harness's tests out**: `test` and `test-all` never run

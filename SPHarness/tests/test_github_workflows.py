@@ -1,35 +1,27 @@
-"""The harness's workflow in the project, ``sph-harness.yml``; the project tests its own workflows."""
+"""The harness's workflow, from its original ``SPHarness/install/workflows/sph-harness.yml``; a project tests its own."""
 
 from __future__ import annotations
 
 import pytest
 import yaml
 
-from SPHarness.tests._paths import PROJECT_ROOT
-from SPHarness.tests.test_no_past_task import ADVICE, citations, report
+from SPHarness.tests._paths import HARNESS_INSTALL
 
-pytestmark = pytest.mark.project_check
-
-WORKFLOWS = PROJECT_ROOT / ".github" / "workflows"
-# The harness's entry point: every check of `sph-harness.yml`.
+WORKFLOWS = HARNESS_INSTALL / "workflows"
+# The harness's entry point: every check of a change.
 _VERIFY = "python SPHarness/scripts/verify.py"
 # The one way to build the harness's environment, `.sph/venv`, on CI as on a developer's machine.
 _SETUP = "python SPHarness/scripts/harness_env.py --setup"
-# What a line of a `run:` of `sph-harness.yml` may be — the harness's setup, or its entry point;
-# no other install.
-_HARNESS_RUN_STARTS = (_SETUP, _VERIFY)
+# What the project lacks for the harness: no check of a change, so no mode of the entry point.
+_CHECK_PROJECT = "python SPHarness/scripts/check_project.py"
+# What a line of a `run:` of `sph-harness.yml` may be; no other install.
+_HARNESS_RUN_STARTS = (_SETUP, _VERIFY, _CHECK_PROJECT)
 # The harness's minimum Python, written once.
 _VERSION_FILE = "SPHarness/scripts/.python-version"
 
 
 def _load(name: str) -> dict:
     return yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))
-
-
-def test_the_harness_workflow_cites_no_past_task() -> None:
-    name = "sph-harness.yml"
-    found = report(name, citations((WORKFLOWS / name).read_text(encoding="utf-8"), ".yml"))
-    assert not found, ADVICE + "\n".join(found)
 
 
 # ---------------------------------------------------------------------------
@@ -59,7 +51,7 @@ def test_the_harness_checks_run_on_prs_to_every_branch(harness: dict) -> None:
     assert harness[True] == {"pull_request": {"types": ["opened", "synchronize", "reopened"]}}  # YAML 1.1: `on` is true
 
 
-def test_every_run_is_the_setup_or_the_harness_entry_point(harness: dict) -> None:
+def test_every_run_is_a_command_of_the_harness(harness: dict) -> None:
     """The harness's workflow calls no script of the project's, and installs nothing else."""
     lines = [
         f"{name}: {line.strip()}"
@@ -132,6 +124,15 @@ def test_doc_drift_runs_in_the_job_that_has_the_full_history(harness: dict) -> N
     assert "GH_TOKEN" not in step.get("env", {})
     checkout = job["steps"][0]
     assert checkout["with"]["persist-credentials"] is False
+
+
+def test_what_the_project_lacks_fails_the_lane_check_job(harness: dict) -> None:
+    """After doc drift, whatever the steps before gave, and with no token: the packages have never been near one."""
+    steps = harness["jobs"]["lane-check"]["steps"]
+    assert "--doc-drift" in steps[-2]["run"]
+    assert (steps[-1]["run"].strip(), steps[-1]["if"]) == (_CHECK_PROJECT, "${{ !cancelled() }}")
+    assert "env" not in steps[-1]
+    assert [step["name"] for step in steps if "token" in str(step.get("env", {}))] == ["Lane check"]
 
 
 def test_the_harness_tests_job_always_runs(harness: dict) -> None:
