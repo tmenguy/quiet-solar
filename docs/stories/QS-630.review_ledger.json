@@ -27,6 +27,31 @@
         "F-016": "new",
         "F-017": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "632df9482c8bdc635dba98ea2e8cf6921d2bc0b0",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-010": "resolved",
+        "F-011": "resolved",
+        "F-012": "resolved",
+        "F-013": "resolved",
+        "F-014": "resolved",
+        "F-015": "resolved",
+        "F-016": "resolved",
+        "F-017": "resolved"
+      }
     }
   ],
   "findings": [
@@ -47,7 +72,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -62,6 +87,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/release.py:156 — the plain `git pull` no longer fetches the submodule once .gitmodules declares fetchRecurseSubmodules = false (SPHarness/docs/install.md:158), so harness_submodule.update and its warning at release.py:158-160 are reached; tested with the harness's origin gone at SPHarness/tests/test_release.py:366"
         }
       ]
     },
@@ -82,7 +113,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -97,6 +128,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Declare it once: fetchRecurseSubmodules = false in the .gitmodules entry of SPHarness, written by the 'Add it' step of install.md; check_project.py says missing when the line is absent; the per-call flags go."
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/install.md:158 writes the line, SPHarness/scripts/check_project.py:290 says missing without it (harness_submodule.py:211), and no script carries a per-call flag any more (finish_task.py:402, setup_task.py:635, worktree-setup.sh:472)"
         }
       ]
     },
@@ -117,7 +154,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -132,6 +169,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/pr_ready.py:233 — when some commit counts, the base is fetched and the commits are counted again; both callers give the branch (pr_ready.py:243, finish_task.py:327)"
         }
       ]
     },
@@ -152,7 +195,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -167,6 +210,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:364 — an empty SPHarness/ is filled in place before the early return; with `keep`, a failure exits 1 and leaves the worktree (line 105); the Contracts entry says it (docs/stories/QS-630.story.md:92)"
         }
       ]
     },
@@ -187,7 +236,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -202,6 +251,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Extend the exemption to every commit that the project's history recorded for SPHarness."
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/harness_submodule.py:186 — the exemption is every commit that the project's history recorded (_ever_recorded, line 96); D4 and the Contracts follow (docs/stories/QS-630.story.md:38 and :101)"
         }
       ]
     },
@@ -257,7 +312,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -272,6 +327,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:106 — the error names `git submodule sync SPHarness` for a changed address, and so does SPHarness/docs/install.md:205"
         }
       ]
     },
@@ -292,7 +353,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -307,6 +368,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Add .DS_Store to SPHarness/.gitignore; update the contract, the decision on it and the test."
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/.gitignore:2 — .DS_Store added; the test (SPHarness/tests/test_gitignore_claude_local_settings.py:126), D10 and the contract (docs/stories/QS-630.story.md:44 and :54) follow"
         }
       ]
     },
@@ -362,7 +429,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -377,6 +444,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:485 — the local branch is reset to origin's tip before the worktree is created, so a failed fill (line 516) or project step (line 549) leaves a branch that the next setup can push"
         }
       ]
     },
@@ -397,7 +470,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -412,6 +485,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/install.md:198 — a commit shows as ` M SPHarness` until the project records it, a stash never shows; the same correction is in harness_submodule.py:5 and in the docstring of pr_ready.py"
         }
       ]
     },
@@ -432,7 +511,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -447,6 +526,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/_sample.py:258 and :266 — one commit_inside and one recorded_elsewhere, used by test_release.py, test_finish_task.py, test_chain.py, test_worktree_setup.py and test_harness_submodule.py in place of their copies"
         }
       ]
     },
@@ -467,7 +552,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -482,6 +567,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/install/claude-settings.json:86 — the directory is tested once, first, in the three hooks (lines 86, 98, 109) and in the generated .claude/settings.json:93, :105 and :116"
         }
       ]
     },
@@ -502,7 +593,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -517,6 +608,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/verify.py:481 — _selected returns `[HARNESS_TESTS, *PROJECT_CHECKS]`, commit runs `_harness_run(python, selected)` (line 263), and _project_only is gone"
         }
       ]
     },
@@ -537,7 +634,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -552,6 +649,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:646 — only what is really lost is listed, and the sentence is left out when nothing is (line 649)"
         }
       ]
     },
@@ -572,7 +675,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -587,6 +690,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_harness_submodule.py:39 — _record has no `message` any more, and _commit_inside gave way to HarnessOrigin.commit_inside, without `name` (SPHarness/tests/_sample.py:258)"
         }
       ]
     },
@@ -607,7 +716,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -622,6 +731,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:796 — with an empty SPHarness/, the harness-unpushed advice is `git submodule update --init SPHarness`; the Contracts entry says so (docs/stories/QS-630.story.md:65)"
         }
       ]
     }
