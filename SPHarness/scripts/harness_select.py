@@ -80,11 +80,11 @@ HARNESS_GUARD_TESTS = (
 )
 # The modules that read the project's code docs, measured by recording every file access under their root in
 # a run of the harness tests. `test_project_check_guard.py` fails when a marked module that names the root, or one
-# that imports it, is missing; the prompts' module names no root, and is here by hand.
+# that imports it, is missing; the module of the installation names no root, and is here by hand.
 CODE_DOC_TESTS = (
-    f"{HARNESS_TESTS}/agents/test_prompts_match_code_project.py",
     f"{HARNESS_TESTS}/docs/test_agent_dir_links.py",
     f"{HARNESS_TESTS}/docs/test_doc_links_resolve_project.py",
+    f"{HARNESS_TESTS}/test_installation_project.py",
 )
 # The check that the harness's files hold no trace of the project.
 TRACES_TESTS = f"{HARNESS_TESTS}/test_project_traces_project.py"

@@ -26,7 +26,7 @@ from urllib.parse import unquote
 
 import pytest
 
-from SPHarness.tests.agents._rendered import without_fences
+import issue_links  # type: ignore[import-not-found]  # isort: skip
 
 # A code span: a run of backticks, the shortest content that holds no blank line, the same run again.
 _CODE_SPAN_RE = re.compile(r"(?<!`)(`+)(?!`)((?:(?!\n[ \t]*\n).)+?)(?<!`)\1(?!`)", re.DOTALL)
@@ -46,7 +46,7 @@ _SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 
 def _targets(text: str) -> list[tuple[int, str]]:
     """The ``(line, target)`` of every link to check in ``text``."""
-    text = without_fences(text)
+    text = issue_links.without_fences(text)
     spans = [m.span() for m in _CODE_SPAN_RE.finditer(text)] + [m.span() for m in _COMMENT_RE.finditer(text)]
 
     def in_code(pos: int) -> bool:

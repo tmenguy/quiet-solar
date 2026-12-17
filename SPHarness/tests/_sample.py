@@ -15,7 +15,7 @@ the ``sample`` fixture. Import it only as
   process environment, so in-process code that runs ``git`` reads no
   configuration of the developer.
 - :data:`SAMPLE_BRICKS` are its bricks, for ``files``: in ``sh``, with
-  no Python behind them.
+  no Python behind them; :data:`SAMPLE_ENTRY_FILES` its entry files.
 """
 
 from __future__ import annotations
@@ -58,16 +58,16 @@ SAMPLE_SETTINGS: dict[str, Any] = {
 }
 SAMPLE_NAMES = task_names.TaskNames(SAMPLE_PREFIX)
 
-# The sample's bricks: each adds a line, its name and its arguments, to the file $SAMPLE_LOG names. The check fails while
-# the worktree holds a file `broken`; a worktree takes `local.txt` from the main checkout.
+# The sample's bricks: each adds a line, its name and its arguments, to the file $SAMPLE_LOG names; an unknown verb does
+# nothing. The check fails while the worktree holds a file `broken`; a worktree takes `local.txt` from the main checkout.
 _LOG = 'echo "$(basename "$0") $*" >>"$SAMPLE_LOG"'
 SAMPLE_BRICKS = {
-    "scripts/project/verify.sh": f"""{_LOG}
+    "scripts/project/verify.sh": f"""\
 case "$1" in
-    check) [ ! -e broken ] || {{ echo "broken: remove it, then bash scripts/project/verify.sh check"; exit 1; }} ;;
-    test | test-impacted | test-all) ;;
+    check | test | test-impacted | test-all) {_LOG} ;;
     *) exit 2 ;;
 esac
+[ "$1" != check ] || [ ! -e broken ] || {{ echo "broken: remove it, then bash scripts/project/verify.sh check"; exit 1; }}
 """,
     "scripts/project/worktree.sh": f"""{_LOG}
 cp "$1/local.txt" "$2/local.txt"
@@ -80,14 +80,29 @@ echo "$1" >VERSION
 """,
 }
 
+
+def _rule(heading: str) -> str:
+    """A section of the sample's rules, which points to the method's."""
+    return (
+        f'\n## {heading}\n\nThe method\'s rule: [SPHarness/docs/rules.md](../../SPHarness/docs/rules.md) "{heading}".\n'
+    )
+
+
 # The pages every project has (``targets.REQUIRED_PAGES``); the sample holds none of the optional ones.
 SAMPLE_PAGES = {
     "docs/project/context.md": "# The sample\n\nWhat it is.\n",
-    "docs/project/rules.md": "# The sample's rules\n",
+    "docs/project/rules.md": "# The sample's rules\n"
+    + "".join(map(_rule, ("Lanes", "The quality gate", "Doc maintenance"))),
     "docs/product/principles.md": (
         "# The sample's principles\n\nWhat every task respects.\n\n"
         "1. **The sample writes only in its own directory.** Everything it keeps is under the directory it is started in.\n"
     ),
+}
+
+# The entry files, which no sample holds unless it is given them.
+SAMPLE_ENTRY_FILES = {
+    "AGENTS.md": "# The sample\n\nWhat it is.\n\n@SPHarness/docs/method.md\n",
+    "CLAUDE.md": "@AGENTS.md\n",
 }
 
 SAMPLE_IDENTITY = ("Sample Author", "author@example.invalid")
@@ -135,7 +150,7 @@ class Sample:
         )
 
 
-def _write_files(root: Path, files: dict[str, str]) -> None:
+def write_files(root: Path, files: dict[str, str]) -> None:
     """``files`` (path relative to ``root`` → text) under ``root``."""
     for relative, text in files.items():
         path = root / relative
@@ -145,7 +160,7 @@ def _write_files(root: Path, files: dict[str, str]) -> None:
 
 def write_sample_pages(root: Path) -> None:
     """:data:`SAMPLE_PAGES` under ``root``: a render in a bare directory needs them."""
-    _write_files(root, SAMPLE_PAGES)
+    write_files(root, SAMPLE_PAGES)
 
 
 def make_sample(
@@ -154,10 +169,11 @@ def make_sample(
     *,
     settings: dict[str, Any] | None = None,
     files: dict[str, str] | None = None,
+    empty: bool = False,
 ) -> Sample:
     """Build the sample under ``root``: ``origin.git`` (bare, on the base) and its clone ``repo``.
 
-    One commit, pushed: ``.sph/settings.json`` (:data:`SAMPLE_SETTINGS`
+    One commit, pushed; ``empty``, it holds nothing. Else: ``.sph/settings.json`` (:data:`SAMPLE_SETTINGS`
     updated with ``settings``), ``src/sample/__init__.py``, ``README.md``,
     :data:`SAMPLE_PAGES` and ``files`` (repository-relative path → text).
     """
@@ -201,8 +217,9 @@ def make_sample(
         **SAMPLE_PAGES,
         **(files or {}),
     }
-    _write_files(main, content)
+    if not empty:
+        write_files(main, content)
     sample.git("add", "-A")
-    sample.git("commit", "-q", "-m", "sample")
+    sample.git("commit", "-q", "--allow-empty", "-m", "sample")
     sample.git("push", "-q", "-u", "origin", base)
     return sample

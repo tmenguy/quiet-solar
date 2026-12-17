@@ -24,7 +24,6 @@ from SPHarness.tests._sample import write_sample_pages
 # import it at import time, before the fixture fires.
 sys.path.insert(0, str(HARNESS_SCRIPTS))
 
-import issue_links  # type: ignore[import-not-found]  # noqa: E402
 import render_agents as _r  # type: ignore[import-not-found]  # noqa: E402
 
 _cache: list[Path] = []
@@ -52,14 +51,6 @@ def section(text: str, start: str, end: str) -> str:
     match = re.search(rf"^[ \t]*{re.escape(start)}.*?(?=^[ \t]*{re.escape(end)})", text, re.DOTALL | re.MULTILINE)
     assert match, f"section {start!r} … {end!r} not found"
     return match.group(0)
-
-
-def without_fences(text: str) -> str:
-    """The text with each fenced block's lines blanked, as ``issue_links.fenced_lines`` reads them; the line count is kept."""
-    lines = text.split("\n")
-    return "\n".join(
-        "" if fenced else line for line, fenced in zip(lines, issue_links.fenced_lines(lines), strict=True)
-    )
 
 
 def collapsed(text: str) -> str:

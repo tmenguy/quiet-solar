@@ -1,0 +1,236 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "209f4b66ab9d68f23ffe822923dd799721573a71",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "de9d851817804ff09fc34f318d5241b724cadee6",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/install/gitignore:3",
+      "title": "[discuss] The .gitignore block hides a project's own Claude Code agents",
+      "note": "The block that sync writes ignores every agent of a project, while the harness renders only `sph-*.md`. Graded should-fix: the story does not claim to handle a project's own agents, and the file stays on disk. To decide, because AC-2 and the Design fix this pattern as it is today: (a) narrow the original to `.claude/agents/sph-*.md`, with its test, and correct AC-2 and the Design; or (b) keep the pattern and say in install.md that a project's own agents are ignored unless added with `git add -f`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/install/gitignore:3 (`.claude/agents/*.md`), written in every project by SPHarness/scripts/sync_project.py:300-323; the renderer removes only `sph-*.md` there, SPHarness/scripts/render_agents.py:461; SPHarness/scripts/check_project.py:246 looks only at the harness's own paths",
+      "reproduces_when": "a project that has run sync_project.py adds its own `.claude/agents/reviewer.md`, not yet tracked, then runs `git status` or `git add .claude/`: the file is left out, and check_project.py still ends on `nothing is missing`",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Ignore only the harness's agents, .claude/agents/sph-*.md; correct AC-2 and the Design"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/install/gitignore:4 (`.claude/agents/sph-*.md`), same pattern in .gitignore:204; test at SPHarness/tests/test_gitignore_claude_local_settings.py:102-103; AC-2 at docs/stories/QS-624.story.md:212-216 and the Design at docs/stories/QS-624.story.md:143 corrected"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/check_project.py:327",
+      "title": "[discuss] Markdown issue templates are not looked at, and nothing says so",
+      "note": "Lowered to nice-to-have: an issue with no lane stops at its setup, which asks for the labels, and nothing is lost. To decide, because the contract speaks of 'issue forms' and does not say whether a Markdown template counts, while the reason in D14 covers it too: (a) print a `note:` for each Markdown template, as for blank issues; (b) hold its frontmatter labels to the rule of the forms (`missing:`); or (c) leave it, and say in the story that only the YAML forms are looked at.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/check_project.py:327 skips every suffix but .yml and .yaml without a line; SPHarness/tests/test_check_project.py:369 expects no failure for a `.md` file there; SPHarness/scripts/setup_task.py:147 refuses an issue with no lane, before anything is done",
+      "reproduces_when": "a project has `.github/ISSUE_TEMPLATE/bug_report.md` with `labels: bug`: check_project.py does not mention it and can exit 0, and an issue opened from it has no lane",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/check_project.py:64",
+      "title": "PROJECT_RULES names a page of the project outside targets.py",
+      "note": "Rule: SPHarness/docs/rules.md, \"`SPHarness/scripts/targets.py` is the one script that holds the pages the harness names\". check_project.py builds `docs/project/rules.md` itself, beside the entry of `targets.REQUIRED_PAGES`. Fix: a named constant in targets.py, used by REQUIRED_PAGES and by check_project.py.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/check_project.py:64 re-types SPHarness/scripts/targets.py:51; the rule is at SPHarness/docs/rules.md:47-48",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/targets.py:51 defines PROJECT_RULES, used by REQUIRED_PAGES at SPHarness/scripts/targets.py:54 and by SPHarness/scripts/check_project.py:150-154,174; check_project.py no longer builds the path itself"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_check_project.py:469",
+      "title": "test_the_originals_of_the_forms_are_the_four_lanes repeats another test",
+      "note": "Duplicates: SPHarness/tests/test_issue_templates.py:19, `test_each_lane_has_its_one_form`, which checks the same file names against `models.LANES`, and their labels too. Fix: remove the test from test_check_project.py, with the `HARNESS_INSTALL` import (line 14) that only it uses.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_check_project.py:473-474 compares the stems with models.LANES; SPHarness/tests/test_issue_templates.py:23-28 compares the same stems, and their labels, with models.LANES",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_check_project.py:465-471 is now the end of the file: the duplicate test is gone, and so is the HARNESS_INSTALL import"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/check_project.py:376",
+      "title": "With no environment, 'blank issues' disappears from the list without a word",
+      "note": "The effect is small (the exit code and the count are right), but a contract is not met: 'blank issues' is a thing of the table, the contract asks for one line for each thing, and for a skipped line that names what is missing. Fix: when config.yml exists, print `skipped: blank issues` with the environment as the reason, and assert it in test_without_the_environment_the_list_is_whole.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/check_project.py:376-380: `_blank_issues` is called only in the `else` branch, and the skipped line names only the labels of the issue forms; SPHarness/tests/test_check_project.py:406-411 counts the lost line",
+      "reproduces_when": "`.sph/venv` is not built and `.github/ISSUE_TEMPLATE/config.yml` exists: check_project.py prints no line at all about blank issues",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/check_project.py:382-383 gives `skipped: blank issues` with the environment as the reason when config.yml exists; asserted at SPHarness/tests/test_check_project.py:412"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}

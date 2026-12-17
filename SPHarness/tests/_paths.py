@@ -5,8 +5,8 @@ The one module under ``SPHarness/tests`` that computes the repository root
 ``from SPHarness.tests._paths import <names>``.
 
 - ``HARNESS_DIR`` is ``SPHarness/`` itself; ``HARNESS_SCRIPTS``,
-  ``AGENT_TEMPLATES``, ``WORKTREE_SETUP``, ``HARNESS_TESTS``,
-  ``HARNESS_DOCS`` and ``HARNESS_PYTEST_INI`` are files of it: reading them
+  ``AGENT_TEMPLATES``, ``WORKTREE_SETUP``, ``HARNESS_INSTALL``,
+  ``HARNESS_TESTS``, ``HARNESS_DOCS`` and ``HARNESS_PYTEST_INI`` are files of it: reading them
   is a harness test. A test that needs the directory which holds
   ``SPHarness/`` takes the fixture ``harness_alone`` of the conftest.
 - ``PROJECT_ROOT`` is the repository the harness is installed in. A test
@@ -25,6 +25,7 @@ HARNESS_DIR = _ROOT / "SPHarness"
 HARNESS_SCRIPTS = HARNESS_DIR / "scripts"
 AGENT_TEMPLATES = HARNESS_SCRIPTS / "agent_templates"
 WORKTREE_SETUP = HARNESS_SCRIPTS / "worktree-setup.sh"
+HARNESS_INSTALL = HARNESS_DIR / "install"
 HARNESS_TESTS = HARNESS_DIR / "tests"
 HARNESS_DOCS = HARNESS_DIR / "docs"
 HARNESS_PYTEST_INI = HARNESS_DIR / "pytest.ini"

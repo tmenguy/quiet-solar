@@ -451,6 +451,12 @@ def fenced_lines(lines: list[str]) -> list[bool]:
     return flags
 
 
+def without_fences(text: str) -> str:
+    """``text`` with each line of a code fence blanked (:func:`fenced_lines`); the line count is kept."""
+    lines = text.split("\n")
+    return "\n".join("" if fenced else line for line, fenced in zip(lines, fenced_lines(lines), strict=True))
+
+
 def _rest_body(issue: int) -> str | None:
     """The issue's body as GitHub holds it now, or ``None`` when unreadable."""
     result = run_gh(["api", f"{ISSUES}{issue}"], check=False)

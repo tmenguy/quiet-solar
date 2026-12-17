@@ -1,0 +1,18 @@
+name: Bug (development pipeline)
+description: Report a bug in the development pipeline (its agents, scripts, checks and workflows)
+labels: ["kind:bug", "target:factory"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: What happened? How can it be reproduced? What did you expect?
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Paste the relevant output or logs
+      render: text

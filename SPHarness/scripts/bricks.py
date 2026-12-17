@@ -18,7 +18,8 @@ place, the names and the start:
   :data:`CHANGED_FILES`, for the time of a ``with`` block.
 
 ``SPHarness/scripts/worktree-setup.sh`` starts the worktree brick itself, in the
-environment ``setup_task.py`` gives it from here.
+environment ``setup_task.py`` gives it from here. ``check_project.py``
+says which bricks a project has.
 
 Standard library only, with its siblings ``change_set``, ``harness_env``
 and ``project_settings``.
@@ -40,6 +41,7 @@ import project_settings  # type: ignore[import-not-found]
 
 DIRECTORY = "scripts/project"
 VERIFY = "verify.sh"
+WORKTREE = "worktree.sh"
 AFTER_MERGE = "after_merge.sh"
 RELEASE = "release.sh"
 

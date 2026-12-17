@@ -56,13 +56,11 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 class Part(NamedTuple):
-    """A part of the pipeline: the files whose name matches ``name`` in ``directory``, at any depth below it
-    when ``deep``."""
+    """A part of the pipeline: the files whose name matches ``name`` in ``directory``, at any depth below it."""
 
     label: str
     directory: str
     name: str
-    deep: bool = False
 
     def holds(self, name: str) -> bool:
         """A file called ``name``, in a directory of this part, is one of its files."""
@@ -70,11 +68,12 @@ class Part(NamedTuple):
 
 
 PARTS = (
-    Part("SPHarness/**/*.py", "SPHarness", "*.py", deep=True),
-    Part("SPHarness/**/*.j2", "SPHarness", "*.j2", deep=True),
-    Part("SPHarness/**/*.sh", "SPHarness", "*.sh", deep=True),
-    Part("SPHarness/**/*.md", "SPHarness", "*.md", deep=True),
-    Part(".claude/commands/sph-*.md", ".claude/commands", "sph-*.md"),
+    Part("SPHarness/**/*.py", "SPHarness", "*.py"),
+    Part("SPHarness/**/*.j2", "SPHarness", "*.j2"),
+    Part("SPHarness/**/*.sh", "SPHarness", "*.sh"),
+    Part("SPHarness/**/*.md", "SPHarness", "*.md"),
+    # What the harness writes in a project: every file, whatever its name.
+    Part("SPHarness/install/**", "SPHarness/install", "*"),
 )
 
 
@@ -91,7 +90,8 @@ def _raise(error: OSError) -> None:
 
 
 def pipeline_files(root: Path) -> list[tuple[str, Part]]:
-    """Every pipeline file on disk under ``root``, as ``(relative POSIX path, part)``, sorted by path.
+    """Every pipeline file on disk under ``root``, as ``(relative POSIX path, part)``, sorted by path; a file of two
+    parts is the last one's.
 
     A part whose directory does not exist, or is no directory, has no
     file; a directory that cannot be looked at or listed raises its
@@ -108,11 +108,9 @@ def pipeline_files(root: Path) -> list[tuple[str, Part]]:
             continue
         for directory, subdirectories, files in os.walk(base, onerror=_raise):
             subdirectories[:] = [name for name in subdirectories if not name.startswith(".")]
-            if not part.deep:
-                subdirectories[:] = []
             for name in files:
                 if part.holds(name):
-                    found.setdefault((Path(directory) / name).relative_to(root).as_posix(), part)
+                    found[(Path(directory) / name).relative_to(root).as_posix()] = part
     return sorted(found.items())
 
 

@@ -1,0 +1,164 @@
+# Installing the harness in a project
+
+Read this to put the harness in a project, to set up a new machine, or to
+move a project to another version of the harness.
+
+The harness is the directory `SPHarness/`, at the root of the
+repository. Claude Code and GitHub read some of its files in their own
+places, `.claude/` and `.github/`; the project writes the rest. Two
+commands do the link:
+
+- `python SPHarness/scripts/sync_project.py` puts in the project what the
+  harness needs there, and nothing else;
+- `python SPHarness/scripts/check_project.py` says what the project lacks,
+  with what to do for each thing. It changes nothing.
+
+## Install
+
+Run everything from the root of the repository, on the main checkout.
+
+### 1. The environment
+
+```bash
+python3 SPHarness/scripts/harness_env.py --setup
+```
+
+It builds `.sph/venv`, the harness's own Python environment
+([quality-gate.md](quality-gate.md), "The harness's environment"). It
+says so when the Python that runs it is too old: start it again with a
+newer one. The next commands need that Python too: when `python` is
+another one, write `.sph/venv/bin/python` in its place.
+
+### 2. What the harness gives
+
+**Read this before you run the command.** It gives Claude Code rights in
+this repository. They are the list `permissions.allow` of
+[`SPHarness/install/claude-settings.json`](../install/claude-settings.json),
+added to the project's `.claude/settings.json`, so that a task runs to its
+end without a prompt:
+
+- They hold for **every** Claude Code session in the repository, not only
+  for the tasks of the harness, and for everyone who works in it once the
+  file is committed.
+- They let it run the harness's scripts, and the `git` and `gh` commands
+  that a task uses.
+- Some are broad. `git push` can overwrite or delete a branch of the
+  repository. `gh api` can write to **any** repository that your `gh`
+  login can reach. `git checkout`, `git stash`, `git rebase` and
+  `git branch` can lose work that is not pushed.
+
+```bash
+python SPHarness/scripts/sync_project.py
+git diff .claude/settings.json
+```
+
+**Read that diff before you commit it** (the whole file, when it is
+new). The command also turns Claude Code's auto-memory off in the
+project, and adds three hooks, which all run
+`SPHarness/scripts/session_guard.py` ([harness.md](harness.md),
+"The record, and the sessions' end").
+
+It stops before it writes anything when it cannot do its work without
+touching what is the project's: each cause is one `error:` line. A file
+"does not bear its mark" when the project has one of the same name:
+rename the project's.
+
+### 3. What the project writes
+
+```bash
+python SPHarness/scripts/check_project.py
+```
+
+Do what each `missing:` line says and run it again, until it ends on
+`nothing is missing`:
+
+| Thing | What to write |
+|---|---|
+| `.sph/settings.json` | below; every key is in [settings.md](settings.md) |
+| `docs/project/context.md`, `docs/project/rules.md`, `docs/product/principles.md` | what each holds is in [rules.md](rules.md), "Sources of truth" |
+| the sections of `docs/project/rules.md` | "Lanes", "The quality gate" and "Doc maintenance", each opening on a link to the rule of the method it completes; `check_project.py` prints the link |
+| `AGENTS.md` | what the project is, in a few lines, and the line `@SPHarness/docs/method.md` |
+| `CLAUDE.md` | the line `@AGENTS.md`; a project that has one adds the line to it. When it is a link to the page of another tool, make it a file of its own first: else that page would import itself |
+| `scripts/project/verify.sh` | the project's checks and tests, [project-scripts.md](project-scripts.md); the three other bricks only when the project needs them |
+| the labels `kind:bug`, `kind:feature`, `target:product` and `target:factory` | on GitHub: `check_project.py` prints each command |
+| the lane of each issue form | exactly one `kind:*` and one `target:*` label ([lane-model.md](lane-model.md)), in the project's own forms too |
+
+The smallest settings, for a project whose code is in `src/` and its
+tests in `tests/`:
+
+```json
+{
+  "project_prefix": "AB",
+  "paths": {
+    "shipped": ["src/"],
+    "product": ["tests/"],
+    "factory": ["scripts/", ".github/", ".gitignore"],
+    "neutral": ["README.md"]
+  }
+}
+```
+
+Keep `.github/` and `.gitignore` in `factory`: the harness writes there,
+and a task that updates it commits only the paths that its settings list.
+
+A `note:` line asks for nothing: it says what a choice of the project
+means. A `skipped:` line says what could not be looked at, and why. The
+labels are skipped when `gh` cannot answer.
+
+### 4. The agents
+
+```bash
+python SPHarness/scripts/render_agents.py
+```
+
+`check_project.py` tries this render and keeps nothing of it. The agents
+are never committed: each machine renders its own, and each worktree too,
+by itself. Commit the rest, then start a task with `/sph-setup-task`.
+
+## A new machine
+
+On a clone of a project that has the harness: the environment (step 1),
+then the agents (step 4). `check_project.py` says whether anything is
+missing.
+
+## Update
+
+After `SPHarness/` has moved to another version:
+
+```bash
+python3 SPHarness/scripts/harness_env.py --setup
+python SPHarness/scripts/sync_project.py
+python SPHarness/scripts/check_project.py
+```
+
+Read the diff of `.claude/settings.json` again: a version can bring new
+rights. Then commit all of it at once, the harness and what the two
+commands changed. Nothing does it for you, so that nothing changes in a
+project without a person seeing it; a forgotten `sync_project.py` fails
+the project's CI, which runs `check_project.py` on every pull request
+([quality-gate.md](quality-gate.md), "CI").
+
+## What `sync_project.py` owns
+
+The originals are in `SPHarness/install/`. To change what the harness
+gives, change the original, then run the command again.
+
+| In the project | What is the harness's | What it never touches |
+|---|---|---|
+| `.claude/commands/sph-*.md`, `.github/workflows/sph-harness.yml` | the whole file, known by its mark, the line "Generated by …". Written again when it differs; removed when the harness no longer has it | every other command and workflow. A file of the same name with no mark stops the run |
+| `.github/ISSUE_TEMPLATE/`: a form for each lane, and `config.yml`, which turns blank issues off | nothing, once written: the form of a project asks its own questions | any form that exists. An improvement of the harness's forms does not reach it |
+| `.claude/settings.json` | `autoMemoryEnabled`, and each permission and hook that names a file of `SPHarness/scripts/`: added, replaced and removed as the original says. The general permissions (`git …`, `gh …`): added when missing | every other key and entry, and their order. A general permission that the harness no longer needs stays: remove it by hand |
+| `.gitignore` | the block between `# >>> SPHarness` and `# <<< SPHarness` | every other line |
+
+The file `.claude/settings.json` keeps its indentation, but a list that
+was written on one line is spread over several when the file changes.
+
+`sync_project.py --check` writes nothing: exit 0 when nothing differs, 1
+with one line for each difference, 2 when a file cannot be used.
+
+## Why no right for these two commands
+
+Claude Code asks before it runs them, and it must: no permission of the
+harness names them. With a right for `sync_project.py`, an agent could
+change the original of the permissions, run the command, and widen its
+own rights with no question asked.

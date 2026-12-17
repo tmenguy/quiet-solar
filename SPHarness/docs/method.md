@@ -44,7 +44,8 @@ shape: [SPHarness/docs/overview.md](overview.md).
 
 Agents are rendered from `SPHarness/scripts/agent_templates/` into the
 gitignored `.claude/agents/`: edit the template, never the rendered file.
-On a fresh clone run `python SPHarness/scripts/render_agents.py` once. Models
+On a fresh clone, build the harness's environment, then render the agents
+once: [SPHarness/docs/install.md](install.md), "A new machine". Models
 are set in `SPHarness/scripts/models.py` only.
 
 ## Quality gate

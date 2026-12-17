@@ -1,0 +1,11 @@
+name: Feature (product)
+description: Suggest a feature or an improvement of the product
+labels: ["kind:feature", "target:product"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: What is the need? What would you like to see?
+    validations:
+      required: true

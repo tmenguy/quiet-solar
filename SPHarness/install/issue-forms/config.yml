@@ -1,0 +1,4 @@
+# An issue opened on GitHub goes through one of the forms, which give it the
+# two labels of its lane. An issue made another way (`gh issue create`, the
+# API, a transfer) can still lack them: the setup of its task asks then.
+blank_issues_enabled: false

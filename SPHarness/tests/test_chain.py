@@ -1,9 +1,10 @@
 """The whole chain on a project that holds this harness alone.
 
-A sample project with ``SPHarness/`` and ``.sph/``, tracked, and no file of
-the project's: every script runs from the sample's own copy, as a
-subprocess, the way the agents run it — setup, context, render, hand-off, the
-pre-commit run, the PR, one review round, the readiness verdict, the finish.
+It starts from an empty repository with ``SPHarness/`` in it, tracked: the
+harness installs itself there, and the test writes what it says is missing.
+Then every script runs from the sample's own copy, as a subprocess, the way
+the agents run it — setup, context, render, hand-off, the pre-commit run, the
+PR, one review round, the readiness verdict, the finish.
 A script that read a file of the project would not find it. GitHub and
 ``claude`` (the conftest's fake) are executables first on ``PATH``; git is
 real.
@@ -22,10 +23,11 @@ from typing import Any
 
 import pytest
 
-from SPHarness.tests._paths import HARNESS_SCRIPTS
+from SPHarness.tests._paths import HARNESS_DOCS, HARNESS_INSTALL, HARNESS_SCRIPTS
 from SPHarness.tests._sample import (
     SAMPLE_BASE,
     SAMPLE_BRICKS,
+    SAMPLE_ENTRY_FILES,
     SAMPLE_NAMES,
     SAMPLE_PAGES,
     SAMPLE_PRODUCT,
@@ -33,6 +35,7 @@ from SPHarness.tests._sample import (
     SAMPLE_TESTS,
     Sample,
     make_sample,
+    write_files,
 )
 from SPHarness.tests.conftest import FakeClaude, write_harness_python
 
@@ -77,9 +80,9 @@ elif command == "issue edit":
 elif command == "issue close":
     issue["state"] = "CLOSED"
 elif command == "label list":
-    answer([])
+    answer(state["labels"])
 elif command == "label create":
-    pass
+    state["labels"].append({{"name": args[2]}})
 elif command == "api graphql":
     if any("issues(" in arg for arg in args):
         answer({{"data": {{"repository": {{"issues": {{"pageInfo": {{"hasNextPage": False, "endCursor": None}}, "nodes": []}}}}}}}})
@@ -149,7 +152,7 @@ class Chain:
             "labels": labels,
         }
         self.state_file.write_text(
-            json.dumps({"origin": str(sample.origin), "base": SAMPLE_BASE, "issue": issue, "pr": None}),
+            json.dumps({"origin": str(sample.origin), "base": SAMPLE_BASE, "issue": issue, "pr": None, "labels": []}),
             encoding="utf-8",
         )
         self.env = {
@@ -204,33 +207,74 @@ class Chain:
 
 @pytest.fixture
 def chain(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaude) -> Chain:
-    ignored = [".claude/agents/*.md", ".claude/settings.local.json*", ".sph/venv", ".lane_check_cache", "__pycache__/"]
-    files = {
-        ".gitignore": "\n".join([*ignored, ".pytest_cache/", "local.txt"]) + "\n",
-        "SPHarness/pytest.ini": "[pytest]\n",
-        "SPHarness/tests/test_h.py": _HARNESS_TEST,
-        # The sample's other listed paths; `tools/`, one of its factory paths, exists nowhere.
-        "build.cfg": "[build]\n",
-        f"{SAMPLE_TESTS}/test_build.py": "",
-        f"{SAMPLE_TESTS}/test_sample.py": "",
-        **SAMPLE_BRICKS,
-    }
-    sample = make_sample(tmp_path / "sample", monkeypatch, files=files)
-    (sample.main / "local.txt").write_text("not tracked\n", encoding="utf-8")
-    skip = shutil.ignore_patterns("__pycache__")
-    shutil.copytree(HARNESS_SCRIPTS, sample.main / "SPHarness" / "scripts", ignore=skip)
+    sample = make_sample(tmp_path / "sample", monkeypatch, empty=True)
+    harness = sample.main / "SPHarness"
+    for directory in (HARNESS_SCRIPTS, HARNESS_DOCS, HARNESS_INSTALL):
+        shutil.copytree(directory, harness / directory.name, ignore=shutil.ignore_patterns("__pycache__"))
+    write_files(harness, {"pytest.ini": "[pytest]\n", "tests/test_h.py": _HARNESS_TEST})
     sample.git("add", "-A")
     sample.git("commit", "-q", "-m", "the harness")
     sample.git("push", "-q")
-    write_harness_python(sample.main)
     fake_claude.background(SESSION)
     return Chain(sample, tmp_path)
 
 
+def _missing(report: str) -> dict[str, str]:
+    """Each thing that the report of ``check_project.py`` says missing, with what to do."""
+    lines = [line.removeprefix("missing: ") for line in report.splitlines() if line.startswith("missing: ")]
+    assert report.splitlines()[-1] == (f"{len(lines)} missing" if lines else "nothing is missing")
+    return {thing: what for thing, _, what in (line.partition(" — ") for line in lines)}
+
+
+def _install(chain: Chain) -> None:
+    """The harness in the sample, as ``SPHarness/docs/install.md`` says: the environment, the sync, then what the check
+    asks for."""
+    import sync_project  # type: ignore[import-not-found]
+
+    main = chain.sample.main
+    given = set(sync_project.written_paths(HARNESS_INSTALL))
+    labels = {f"label {name}" for name in ("kind:bug", "kind:feature", "target:product", "target:factory")}
+    own = {".sph/settings.json", *SAMPLE_PAGES, *SAMPLE_ENTRY_FILES, "scripts/project/verify.sh", *labels}
+    environment = "the harness's environment (.sph/venv)"
+    assert _missing(chain.script(main, "check_project.py", code=1)).keys() == own | given | {environment}
+
+    write_harness_python(main)
+    written = chain.script(main, "sync_project.py").splitlines()
+    assert sorted(written) == sorted(f"written: {path}" for path in given)
+    asked = _missing(chain.script(main, "check_project.py", code=1))
+    assert asked.keys() == own
+
+    files = {
+        ".sph/settings.json": json.dumps(SAMPLE_SETTINGS, indent=2) + "\n",
+        **SAMPLE_PAGES,
+        **SAMPLE_ENTRY_FILES,
+        **SAMPLE_BRICKS,
+        # The rest of the project: its product, and its other listed paths; `tools/`, one of its factory paths, exists
+        # nowhere.
+        "README.md": "The sample project.\n",
+        f"{SAMPLE_PRODUCT}/__init__.py": "",
+        "build.cfg": "[build]\n",
+        f"{SAMPLE_TESTS}/test_build.py": "",
+        f"{SAMPLE_TESTS}/test_sample.py": "",
+        ".gitignore": (main / ".gitignore").read_text(encoding="utf-8") + ".pytest_cache/\nlocal.txt\n",
+    }
+    write_files(main, {**files, "local.txt": "not tracked\n"})
+    for label in labels:
+        subprocess.run(["bash", "-c", asked[label].removeprefix("run: ")], cwd=main, env=chain.env, check=True)
+    report = chain.script(main, "check_project.py")
+    assert _missing(report) == {}
+    assert "skipped: " not in report and "note: " not in report
+    chain.sample.git("add", "-A")
+    chain.sample.git("commit", "-q", "-m", "the installation")
+    chain.sample.git("push", "-q")
+
+
 def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain, fake_claude: FakeClaude) -> None:
     main = chain.sample.main
+    _install(chain)
     tops = {path.split("/", 1)[0] for path in chain.sample.git("ls-files").stdout.splitlines()}
-    assert tops == {".gitignore", ".sph", "README.md", "SPHarness", "build.cfg", "checks", "docs", "scripts", "src"}
+    installed = {".claude", ".github", ".gitignore", ".sph", "AGENTS.md", "CLAUDE.md", "SPHarness"}
+    assert tops == {*installed, "README.md", "build.cfg", "checks", "docs", "scripts", "src"}
     # The three required pages, and no optional one.
     assert set(chain.sample.git("ls-files", "docs").stdout.splitlines()) == set(SAMPLE_PAGES)
     assert json.loads((main / ".sph" / "settings.json").read_text(encoding="utf-8")).keys() >= SAMPLE_SETTINGS.keys()

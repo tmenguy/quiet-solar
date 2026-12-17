@@ -1,0 +1,19 @@
+# The agents are rendered in each worktree from the templates of
+# SPHarness/scripts/agent_templates/, which are the tracked source. An agent
+# with another name is the project's own.
+.claude/agents/sph-*.md
+# The desktop app's phase pin, one machine's. The `*` takes what an
+# interrupted write can leave beside it, and an older revision's backup.
+.claude/settings.local.json*
+.lane_check_cache
+# .sph/settings.json is tracked; the rest is one machine's: its own settings,
+# the review rounds, the explanation pages, the harness's environment (a
+# directory in the main checkout, a link in a worktree: no trailing slash) and
+# the coverage data of the harness's tests.
+.sph/settings.local.json
+.sph/review/
+.sph/explain/
+.sph/venv
+.sph/coverage/
+# What Python writes beside the harness's scripts.
+SPHarness/**/__pycache__/
