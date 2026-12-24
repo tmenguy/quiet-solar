@@ -94,7 +94,9 @@
       "Bash(python SPHarness/scripts/run_reviewers.py:*)",
       "Bash(python **/SPHarness/scripts/run_reviewers.py:*)",
       "Bash(python SPHarness/scripts/run_phase.py:*)",
-      "Bash(python **/SPHarness/scripts/run_phase.py:*)"
+      "Bash(python **/SPHarness/scripts/run_phase.py:*)",
+      "Bash(python SPHarness/scripts/api_mode.py:*)",
+      "Bash(python **/SPHarness/scripts/api_mode.py:*)"
     ]
   },
   "autoMemoryEnabled": false,
