@@ -207,12 +207,14 @@ tests/testing_config/
 .claude/settings.local.json*
 .lane_check_cache
 # .sph/settings.json is tracked; the rest is one machine's: its own settings,
-# the review rounds, the explanation pages, the harness's environment (a
-# directory in the main checkout, a link in a worktree: no trailing slash) and
-# the coverage data of the harness's tests.
+# the review rounds, the explanation pages, the epics' documents being edited,
+# who leads a session, the harness's environment (a directory in the main checkout, a
+# link in a worktree: no trailing slash) and the coverage data of the harness's tests.
 .sph/settings.local.json
 .sph/review/
 .sph/explain/
+.sph/epics/
+.sph/led/
 .sph/venv
 .sph/coverage/
 # <<< SPHarness

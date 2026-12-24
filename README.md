@@ -38,6 +38,6 @@ Then set the machine up, once:
 
 1. `bash setenv.sh` builds the project's Python environment, `venv`;
 2. the harness's environment and its agents are in its install page,
-   [A new machine](https://github.com/SquarePebble/SPHarness/blob/main/docs/install.md#a-new-machine).
+   [A new machine](https://github.com/SquarePebble/SPHarness/blob/release/docs/install.md#a-new-machine).
 
 Then read [AGENTS.md](AGENTS.md).

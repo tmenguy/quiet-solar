@@ -22,6 +22,10 @@ coverage==7.16.2
 pytest-homeassistant==2026.12.0  # HA 2026.12.0
 freezegun==1.5.5  # matches pytest-homeassistant's own pin
 syrupy==7.0.2  # matches pytest-homeassistant's own pin
+# Transitive, pinned: pytest-homeassistant 2026.12.0 patches
+# habluetooth.util.recover_adapter, which 10.x no longer has, so every test
+# errors at setup. Check it again when Home Assistant moves.
+habluetooth==9.0.0
 
 scipy==1.17.1
 
