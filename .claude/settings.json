@@ -16,8 +16,6 @@
       "Bash(python **/SPHarness/scripts/create_issue.py:*)",
       "Bash(python SPHarness/scripts/issue_links.py:*)",
       "Bash(python **/SPHarness/scripts/issue_links.py:*)",
-      "Bash(python SPHarness/scripts/split_task.py:*)",
-      "Bash(python **/SPHarness/scripts/split_task.py:*)",
       "Bash(python SPHarness/scripts/what_next.py:*)",
       "Bash(python **/SPHarness/scripts/what_next.py:*)",
       "Bash(python SPHarness/scripts/pr_ready.py:*)",
@@ -80,7 +78,23 @@
       "Bash(git tag:*)",
       "Bash(git stash:*)",
       "Bash(git rebase:*)",
-      "Bash(git reset --soft:*)"
+      "Bash(git reset --soft:*)",
+      "Bash(python SPHarness/scripts/epic_session.py:*)",
+      "Bash(python **/SPHarness/scripts/epic_session.py:*)",
+      "Bash(python SPHarness/scripts/epic_docs.py:*)",
+      "Bash(python **/SPHarness/scripts/epic_docs.py:*)",
+      "Bash(python SPHarness/scripts/epic_ledger.py:*)",
+      "Bash(python **/SPHarness/scripts/epic_ledger.py:*)",
+      "Bash(python SPHarness/scripts/epic_state.py:*)",
+      "Bash(python **/SPHarness/scripts/epic_state.py:*)",
+      "Bash(python SPHarness/scripts/update_harness.py:*)",
+      "Bash(python **/SPHarness/scripts/update_harness.py:*)",
+      "Bash(python SPHarness/scripts/led_phase.py:*)",
+      "Bash(python **/SPHarness/scripts/led_phase.py:*)",
+      "Bash(python SPHarness/scripts/run_reviewers.py:*)",
+      "Bash(python **/SPHarness/scripts/run_reviewers.py:*)",
+      "Bash(python SPHarness/scripts/run_phase.py:*)",
+      "Bash(python **/SPHarness/scripts/run_phase.py:*)"
     ]
   },
   "autoMemoryEnabled": false,
@@ -119,5 +133,8 @@
         ]
       }
     ]
+  },
+  "env": {
+    "BASH_MAX_TIMEOUT_MS": "3600000"
   }
 }

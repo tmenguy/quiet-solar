@@ -97,10 +97,10 @@ jobs:
   # (SPHarness/scripts/requirements.txt), none of the project's. They run in a
   # copy of SPHarness/ alone, which proves that they need no project; then the
   # checks of this project run in the checkout. The first run measures
-  # SPHarness/scripts, child processes included, and fails when the figure
-  # leaves its band: below the floor of SPHarness/scripts/coverage.ini, or more
-  # than 0.5 point above it, which names the floor to set. About 6 minutes: the
-  # timeout holds it.
+  # SPHarness/scripts, child processes included, and fails when the figure is
+  # below the floor of SPHarness/scripts/coverage.ini, a tripwire well below
+  # it; above, by however much, it passes. About 6 minutes: the timeout holds
+  # it.
   harness:
     name: SPH Harness tests
     runs-on: ubuntu-latest
