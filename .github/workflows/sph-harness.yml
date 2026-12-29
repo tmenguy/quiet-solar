@@ -2,8 +2,8 @@
 name: SPH harness checks
 
 # The harness's checks, on every PR whatever its base: the lane check, doc
-# drift, what the project lacks for the harness, and the harness's tests. Every
-# check of a change is a command of the harness's entry point,
+# drift, and the harness's tests, which also say what the project lacks for the
+# harness. Every check is a command of the harness's entry point,
 # `SPHarness/scripts/verify.py`: this file calls no script of the project's,
 # and the project's checks are its own workflow's. No `branches`
 # or path filter and no `if:` on a job: a skipped check would read as
@@ -13,15 +13,22 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
 
+# A push to a PR whose run is in progress cancels that run: its commit is no
+# longer the head, and the finish reads the checks of the head only. The
+# group is the PR's number: two forks may use the same branch name.
+concurrency:
+  group: sph-harness-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
-  # The two checks that read the PR's change set, in the one job that
-  # fetches the full history, then the check of the installation, which takes
-  # a second on the same environment. Its own job, not a step of the others,
-  # whose tokens are `contents: read`-only: the lane check needs
-  # `issues: read` to fetch the task issue's lane labels.
-  # `--branch "$HEAD_REF"` is load-bearing: a pull_request checkout is a
-  # detached merge ref where `git branch --show-current` is empty, so
-  # without it neither check could tell which task the PR belongs to.
+  # Its own job, not a step of the other, whose token is
+  # `contents: read`-only: the lane check needs `issues: read` to fetch the
+  # task issue's lane labels. It installs nothing, so that no package is in
+  # reach of that token.
+  # `--branch "$HEAD_REF"` is load-bearing, here and for doc drift: a
+  # pull_request checkout is a detached merge ref where
+  # `git branch --show-current` is empty, so without it neither check could
+  # tell which task the PR belongs to.
   # A PR from a branch that is not a task branch (`<prefix>_<N>`) skips the
   # lane check and runs the doc-drift check without a story.
   lane-check:
@@ -38,9 +45,8 @@ jobs:
           fetch-depth: 0
           # The harness may be a submodule: SPHarness/ would be empty.
           submodules: true
-          # Third-party packages are installed below: don't leave the
-          # token in the git credential store. The lane check reads
-          # GH_TOKEN from its own step's env.
+          # Don't leave the token in the git credential store: the lane
+          # check reads GH_TOKEN from its own step's env.
           persist-credentials: false
 
       # The harness's minimum Python, from its one file: the runner's
@@ -65,33 +71,9 @@ jobs:
           python SPHarness/scripts/verify.py --lane-check
           --branch "$HEAD_REF"
 
-      # The doc-drift checker parses YAML frontmatter: it runs on the
-      # harness's environment, built as on a developer's machine. Built
-      # after the lane check so no token is in reach of the packages.
-      - name: Set up the harness's environment
-        if: ${{ !cancelled() }}
-        run: python SPHarness/scripts/harness_env.py --setup
-
-      # A changed product file (product tests included) whose doc under
-      # docs/product/ was neither updated nor declared `Doc-OK` in the
-      # task's story fails here.
-      - name: Doc drift
-        if: ${{ !cancelled() }}
-        env:
-          HEAD_REF: ${{ github.head_ref }}
-        run: >-
-          python SPHarness/scripts/verify.py --doc-drift
-          --branch "$HEAD_REF"
-
-      # A copy that nobody refreshed after the harness changed, or a page, a
-      # script or a setting that the harness needs and the project no longer
-      # has. With no token here, the labels of the lanes are skipped: the lane
-      # check fails on a missing one.
-      - name: What the project lacks
-        if: ${{ !cancelled() }}
-        run: python SPHarness/scripts/check_project.py
-
-  # The harness's tests, `SPHarness/tests`, in their own pytest run, which never
+  # The one job that builds the harness's environment, for the two checks that
+  # need it: doc drift, then the harness's tests.
+  # The tests, `SPHarness/tests`, are in their own pytest run, which never
   # loads the project's conftest, through the harness's own command, on the
   # harness's environment: its requirements only
   # (SPHarness/scripts/requirements.txt), none of the project's. They run in a
@@ -99,7 +81,7 @@ jobs:
   # checks of this project run in the checkout. The first run measures
   # SPHarness/scripts, child processes included, and fails when the figure is
   # below the floor of SPHarness/scripts/coverage.ini, a tripwire well below
-  # it; above, by however much, it passes. About 6 minutes: the timeout holds
+  # it; above, by however much, it passes. About 3 minutes: the timeout holds
   # it.
   harness:
     name: SPH Harness tests
@@ -112,7 +94,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          # Doc drift reads the change set, as the lane check does.
+          fetch-depth: 0
           submodules: true
+          # Third-party packages are installed below.
           persist-credentials: false
 
       - name: Set up the harness's Python
@@ -125,5 +110,21 @@ jobs:
       - name: Set up the harness's environment
         run: python SPHarness/scripts/harness_env.py --setup
 
+      # A changed product file (product tests included) whose doc under
+      # docs/product/ was neither updated nor declared `Doc-OK` in the
+      # task's story fails here. HEAD_REF goes through an env var, as for the
+      # lane check.
+      - name: Doc drift
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: >-
+          python SPHarness/scripts/verify.py --doc-drift
+          --branch "$HEAD_REF"
+
+      # Whatever doc drift gave, so that one push shows every failure. A copy
+      # that nobody refreshed after the harness changed, or a page, a script or
+      # a setting that the harness needs and the project no longer has, fails
+      # here too.
       - name: Run the harness tests
+        if: ${{ !cancelled() }}
         run: python SPHarness/scripts/verify.py --harness-tests

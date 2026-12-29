@@ -8,11 +8,13 @@ from the branch name (`<prefix>_<N>`) and the GitHub issue.
 
 This command runs the phase as a sub-agent in this session, in one shot:
 it cannot ask you questions. It works from the issue and from your
-request below, and its answer ends where an interactive session would
-have asked you something. For an interactive session, run
+request below, and stops at the first question it has for you. A plan has
+one before its commit, its alignment check: unless your request says to
+skip the alignment, this command alone does not commit the story. To go
+on, run
 `claude --agent sph-create-plan` in the worktree.
 
-The phase plans the task into the story
+Run to its end, the phase plans the task into the story
 `docs/stories/<prefix>-<N>.story.md` (decisions, contracts, acceptance
 criteria, task breakdown), has the plan reviewers attack it once it is
 stable, and at finalize commits and pushes it and starts the session of the
