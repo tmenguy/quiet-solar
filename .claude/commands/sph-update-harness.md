@@ -33,8 +33,16 @@ It prints one JSON object. Print its `message` as it is, then act on its
   options are its `answers`, their `label` as written; run the `run` of
   the one chosen, with a timeout of 300000 ms, and act on its answer here
   again (`Pick it up` prints its own `message`: print it, and stop).
-- `error`: ask one question, the `message`, then `Try again` (the same
-  command again, once its cause is fixed) or `Stop here`.
+- `error`: when it holds a `finish` whose `status` is `question`, the move
+  to abandon holds something that its removal would lose. Ask the `message`
+  of that `finish`, its `answers` as the options, and run the `run` of the
+  one chosen, with a timeout of 300000 ms; a `null` one means stop. It
+  prints one JSON object too: on `done`, run again the command that gave
+  the `error`, and act on its answer here again; on `question`, ask its
+  `message` the same way; on anything else, its `message` is an error, asked
+  as below.
+  Any other `error`: ask one question, the `message`, then `Try again` (the
+  same command again, once its cause is fixed) or `Stop here`.
 
 The session that does the move is `sph-update-harness`; it never runs here.
 
