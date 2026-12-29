@@ -66,8 +66,9 @@ to a mode of the gate:
   by `bash setenv.sh`: the gate and its tools run on it. Use it
   (`venv/bin/python`, or `source venv/bin/activate`); a worktree gets a
   link to it from `scripts/project/worktree.sh`.
-- **A full run** takes 10 to 15 minutes. CI runs everything on every PR
-  and is the authority on whole-repo coverage.
+- **The whole suite** (`--test-all`) takes about 80 to 90 s on a 10-core
+  Mac. CI runs everything on every PR and is the authority on whole-repo
+  coverage.
 - **Raw `pytest`** takes one `::` node id, to debug that test
   (`pytest tests/test_solver.py::test_name -v`): it shows the whole
   traceback. On a file or a directory it repeats the gate's work without

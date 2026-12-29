@@ -131,6 +131,21 @@ so `SPHarness/` is empty there: the product needs nothing of it:
   runs whenever the run is not cancelled, and fails when a shard failed;
 - HACS validation.
 
+**The split.** The shards are split with pytest-split's `least_duration`
+algorithm and no durations file. With no durations, it deals the tests out
+one by one, in the order of their names, so the slow ones, which sit
+together in `tests/ha_tests/`, spread over the four shards. A committed
+`.test_durations` would have to be refreshed by hand, for a gain of a few
+seconds. Shard 1 also counts the collected tests before it runs, so it
+takes a little longer than the others.
+
+**The install.** `lint`, `typecheck` and the shards install the
+requirements with `uv`, without any cache: it downloads and unpacks in
+parallel, so the first run of a PR is as fast as the next ones. A cache
+written by a PR is readable by that PR only, and no run fills one on
+`main`. The `uv` pin is the version that the pinned `homeassistant`
+requires, and moves with it.
+
 The harness's checks run in its own workflow
 ([SPHarness/docs/quality-gate.md](../../SPHarness/docs/quality-gate.md), "CI").
 
