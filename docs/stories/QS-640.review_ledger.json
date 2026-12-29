@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "16a129d9c72f572328e89a5a95c05f636b19172e",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity": "should-fix",
+      "where": "scripts/quality_gate.py:2412",
+      "title": "[discuss] AC 4: The PR's run is faster, within the limits: shards 2 and 3 exceed 100 s by about 40 s each, and the whole run exceeds its limit by 40 s",
+      "note": "AC-4 is missed on the first run, by the times the acceptance auditor read: shards 2 and 3 at 141 s and 140 s (limit 100 s), whole run 3 min 10 s (limit 2 min 30 s); installs (7 to 10 s), shard 1 (94 s) and shard 4 (87 s) are within limits. I could not open the CI run myself, hence PLAUSIBLE. The code does split as planned, about 1833 tests per shard, so slower runners or a heavier mix of tests in shards 2 and 3 are both possible. AC-4 asks for one more run first, not done yet. Decision if it still misses: (a) add `--compile-bytecode` to the install, which changes a contract and may not close a 40 s gap alone; (b) accept the times and raise the limits of AC-4; (c) change the split, for example with recorded durations, which D1 rejected.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "docs/stories/QS-640.story.md:89",
+      "reproduces_when": "the PR's run 52504585175 of pr-quality.yml (attempt 1, head 16a129d9): shard 2 takes 141 s, shard 3 140 s, the whole run 3 min 10 s",
+      "needs_user": true,
+      "grave_if_true": true,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Accept about 3 minutes: the code stays, the limits of AC-4 become 150 s per shard and 3 min 30 s for the whole run, and the goal says about 3 minutes"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity": "should-fix",
+      "where": ".github/workflows/pr-quality.yml:28",
+      "title": "The `uv` pin copies a value that `homeassistant` owns, and nothing checks the copy",
+      "note": "Duplicates: `test_coverage_pin_matches_requirements` (tests/test_quality_gate.py:5526) already guards the workflow's other twin pin by comparing it with its owner; the new test re-types `uv==0.13.8` as a literal, so it does not notice a stale pin. The workflow comment (pr-quality.yml:28) also names the wrong file: `homeassistant==2026.12.0` is pinned at requirements.txt:1, not in requirements_test.txt. Fix: name requirements.txt in the comment, and have the test compare the pin with the `uv==` requirement in the installed `homeassistant` metadata (`importlib.metadata.requires(\"homeassistant\")`, `uv==0.13.8` today). The commands of the contract do not change.",
+      "verdict": "CONFIRMED",
+      "evidence": "tests/test_quality_gate.py:5548",
+      "reproduces_when": "the next Home Assistant upgrade changes `homeassistant` in requirements.txt to a version that requires another `uv`, and the workflow pin is not moved: the tests stay green",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}
