@@ -56,7 +56,8 @@
           "to": "accepted",
           "note": "user: Accept about 3 minutes: the code stays, the limits of AC-4 become 150 s per shard and 3 min 30 s for the whole run, and the goal says about 3 minutes"
         }
-      ]
+      ],
+      "fixed_round": 1
     },
     {
       "id": "F-002",
@@ -90,8 +91,15 @@
           "to": "accepted",
           "note": "auto: fix"
         }
-      ]
+      ],
+      "fixed_round": 1
     }
   ],
-  "lane": "feature-factory"
+  "lane": "feature-factory",
+  "closed": {
+    "round": 1,
+    "note": null,
+    "decision": "fixed",
+    "head": "0e448c88746bb43d05ac9b898cfac0cd9fdfc401"
+  }
 }
