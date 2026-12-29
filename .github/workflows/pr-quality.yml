@@ -23,15 +23,14 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: '3.14'
-          cache: 'pip'
-          cache-dependency-path: |
-            requirements.txt
-            requirements_test.txt
 
+      # The uv pin, the same in the three jobs that install, is the version
+      # that the pinned `homeassistant` of requirements_test.txt requires:
+      # it moves with it.
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt -r requirements_test.txt
+          pip install uv==0.13.8
+          uv pip install --system -r requirements.txt -r requirements_test.txt
 
       - name: Ruff lint and format check
         run: python scripts/quality_gate.py --ci lint
@@ -46,15 +45,11 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: '3.14'
-          cache: 'pip'
-          cache-dependency-path: |
-            requirements.txt
-            requirements_test.txt
 
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt -r requirements_test.txt
+          pip install uv==0.13.8
+          uv pip install --system -r requirements.txt -r requirements_test.txt
 
       - name: MyPy type check
         run: python scripts/quality_gate.py --ci typecheck
@@ -82,20 +77,16 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: '3.14'
-          cache: 'pip'
-          cache-dependency-path: |
-            requirements.txt
-            requirements_test.txt
 
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt -r requirements_test.txt
+          pip install uv==0.13.8
+          uv pip install --system -r requirements.txt -r requirements_test.txt
 
       # Shard 1 also records the total collected test count. Each shard's
-      # terminal coverage report shows only what THAT shard exercised —
-      # roughly 58-70% of the package, which is expected. Only the
-      # aggregation job's combined report is a verdict.
+      # terminal coverage report shows only what THAT shard exercised, so
+      # less than 100% is expected there. Only the aggregation job's
+      # combined report is a verdict.
       - name: Run shard ${{ matrix.shard }}
         run: python scripts/quality_gate.py --ci shard --shard ${{ matrix.shard }}
 

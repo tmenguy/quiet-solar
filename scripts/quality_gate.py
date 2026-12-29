@@ -2406,6 +2406,11 @@ def ci_shard(shard: int, artifacts: Path) -> int:
         str(CI_SPLITS),
         "--group",
         str(shard),
+        # With no recorded durations, this deals the tests out one by one, in the
+        # order of their names, so the slow ones spread by themselves. A durations
+        # file would have to be refreshed by hand, for a few seconds.
+        "--splitting-algorithm",
+        "least_duration",
         f"--cov={PRODUCT_PACKAGE.rstrip('/')}",
         f"--junitxml={artifacts / f'junit-shard-{shard}.xml'}",
     ]
