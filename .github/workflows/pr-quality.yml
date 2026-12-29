@@ -25,8 +25,8 @@ jobs:
           python-version: '3.14'
 
       # The uv pin, the same in the three jobs that install, is the version
-      # that the pinned `homeassistant` of requirements_test.txt requires:
-      # it moves with it.
+      # that the pinned `homeassistant` of requirements.txt requires: it
+      # moves with it.
       - name: Install dependencies
         run: |
           pip install uv==0.13.8

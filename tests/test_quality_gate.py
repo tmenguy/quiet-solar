@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import importlib.metadata
 import io
 import json
 import os
@@ -5538,14 +5539,18 @@ def test_coverage_pin_matches_requirements() -> None:
 
 
 def test_the_jobs_that_install_the_requirements_do_it_alike() -> None:
-    """QS-640 AC-2: the three jobs install with the same `uv`, and set up no pip cache."""
+    """QS-640 AC-2: the three jobs install with the same `uv`, and set up no pip cache.
+
+    The pin is a copy of the version that Home Assistant requires: it moves with it.
+    """
+    uv = next(r for r in importlib.metadata.requires("homeassistant") or [] if r.startswith("uv=="))
     jobs = _workflow("pr-quality.yml")["jobs"]
     installing = {name for name, job in jobs.items() if any("requirements.txt" in r for r in _workflow_runs(job))}
     assert installing == {"lint", "typecheck", "test-shard"}
     for name in sorted(installing):
         steps = {step.get("name"): step for step in jobs[name]["steps"]}
         assert steps["Install dependencies"]["run"].splitlines() == [
-            "pip install uv==0.13.8",
+            f"pip install {uv}",
             "uv pip install --system -r requirements.txt -r requirements_test.txt",
         ], name
         assert steps["Set up Python 3.14"]["with"] == {"python-version": "3.14"}, name
