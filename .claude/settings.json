@@ -104,7 +104,9 @@
       "Bash(python SPHarness/scripts/plan_review.py:*)",
       "Bash(python **/SPHarness/scripts/plan_review.py:*)",
       "Bash(claude agents)",
-      "Bash(claude agents --json:*)"
+      "Bash(claude agents --json:*)",
+      "Bash(python SPHarness/scripts/adoption.py:*)",
+      "Bash(python **/SPHarness/scripts/adoption.py:*)"
     ]
   },
   "autoMemoryEnabled": false,
