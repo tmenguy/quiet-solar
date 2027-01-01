@@ -13,6 +13,6 @@ that runs it, and an approval relayed to a sub-agent does not count.
 Follow the body of `.claude/agents/sph-release.md` (`release.py`
 re-renders it after each pull); skip its frontmatter, task facts and
 reference map. If the file does not exist, run
-`python SPHarness/scripts/render_agents.py` first.
+`SPHarness/sph SPHarness/scripts/render_agents.py` first.
 
 User request: $ARGUMENTS

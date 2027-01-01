@@ -13,7 +13,7 @@ The request is empty, or a tag `release-vYYYY.MM.DD.N`. Run, with
 may start the move's session):
 
 ```bash
-python SPHarness/scripts/update_harness.py start [--tag <tag>]
+SPHarness/sph SPHarness/scripts/update_harness.py start [--tag <tag>]
 ```
 
 It prints one JSON object. Print its `message` as it is, then act on its

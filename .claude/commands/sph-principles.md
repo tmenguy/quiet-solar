@@ -20,7 +20,7 @@ its own session: do not start it here, and do not study the request.
    `SPHarness/docs/principles-interview.md`, "The form of the page", gives, and
    stop: nothing is filed.
 3. When `.claude/agents/sph-setup-task.md` does not exist, run
-   `python SPHarness/scripts/render_agents.py` first.
+   `SPHarness/sph SPHarness/scripts/render_agents.py` first.
 4. Choose the short name of the sessions: `principles`, with a word or two more
    when the request gives them. The title and the short name go in single quotes (a
    `'` in one written `'\''`). Then run the setup, with a timeout of 300000 ms, for
@@ -28,14 +28,14 @@ its own session: do not start it here, and do not study the request.
 
    **The request is a number**, with or without a `#`: the issue exists, and
    nothing is filed. Read it with
-   `python SPHarness/scripts/fetch_issue.py --issue <N>`. Say why in one sentence,
+   `SPHarness/sph SPHarness/scripts/fetch_issue.py --issue <N>`. Say why in one sentence,
    and stop, when it cannot be read, when its `state` is not `OPEN`, or when its
    `labels` hold `scale:epic`. When its `lane` is not `feature-product`, the lane of
    a revision, stop too: say its lane, and the `gh issue edit` command that gives it
    the labels `kind:feature` and `target:product` in place of its own. Else:
 
    ```bash
-   python SPHarness/scripts/setup_task.py <N> --short-name '<short name>'
+   SPHarness/sph SPHarness/scripts/setup_task.py <N> --short-name '<short name>'
    ```
 
    **Anything else, or nothing**: write the body of the issue in a temporary file,
@@ -46,7 +46,7 @@ its own session: do not start it here, and do not study the request.
    `Revise the principles of the project` when the request is empty:
 
    ```bash
-   python SPHarness/scripts/setup_task.py --new --title '<title>' --body-file <file> --labels "kind:feature,target:product" --short-name '<short name>'
+   SPHarness/sph SPHarness/scripts/setup_task.py --new --title '<title>' --body-file <file> --labels "kind:feature,target:product" --short-name '<short name>'
    ```
 
 5. Read its answer as `.claude/agents/sph-setup-task.md`, "4. Read the result",

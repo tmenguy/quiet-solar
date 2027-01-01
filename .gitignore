@@ -210,13 +210,15 @@ tests/testing_config/
 # the review rounds, the explanation pages, the epics' documents being edited,
 # who leads a session, the whole output of the last runs of the gate, the harness's
 # environment (a directory in the main checkout, a link in a worktree: no trailing
-# slash) and the coverage data of the harness's tests.
+# slash; the `*` takes the former one, set aside while it is built again), its own
+# Python and the coverage data of the harness's tests.
 .sph/settings.local.json
 .sph/review/
 .sph/explain/
 .sph/epics/
 .sph/led/
 .sph/verify/
-.sph/venv
+.sph/venv*
+.sph/python
 .sph/coverage/
 # <<< SPHarness

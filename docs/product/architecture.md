@@ -925,7 +925,7 @@ The architecture document covers a mature, production brownfield codebase with e
 4. Follow the correct extension pattern via the "Pattern N → new home" table in the Implementation Patterns section
 5. Choose the correct test layer ([testing-layers.md](concepts/testing-layers.md)) before writing tests
 6. Never bypass budget validation, rate limiting, or the domain/HA boundary
-7. Run `python SPHarness/scripts/check_doc_drift.py` before staging — see [docs/project/rules.md](../project/rules.md) "Doc maintenance"
+7. Run `SPHarness/sph SPHarness/scripts/check_doc_drift.py` before staging — see [docs/project/rules.md](../project/rules.md) "Doc maintenance"
 
 **First Implementation Priority:**
 CI/CD pipeline (`.github/` directory) — enables all subsequent work through the structured workflow. After CI/CD, the first *code* story is the person-car assignment bug fix — see implementation sequence in the Decision Impact Analysis section.

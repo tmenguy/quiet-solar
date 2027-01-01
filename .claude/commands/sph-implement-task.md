@@ -8,7 +8,7 @@ from the branch name.
 
 It implements the story, every change proven by tests, in the product's
 paths (`docs/project/rules.md` "Lanes"), passes
-`python SPHarness/scripts/verify.py --commit`, commits, opens the PR,
+`SPHarness/sph SPHarness/scripts/verify.py --commit`, commits, opens the PR,
 runs the adversarial review loop on that PR, and offers the finish
 (`Finish the task?`), which it runs as an `sph-finish-task` sub-agent.
 
