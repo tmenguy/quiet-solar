@@ -118,7 +118,7 @@ jobs:
         env:
           HEAD_REF: ${{ github.head_ref }}
         run: >-
-          python SPHarness/scripts/verify.py --doc-drift
+          SPHarness/sph SPHarness/scripts/verify.py --doc-drift
           --branch "$HEAD_REF"
 
       # Whatever doc drift gave, so that one push shows every failure. A copy
@@ -127,4 +127,4 @@ jobs:
       # here too.
       - name: Run the harness tests
         if: ${{ !cancelled() }}
-        run: python SPHarness/scripts/verify.py --harness-tests
+        run: SPHarness/sph SPHarness/scripts/verify.py --harness-tests

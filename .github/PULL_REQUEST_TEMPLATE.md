@@ -4,7 +4,7 @@
 
 ## Checklist
 
-- [ ] `python SPHarness/scripts/verify.py --commit` passes
+- [ ] `SPHarness/sph SPHarness/scripts/verify.py --commit` passes
 - [ ] No new `# type: ignore` or `noqa` without a reason
 - [ ] `manifest.json` updated if the version changed
 

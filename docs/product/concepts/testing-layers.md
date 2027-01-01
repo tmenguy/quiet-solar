@@ -66,7 +66,7 @@ cover.
 
 Orthogonal to the two *layers* above is a third *execution mode* for
 the dev loop: the gate's `--impacted`, which
-`python SPHarness/scripts/verify.py --commit` runs. It uses
+`SPHarness/sph SPHarness/scripts/verify.py --commit` runs. It uses
 `pytest-testmon` to run **only the tests impacted by your change set**
 (across both layers), under `--cov=custom_components/quiet_solar`, then
 `diff-cover --fail-under=100` asserts the **lines you changed** are

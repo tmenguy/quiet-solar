@@ -13,7 +13,7 @@ on the main checkout as in any worktree. Run, with `--issue <N>` when the
 request gives a number, and a timeout of 300000 ms:
 
 ```bash
-python SPHarness/scripts/abandon_task.py [--issue <N>]
+SPHarness/sph SPHarness/scripts/abandon_task.py [--issue <N>]
 ```
 
 When the request already says what becomes of the issue, add
