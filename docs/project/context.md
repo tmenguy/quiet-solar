@@ -13,10 +13,10 @@ runs, and the integration drives the devices through Home Assistant.
 
 ## Technology stack
 
-- Python 3.14+, Home Assistant 2026.2.1+.
+- Python 3.14+, Home Assistant 2026.12.4+.
 - Dependencies: haversine, numpy, scipy, pytz, aiofiles.
 - Tests: pytest, pytest-asyncio (`asyncio_mode=auto`), pytest-cov,
-  freezegun, syrupy, pytest-homeassistant-custom-component.
+  freezegun, syrupy, pytest-homeassistant.
 - Ruff (format and lint), mypy (types).
 
 ## Architecture

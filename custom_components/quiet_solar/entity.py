@@ -4,7 +4,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity
-from homeassistant.helpers.typing import UNDEFINED
+from homeassistant.helpers.typing import Undefined
 
 from .const import (
     DEFAULT_ATTRIBUTION,
@@ -91,10 +91,10 @@ class QSBaseEntity(Entity):
         self._attr_extra_state_attributes = {}
         self.entity_description = description
 
-        if not (self.entity_description.name is UNDEFINED or self.entity_description.name is None):
+        if not (self.entity_description.name is Undefined or self.entity_description.name is None):
             self._attr_has_entity_name = False
         if not (
-            self.entity_description.translation_key is UNDEFINED or self.entity_description.translation_key is None
+            self.entity_description.translation_key is Undefined or self.entity_description.translation_key is None
         ):
             self._attr_has_entity_name = True
 

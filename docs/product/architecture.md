@@ -220,13 +220,13 @@ No starter template evaluation needed — the project is mature with a working p
 
 **Dependency Chain** (each layer constrains the next):
 ```
-Python 3.14+ -> Home Assistant Core 2026.2.1+ -> HACS -> quiet-solar
+Python 3.14+ -> Home Assistant Core 2026.12.4+ -> HACS -> quiet-solar
 ```
 CI must validate the full chain, not just quiet-solar in isolation. Pin to HA's bundled dependency versions, not just declared minimums.
 
 **Language & Runtime:**
 - Python 3.14+ with `from __future__ import annotations` in every file
-- Home Assistant 2026.2.1+ as the host platform
+- Home Assistant 2026.12.4+ as the host platform: the version the project is tested on. `hacs.json` declares it, so HACS does not install Quiet Solar on an older one. The code needs at least 2026.12.0, the first version with `homeassistant.helpers.typing.Undefined`
 - HACS as the distribution mechanism
 
 **Core Dependencies:**
@@ -740,7 +740,7 @@ These files are load-bearing — changes silently affect the behavior of hundred
 
 **Decision Compatibility:**
 All decisions work together without conflicts:
-- Technology stack (Python 3.14+, HA 2026.2.1+, numpy/scipy, HACS) is internally consistent
+- Technology stack (Python 3.14+, HA 2026.12.4+, numpy/scipy, HACS) is internally consistent
 - CI/CD strategy (3-tier GitHub Actions) aligns with the risk-weighted table and test infrastructure
 - Resilience strategy (Decision 1) aligns with existing device architecture — each dependency maps to a specific file in `ha_model/`
 - Trust-critical testing (Decision 2) feeds directly into the CI pipeline design and risk-weighted strategy

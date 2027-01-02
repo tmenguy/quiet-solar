@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 from datetime import datetime
 from unittest.mock import MagicMock
 
@@ -9,6 +10,7 @@ import pytest
 import pytz
 from homeassistant.const import CONF_NAME
 
+from custom_components.quiet_solar import entity as entity_module
 from custom_components.quiet_solar.const import DEVICE_TYPE, DOMAIN
 from custom_components.quiet_solar.entity import (
     LOAD_NAMES,
@@ -254,3 +256,18 @@ def test_qs_device_entity_does_not_set_entity_id():
                         "QSDeviceEntity.__init__ must not assign self.entity_id — "
                         "let HA assign platform-based entity IDs automatically"
                     )
+
+
+def test_entity_module_uses_no_deprecated_alias(monkeypatch, caplog):
+    """Loading entity.py makes Home Assistant log no deprecated-alias warning."""
+    # Home Assistant logs each of these warnings once per process, and the module is
+    # already imported here: forget the logged ones, then run its source again.
+    monkeypatch.setattr("homeassistant.helpers.deprecation._REPORTED_DEPRECATED_CONSTANTS", set())
+    spec = importlib.util.spec_from_file_location(
+        "custom_components.quiet_solar.entity_loaded_again", entity_module.__file__
+    )
+    assert spec is not None and spec.loader is not None
+
+    spec.loader.exec_module(importlib.util.module_from_spec(spec))
+
+    assert "deprecated alias" not in caplog.text
