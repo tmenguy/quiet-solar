@@ -42,7 +42,10 @@ It prints one JSON object. Print its `message` as it is, then act on its
   `message` the same way; on anything else, its `message` is an error, asked
   as below.
   Any other `error`: ask one question, the `message`, then `Try again` (the
-  same command again, once its cause is fixed) or `Stop here`.
+  same command again, once its cause is fixed) or `Stop here`. When it says
+  that the `claude` command is missing, this session, which was open, does
+  not find it after its install: say, with the `message`, to open the app
+  or the session again before `Try again`.
 
 The session that does the move is `sph-update-harness`; it never runs here.
 
