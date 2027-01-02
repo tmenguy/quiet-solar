@@ -2,7 +2,7 @@
 
 These tests catch bugs where:
 - Entity descriptions use translation_key with no matching entry in strings.json,
-  causing ha_entity.name to return UNDEFINED and crashing the Jinja2 template.
+  causing ha_entity.name to return Undefined and crashing the Jinja2 template.
 - Dashboard templates reference entity keys that don't exist or produce invalid YAML.
 - The LOAD_TYPE_DASHBOARD_DEFAULT_SECTION mapping fails to assign devices to sections.
 """
@@ -1243,7 +1243,7 @@ class TestEntityNamesAreStrings:
 
     This catches the exact bug where translation_key is used for dynamic
     entities without a matching entry in strings.json, causing entity.name
-    to return UNDEFINED (not a string).
+    to return Undefined (not a string).
     """
 
     @pytest.mark.asyncio
@@ -1299,7 +1299,7 @@ class TestEntityTranslationKeys:
     @pytest.mark.asyncio
     async def test_all_translation_keys_exist_in_strings_json(self, full_dashboard_home):
         """Every entity with translation_key must have a matching translation."""
-        from homeassistant.helpers.typing import UNDEFINED
+        from homeassistant.helpers.typing import Undefined
 
         home = full_dashboard_home
         translations = _load_strings_json()
@@ -1310,7 +1310,7 @@ class TestEntityTranslationKeys:
                 for key, entity in device.ha_entities.items():
                     desc = entity.entity_description
                     tk = getattr(desc, "translation_key", None)
-                    if tk is None or tk is UNDEFINED:
+                    if tk is None or tk is Undefined:
                         continue
 
                     # Determine which platform this entity belongs to
